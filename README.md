@@ -23,7 +23,7 @@ The planned Business edition depends on an official WhatsApp Business Calling in
 
 ## Before you pair an account
 
-WhatsSIP Personal is an experimental, independent project. It uses an unofficial WhatsApp linked-device integration and is unaffiliated with WhatsApp or Meta. WhatsApp can suspend or disable accounts for violations of its terms. Unofficial integrations can stop working if WhatsApp changes its service. Review the [applicable WhatsApp terms](https://www.whatsapp.com/legal/terms-of-service-uk/revisions/20250317/) before pairing and pair only an account you own or are authorised to link.
+WhatsSIP is an experimental, independent project. It uses an unofficial WhatsApp linked-device integration and is unaffiliated with WhatsApp or Meta. WhatsApp can suspend or disable accounts for violations of its terms. Unofficial integrations can stop working if WhatsApp changes its service. Review the [applicable WhatsApp terms](https://www.whatsapp.com/legal/terms-of-service-uk/revisions/20250317/) before pairing and pair only an account you own or are authorised to link.
 
 WhatsSIP forwards call audio and caller ID to the SIP device you configure. Use a trusted device and network, and follow applicable privacy and consent requirements. SIP and audio traffic are unencrypted in UDP lab mode.
 

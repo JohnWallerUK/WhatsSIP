@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in to WhatsSIP</title>
+  <link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+  <main class="wrapper login-layout">
+    <section class="panel sign-in">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</div>
+      <h1>Sign in</h1>
+      <p class="detail">Enter the admin password to open the WhatsSIP dashboard.</p>
+      {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+      <form action="/login" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <label>Admin password<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        {{if .MFAEnabled}}
+        <label>Authenticator or recovery code<input name="code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="35" required></label>
+        {{end}}
+        <button>Sign in</button>
+      </form>
+    </section>
+    <footer class="detail copyright">© Waller.UK</footer>
+  </main>
+</body>
+</html>

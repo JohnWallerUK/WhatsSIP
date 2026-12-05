@@ -1,0 +1,23 @@
+[Unit]
+Description=WhatsSIP Personal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=whatssip
+Group=whatssip
+Environment=WHATSSIP_DATA_DIR=/var/lib/whatssip
+EnvironmentFile=/etc/whatssip/whatssip.conf
+ExecStart=/usr/lib/whatssip/whatssip
+Restart=on-failure
+RestartSec=4
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+StateDirectory=whatssip
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

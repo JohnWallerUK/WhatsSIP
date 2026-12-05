@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = configure ]; then
+  getent passwd whatssip >/dev/null || adduser --system --group --home /var/lib/whatssip --no-create-home whatssip
+  umask 077
+  data=/var/lib/whatssip
+  install -d -o whatssip -g whatssip -m 0700 "$data" "$data/state" "$data/config" "$data/secrets" "$data/tls"
+  if [ ! -s "$data/state/session.db" ]; then
+    for name in session-key admin-password sip-password; do
+      target="$data/secrets/$name"
+      if [ ! -e "$target" ]; then
+        temporary=$(mktemp "$data/secrets/.$name.XXXXXX")
+        openssl rand -hex 32 > "$temporary"
+        chown whatssip:whatssip "$temporary"
+        mv -T "$temporary" "$target"
+      fi
+    done
+  fi
+  if [ ! -e "$data/tls/server.crt" ] && [ ! -e "$data/tls/server.key" ]; then
+    certificate_dir=$(mktemp -d "$data/tls/.cert.XXXXXX")
+    trap 'rm -rf "$certificate_dir"' EXIT
+    openssl req -new -x509 -newkey rsa:2048 -sha256 -nodes -days 365 \
+      -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+      -keyout "$certificate_dir/server.key" -out "$certificate_dir/server.crt"
+    chown whatssip:whatssip "$certificate_dir/server.key" "$certificate_dir/server.crt"
+    mv "$certificate_dir/server.key" "$certificate_dir/server.crt" "$data/tls/"
+    rmdir "$certificate_dir"
+    trap - EXIT
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable whatssip.service
+    deb-systemd-invoke restart whatssip.service
+  fi
+fi

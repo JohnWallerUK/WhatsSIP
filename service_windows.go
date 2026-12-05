@@ -1,0 +1,94 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/windows/svc"
+)
+
+const windowsServiceName = "WhatsSIPPersonal"
+
+type windowsService struct{}
+
+func (windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, statuses chan<- svc.Status) (bool, uint32) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	status := svc.Status{State: svc.StartPending}
+	statuses <- status
+	if err := configureWindowsService(); err != nil {
+		log.Print(err)
+		return true, 1
+	}
+	done := make(chan error, 1)
+	go func() {
+		for {
+			err := run(ctx)
+			if !errors.Is(err, errRestartRequested) || ctx.Err() != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+
+	status = svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	statuses <- status
+	for {
+		select {
+		case err := <-done:
+			if err != nil && ctx.Err() == nil {
+				log.Print(err)
+				return true, 1
+			}
+			return false, 0
+		case request := <-requests:
+			switch request.Cmd {
+			case svc.Interrogate:
+				statuses <- status
+			case svc.Stop, svc.Shutdown:
+				status = svc.Status{State: svc.StopPending}
+				statuses <- status
+				cancel()
+			}
+		}
+	}
+}
+
+func configureWindowsService() error {
+	programData := os.Getenv("ProgramData")
+	if programData == "" {
+		return errors.New("Windows ProgramData directory is unavailable")
+	}
+	data := filepath.Join(programData, "Waller.UK", "WhatsSIP Personal")
+	for name, value := range map[string]string{
+		"WHATSSIP_DATA_DIR":   data,
+		"WHATSSIP_BIND":       "127.0.0.1",
+		"WHATSSIP_FRITZ_IP":   "127.0.0.1",
+		"WHATSSIP_SIP_USER":   "6001",
+		"WHATSSIP_SIP_MODE":   "udp-lab",
+		"WHATSSIP_ADMIN_MODE": "http",
+	} {
+		if os.Getenv(name) == "" {
+			if err := os.Setenv(name, value); err != nil {
+				return err
+			}
+		}
+	}
+	logFile, err := os.OpenFile(filepath.Join(data, "whatssip.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	log.SetOutput(logFile)
+	return nil
+}
+
+func runPlatformService() (bool, error) {
+	if len(os.Args) > 1 && os.Args[1] == "--service" {
+		return true, svc.Run(windowsServiceName, windowsService{})
+	}
+	return false, nil
+}

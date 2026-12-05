@@ -130,6 +130,48 @@ func TestAllowList(t *testing.T) {
 	}
 }
 
+func TestCallerFiltering(t *testing.T) {
+	phone := types.NewJID("447700900100", types.DefaultUserServer)
+	unknown := types.NewJID("447700900101", types.DefaultUserServer)
+	alias := types.NewJID("123456789", types.HiddenUserServer)
+
+	for _, test := range []struct {
+		name         string
+		caller       types.JID
+		alternative  types.JID
+		allowAll     bool
+		blocked      types.JID
+		invalidBlock bool
+		want         bool
+	}{
+		{name: "listed caller", caller: phone, want: true},
+		{name: "unknown caller in listed-only mode", caller: unknown},
+		{name: "unknown caller in allow-all mode", caller: unknown, allowAll: true, want: true},
+		{name: "block overrides allow list", caller: phone, blocked: phone},
+		{name: "block overrides allow all", caller: unknown, blocked: unknown, allowAll: true},
+		{name: "block matches alternate identity", caller: phone, alternative: alias, blocked: alias, allowAll: true},
+		{name: "block matches phone for LID caller", caller: alias, alternative: phone, blocked: phone, allowAll: true},
+		{name: "unreadable block list fails closed", caller: phone, allowAll: true, invalidBlock: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			block := &allowedCallers{entries: make(map[string]caller), invalid: test.invalidBlock}
+			if !test.blocked.IsEmpty() {
+				block.entries[test.blocked.String()] = caller{}
+			}
+			b := bridge{
+				allow: &allowedCallers{
+					entries: map[string]caller{phone.String(): {Phone: "+447700900100"}},
+					blocked: block,
+				},
+				allowAll: func() bool { return test.allowAll },
+			}
+			if _, allowed := b.identify(t.Context(), test.caller, test.alternative); allowed != test.want {
+				t.Fatalf("allowed = %t, want %t", allowed, test.want)
+			}
+		})
+	}
+}
+
 func udpPort(t *testing.T) int {
 	t.Helper()
 	listen, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})

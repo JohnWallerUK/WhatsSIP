@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two-step verification · WhatsSIP</title>
+  <link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+  <main class="wrapper">
+    <section class="panel sign-in">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</div>
+      <h1>Two-step verification</h1>
+      {{if .Message}}<p class="notice error" role="alert">{{.Message}}</p>{{end}}
+      {{if .Codes}}
+        <p class="detail">Two-step verification is enabled. Save these one-time recovery codes somewhere safe. They are shown only here.</p>
+        <ul class="recovery-codes">{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+        <a class="button" href="/login">Sign in</a>
+      {{else}}
+        {{if .Enabled}}
+          <p class="detail">Two-step verification is enabled. To turn it off, enter your admin password and a fresh authenticator code or an unused recovery code.</p>
+        {{else if .SetupKey}}
+          <p class="detail">Scan this QR code with your authenticator app, or enter the setup key manually. Enter a six-digit code from the app to finish.</p>
+          <div class="qr-box"><img src="/mfa/qr" alt="Authenticator setup QR code" width="240" height="240"></div>
+          <p class="detail">Setup key <code>{{.SetupKey}}</code></p>
+        {{else}}
+          <p class="detail">Add a six-digit code from an authenticator app to your dashboard sign-in.</p>
+        {{end}}
+        <form action="/mfa" method="post">
+          <input type="hidden" name="token" value="{{.Token}}">
+          {{if or .Enabled .SetupKey}}
+            <label>Admin password<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+            <label>{{if .Enabled}}Authenticator or recovery code{{else}}Authenticator code{{end}}<input name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="{{if .Enabled}}35{{else}}6{{end}}" required></label>
+          {{end}}
+          {{if .Enabled}}<button name="action" value="disable" class="danger">Disable two-step verification</button>
+          {{else if .SetupKey}}<button name="action" value="enable">Enable two-step verification</button>
+          {{else}}<button name="action" value="start">Set up authenticator</button>{{end}}
+        </form>
+        <p class="detail"><a href="/#passwords">Back to dashboard</a></p>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>

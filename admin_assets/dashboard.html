@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhatsSIP Admin</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  {{if not (or .PasswordChanged .NextAddress)}}<script src="/dashboard.js" defer></script>{{end}}
+</head>
+<body>
+  <header class="top"><div class="wrapper bar">
+    <a class="brand" href="/" aria-label="WhatsSIP home"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</a>
+    <nav aria-label="Dashboard"><a href="#callers">Callers</a><a href="#pairing">Pairing</a><a href="#passwords">Passwords</a>{{if and .CanRestart (not .PasswordChanged)}}<form id="restart-form" action="/restart" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Restart WhatsSIP</button></form>{{end}}{{if not .PasswordChanged}}<form action="/logout" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Log out</button></form>{{end}}</nav>
+  </div></header>
+  <main class="wrapper">
+    {{if .PasswordChanged}}
+    <section class="panel"><h1>Password updated</h1><p>{{.Message}}</p><a class="button" href="/">Back to dashboard</a></section>
+    {{else if .NextAddress}}
+    <section class="panel"><h1>Restarting WhatsSIP</h1><p>{{.Message}}</p><a class="button" href="{{.NextAddress}}">{{.NextAddress}}</a></section>
+    {{else}}
+    <section class="intro">
+      <h1>WhatsSIP dashboard</h1>
+    </section>
+    {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+    <div class="status-grid" aria-live="polite">
+      <section class="status-card"><h2>WhatsApp</h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p></section>
+      <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span>Extension {{.SIPExtension}} · {{.SIPMode}}</span>{{end}}</section>
+      <section class="status-card"><h2>Call policy</h2><p class="count">{{if .AllowAll}}Allow all{{else}}Allow list{{end}}</p></section>
+    </div>
+    <section class="panel" id="callers">
+      <div class="section-head"><div><h2>Call forwarding</h2><p>The block list takes priority. For group calls, the rules apply to the person who starts the call.</p></div></div>
+      <form action="/call-policy" method="post" class="add">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <fieldset><legend>Which voice calls should ring?</legend>
+          <label class="inline-choice"><input type="radio" name="mode" value="allow-list" {{if not .AllowAll}}checked{{end}}> Allow listed callers only</label>
+          <label class="inline-choice"><input type="radio" name="mode" value="all" {{if .AllowAll}}checked{{end}}> Allow all calls except blocked callers</label>
+        </fieldset>
+        <button>Save call policy</button>
+      </form>
+      <h3 class="add">Allow list</h3>
+      {{if .AllowListWarning}}<p class="notice error" role="alert">The saved allow list could not be read. Forwarding is disabled. Adding a caller starts a fresh list and keeps a copy of the old file.</p>{{end}}
+      {{if .Callers}}<ul class="callers">
+      {{range .Callers}}
+        <li><details>
+          <summary><strong>{{if .Username}}{{.Username}}{{else if .Phone}}{{.Phone}}{{else}}{{.LID}}{{end}}</strong><span>{{if .Username}}{{.Phone}}{{end}}{{if and .LID .Phone}} · LID {{.LID}}{{else if and .LID .Username}}LID {{.LID}}{{end}}</span><span class="summary-action">Edit</span></summary>
+          <form action="/callers" method="post" class="edit"><input type="hidden" name="token" value="{{$.FormToken}}">
+            <input type="hidden" name="key" value="{{callerKey .}}">
+            <div class="fields">
+              <label>Phone number<input name="phone" type="tel" value="{{.Phone}}" maxlength="16"></label>
+              <label>WhatsApp LID<input name="lid" inputmode="numeric" value="{{.LID}}" maxlength="20"></label>
+              <label>Full name<input name="username" autocomplete="off" value="{{.Username}}" maxlength="40"></label>
+            </div>
+            <button name="action" value="save">Save changes</button>
+            <button type="reset" class="logout cancel-edit">Cancel</button>
+            <button name="action" value="remove" class="danger" formnovalidate>Remove</button>
+          </form>
+        </details></li>
+      {{end}}
+      </ul>{{else}}<p class="detail">The allow list is empty. Add a caller to let their calls ring your handsets.</p>{{end}}
+      <form action="/callers" method="post" class="add"><input type="hidden" name="token" value="{{$.FormToken}}">
+        <h3>Add a caller</h3>
+        <div class="fields">
+          <label>Phone number<input name="phone" type="tel" placeholder="+447700900100" maxlength="16"></label>
+          <label>WhatsApp LID <small>optional if using a number</small><input name="lid" inputmode="numeric" maxlength="20"></label>
+          <label>Full name <small>optional</small><input name="username" autocomplete="off" maxlength="40"></label>
+        </div>
+        <button name="action" value="save">Add caller</button>
+      </form>
+      {{if .BlockWarning}}<p class="notice error" role="alert">The block list could not be read. Forwarding is disabled. Adding an entry starts a fresh list and keeps a copy of the old file.</p>{{end}}
+      <details class="add" id="block-list" {{if .AllowAll}}open{{end}}>
+        <summary class="password-summary"><h3 class="block-list-heading">Block list</h3> <span class="detail">· {{len .Blocked}} blocked</span></summary>
+      {{if .Blocked}}<ul class="callers">
+        {{range .Blocked}}
+        <li><details>
+          <summary>
+            <strong>{{if .Username}}{{.Username}}{{else if .Phone}}{{.Phone}}{{else}}LID {{.LID}}{{end}}</strong>
+            <span>{{if .Username}}{{.Phone}}{{end}}{{if and .LID .Phone}} · LID {{.LID}}{{else if and .LID .Username}}LID {{.LID}}{{end}}</span>
+            <span class="summary-action">Edit</span>
+          </summary>
+          <form action="/blocked-callers" method="post" class="edit">
+            <input type="hidden" name="token" value="{{$.FormToken}}">
+            <input type="hidden" name="key" value="{{callerKey .}}">
+            <div class="fields">
+              <label>Phone number<input name="phone" type="tel" value="{{.Phone}}" maxlength="16"></label>
+              <label>WhatsApp LID<input name="lid" inputmode="numeric" value="{{.LID}}" maxlength="20"></label>
+              <label>Full name<input name="username" autocomplete="off" value="{{.Username}}" maxlength="40"></label>
+            </div>
+            <button name="action" value="save">Save changes</button>
+            <button type="reset" class="logout cancel-edit">Cancel</button>
+            <button name="action" value="remove" class="logout" formnovalidate>Unblock</button>
+          </form>
+        </details></li>
+        {{end}}
+      </ul>{{else}}<p class="detail">No blocked callers.</p>{{end}}
+      <form action="/blocked-callers" method="post" class="add">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <div class="fields">
+          <label>Phone number<input name="phone" type="tel" placeholder="+447700900100" maxlength="16"></label>
+          <label>WhatsApp LID <small>optional if using a number</small><input name="lid" inputmode="numeric" maxlength="20"></label>
+          <label>Full name <small>optional</small><input name="username" autocomplete="off" maxlength="40"></label>
+        </div>
+        <button name="action" value="save">Block caller</button>
+      </form>
+      </details>
+    </section>
+    <section class="panel" id="pairing">
+      <div class="section-head">
+        <div><h2>WhatsApp accounts</h2><p>In WhatsApp, open Linked devices and scan the QR code. Accounts can share the SIP line or use their own SIP credentials.</p></div>
+        {{if .CanAddAccount}}<form action="/accounts" method="post">
+          <input type="hidden" name="token" value="{{.FormToken}}">
+          <button>Add WhatsApp account</button>
+        </form>{{end}}
+      </div>
+      <p class="detail pairing-notice"><strong>Unofficial integration.</strong> WhatsSIP is an independent project unaffiliated with WhatsApp or Meta. Review the <a href="https://www.whatsapp.com/legal/terms-of-service-uk/revisions/20250317/" target="_blank" rel="noopener noreferrer">WhatsApp terms</a> before pairing. WhatsApp can suspend accounts for terms violations. Pair only an account you own or are authorised to link. Calls and caller ID are forwarded to your configured SIP device.</p>
+      {{range .Accounts}}
+      <article class="account" data-account="{{.Number}}"{{if .Hidden}} hidden{{end}}>
+        <div class="section-head">
+          <div><h3>Account {{.Number}} <span class="account-name">{{.Name}}</span></h3><p class="account-state state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</p></div>
+          <div class="pair-actions">
+            <form action="/pair" method="post">
+              <input type="hidden" name="token" value="{{$.FormToken}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <button {{if or .PairingActive (ne .WhatsApp "Disconnected")}}disabled{{end}}>Pair WhatsApp</button>
+            </form>
+            <form action="/pair/cancel" method="post" {{if not .CanCancelPairing}}hidden{{end}}>
+              <input type="hidden" name="token" value="{{$.FormToken}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <button class="logout">Cancel pairing</button>
+            </form>
+            {{if $.CanRestart}}<form class="unpair-form" action="/unpair" method="post" {{if ne .WhatsApp "Connected"}}hidden{{end}}>
+              <input type="hidden" name="token" value="{{$.FormToken}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <button class="danger" {{if .PairingActive}}disabled{{end}}>Unpair WhatsApp</button>
+            </form>{{end}}
+          </div>
+        </div>
+        {{if $.CanAddAccount}}<details class="account-sip" {{if not .CanSetSIP}}hidden{{end}}>
+          <summary>SIP settings <span class="account-sip-status">{{if .SIPUser}}{{.SIPUser}} · {{.SIP}}{{else}}Shared line{{end}}</span></summary>
+          <form action="/account-sip" method="post">
+            <input type="hidden" name="token" value="{{$.FormToken}}">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <p class="detail">Use a unique SIP username and password for this account. Set up a matching account on your SIP device.</p>
+            <div class="fields">
+              <label>SIP username<input name="sip-user" value="{{.SIPUser}}" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" required></label>
+              <label>SIP password<input name="replacement" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+              <label>Confirm SIP password<input name="confirmation" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+            </div>
+            <label>Current admin password<input name="current" type="password" autocomplete="current-password" required></label>
+            <div class="pair-actions">
+              <button name="action" value="save">Save dedicated SIP credentials</button>
+              <button name="action" value="shared" class="logout use-shared" formnovalidate {{if not .SIPUser}}hidden{{end}}>Use shared line</button>
+            </div>
+          </form>
+        </details>{{end}}
+        <p class="pair-status detail" aria-live="polite">{{.Pairing}}</p>
+        <div class="qr-box" {{if not .QR}}hidden{{end}}><img {{if .QR}}src="/qr?id={{.ID}}&amp;v={{.QRVersion}}"{{end}} width="240" height="240" alt="WhatsApp linked-device pairing QR code"></div>
+      </article>
+      {{end}}
+    </section>
+    {{if .SIPAddress}}
+    <details class="panel" id="sip-setup">
+      <summary class="password-summary"><h2>Set up a SIP device</h2></summary>
+      <p class="detail">Use a compatible SIP phone, softphone or PBX. This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, update the allowed SIP device address and Umbrel firewall first.</p>
+      <ol class="sip-steps">
+        <li>On the device, add a SIP account. Set the registrar or SIP server to <strong>{{.SIPAddress}}</strong>.</li>
+        <li>Use the shared SIP username and password, or the dedicated credentials under the linked WhatsApp account. If the device asks for an authentication name, use the same SIP username.</li>
+        <li>Match the transport and media settings shown in the SIP registration card. Enable G.711 A-law (PCMA) or G.711 μ-law (PCMU). For TLS, configure trust for the registrar certificate.</li>
+        <li>Save and wait for <strong>Registered</strong>. If you use a PBX such as a FRITZ!Box, assign the SIP number to the phones that should ring.</li>
+        <li>Make a WhatsApp voice call from an allowed caller and check ringing and audio in both directions.</li>
+      </ol>
+    </details>
+    {{end}}
+    <details class="panel" id="passwords" {{if .ShowPasswords}}open{{end}}>
+      <summary class="password-summary"><h2>Passwords</h2></summary>
+      <p class="detail">Choose distinct passwords of at least 24 characters.</p>
+      <p class="detail"><a href="/mfa">Manage two-step verification</a></p>
+      <div class="password-grid">
+        <form action="/password" method="post"><input type="hidden" name="token" value="{{$.FormToken}}">
+          <input type="hidden" name="account" value="admin">
+          <h3>Admin password</h3><p>For signing in to this dashboard.</p>
+          <label>Current admin password<input type="password" name="current" autocomplete="current-password" required></label>
+          <label>New admin password<input type="password" name="replacement" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+          <label>Confirm new password<input type="password" name="confirmation" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+          <button>Save admin password</button>
+        </form>
+        <form action="/password" method="post"><input type="hidden" name="token" value="{{$.FormToken}}">
+          <input type="hidden" name="account" value="sip">
+          <h3>SIP credentials</h3><p>Enter the current SIP password or choose a new one when changing the username. Use the same credentials on your SIP device.</p>
+          <label>SIP username<input name="sip-user" value="{{.SIPExtension}}" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" required></label>
+          <label>Current admin password<input type="password" name="current" autocomplete="current-password" required></label>
+          <label>SIP password<input type="password" name="replacement" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+          <label>Confirm new password<input type="password" name="confirmation" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+          <button>Save SIP credentials</button>
+        </form>
+      </div>
+    </details>
+    <details class="panel" id="connection" {{if .ShowPorts}}open{{end}}>
+      <summary class="password-summary"><h2>Connection and ports</h2></summary>
+      {{if eq .ConnectionMode "both"}}
+      <p class="detail">HTTP and HTTPS use the same address and port. Use HTTPS to encrypt dashboard traffic.</p>
+      {{else if eq .ConnectionMode "https-mtls"}}
+      <p class="detail">HTTPS with a browser client certificate.</p>
+      {{else if eq .ConnectionMode "https"}}
+      <p class="detail">HTTPS encrypts your connection to the dashboard.</p>
+      {{else}}
+      <p class="detail">HTTP only. Dashboard traffic is unencrypted.</p>
+      {{end}}
+      {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
+      {{if and .CanRestart .Ports.Web}}
+      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port, update the registrar on your SIP device. If your host firewall restricts ports, allow the new ports before changing them.</p>
+      <form class="add" action="/ports" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <div class="fields">
+          <label>Web port<input type="number" name="web" min="1024" max="65535" value="{{.Ports.Web}}" required></label>
+          <label>SIP port<input type="number" name="sip" min="1024" max="65535" value="{{.Ports.SIP}}" required></label>
+          <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+        </div>
+        <button>Save ports and restart</button>
+      </form>
+      {{end}}
+    </details>
+    {{if .CanBackup}}
+    <details class="panel" id="backup" {{if .BackupOpen}}open{{end}}>
+      <summary class="password-summary"><h2>Backup and restore</h2></summary>
+      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists and ports. Keep the backup passphrase separately.</p>
+      {{if .BackupOverTLS}}
+      <form class="add" action="/backup" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <div class="fields">
+          <label>Current admin password<input name="password" type="password" autocomplete="current-password" required></label>
+          <label>Backup passphrase<input name="passphrase" type="password" autocomplete="new-password" minlength="16" maxlength="256" required></label>
+          <label>Confirm backup passphrase<input name="confirm-passphrase" type="password" autocomplete="new-password" minlength="16" maxlength="256" required></label>
+        </div>
+        <button>Download encrypted backup</button>
+      </form>
+      <form class="add" action="/restore" method="post" enctype="multipart/form-data">
+        <div class="section-head"><h3>Restore a backup</h3></div>
+        <p class="detail">Restore replaces the current data and restarts WhatsSIP. You’ll need the admin password and MFA from the backup to sign in again.</p>
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <div class="fields">
+          <label>Backup file<input name="backup" type="file" accept=".wsbackup" required></label>
+          <label>Backup passphrase<input name="passphrase" type="password" autocomplete="off" maxlength="256" required></label>
+          <label>Current admin password<input name="password" type="password" autocomplete="current-password" required></label>
+        </div>
+        <label class="inline-choice"><input name="replace" type="checkbox" value="yes" required> Replace current WhatsSIP data</label>
+        <button class="danger">Restore and restart</button>
+      </form>
+      {{else}}<p class="detail">Open the dashboard over HTTPS to use backup and restore.</p>{{end}}
+    </details>
+    {{end}}
+    {{end}}
+    <footer class="detail copyright">© Waller.UK</footer>
+  </main>
+</body>
+</html>

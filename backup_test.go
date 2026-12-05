@@ -6,11 +6,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.mau.fi/whatsmeow/store/sqlstore"
 )
 
 func TestEncryptedBackupAndRestore(t *testing.T) {
+	t.Run("MFA disabled", func(t *testing.T) { testEncryptedBackupAndRestore(t, false) })
+	t.Run("MFA enabled", func(t *testing.T) { testEncryptedBackupAndRestore(t, true) })
+}
+
+func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 	ctx := t.Context()
 	root := t.TempDir()
 	key := strings.Repeat("12", 32)
@@ -25,6 +31,19 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 	settings, err := loadAdminPasswords(ctx, db, "", "6001", admin, strings.Repeat("s", 24))
 	if err != nil {
 		t.Fatal(err)
+	}
+	secret := []byte("fixture-mfa-secret!!")
+	enableMFA := func() []string {
+		t.Helper()
+		codes, err := settings.configureMFA(ctx, settings.snapshot().sessionCredential(), admin, totp(secret, time.Now().Unix()/30), secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return codes
+	}
+	var recoveryCodes []string
+	if mfaEnabled {
+		recoveryCodes = enableMFA()
 	}
 	if err := settings.setAllowAll(ctx, true); err != nil {
 		t.Fatal(err)
@@ -54,6 +73,13 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal("backup opened after tampering")
 	}
 	blob[len(blob)-1] ^= 1
+	if mfaEnabled {
+		if _, err := settings.configureMFA(ctx, settings.snapshot().sessionCredential(), admin, recoveryCodes[0], nil); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		enableMFA()
+	}
 	if _, err := db.Exec("UPDATE fixture SET value = 'changed'"); err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +102,22 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	restored, err := loadAdminPasswords(ctx, db, "", "6001", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, signInErr := restored.authenticate(ctx, admin, "")
+	if (signInErr != nil) != mfaEnabled {
+		t.Fatalf("password-only sign-in after restore with MFA enabled=%t: %v", mfaEnabled, signInErr)
+	}
+	if mfaEnabled {
+		if _, err := restored.authenticate(ctx, admin, recoveryCodes[0]); err != nil {
+			t.Fatalf("restored recovery code: %v", err)
+		}
+		if _, err := restored.authenticate(ctx, admin, recoveryCodes[0]); err == nil {
+			t.Fatal("restored recovery code could be reused")
+		}
+	}
 	if err := restoreCallerFiles(ctx, db, root); err != nil {
 		t.Fatal(err)
 	}

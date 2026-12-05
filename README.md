@@ -1,4 +1,4 @@
-# WhatsSIP Personal
+# WhatsSIP
 
 ## Downloads
 
@@ -29,7 +29,7 @@ WhatsSIP forwards call audio and caller ID to the SIP device you configure. Use 
 
 ## License
 
-Copyright © 2026 Waller.UK. WhatsSIP Personal is licensed under [GNU GPL version 3](LICENSE). Its dependencies retain their own licenses. The Personal build includes the GPL-3.0 dependency `go.mau.fi/libsignal`.
+Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICENSE). Its dependencies retain their own licenses. The Personal build includes the GPL-3.0 dependency `go.mau.fi/libsignal`.
 
 ## What is implemented
 

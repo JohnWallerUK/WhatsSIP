@@ -3,6 +3,8 @@
 ## Downloads
 
 - [Windows x64 service beta](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Personal-0.1.0-windows-x64-service-beta.exe)
+- [macOS 15+ service beta for Apple Silicon](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Personal-0.1.0-macos-arm64-beta.pkg)
+- [macOS 15+ service beta for Intel](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Personal-0.1.0-macos-amd64-beta.pkg)
 - [Debian amd64 preview](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/whatssip-personal_0.1.0.preview2_amd64.deb)
 - [Release notes and build source](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
 
@@ -15,7 +17,7 @@ An open-source, experimental bridge for incoming WhatsApp voice calls. One Go pr
 | Umbrel | Docker Compose deployment used for live call tests |
 | Debian Linux (amd64) | Native package built and smoke-tested. Full system installation still needs testing. |
 | Windows (x64) | Unsigned service beta cross-built. Installation, firewall rules, automatic startup, and live calls still need Windows testing. |
-| macOS | Installer pending. |
+| macOS 15+ | Apple Silicon and Intel service installers passed installation and dashboard startup on GitHub runners. Live calls still need testing. |
 
 The planned Business edition depends on an official WhatsApp Business Calling integration. That integration is pending.
 

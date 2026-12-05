@@ -1,11 +1,10 @@
 # WhatsSIP Personal
 
-## Download WhatsSIP Personal
+## Downloads
 
-- [Windows x64 Beta 2 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Personal-0.1.0-windows-x64-beta2.exe)
-- [Debian amd64 Preview 2 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/whatssip-personal_0.1.0.preview2_amd64.deb)
-- [Release notes and source downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
-
+- [Windows x64 service beta](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Personal-0.1.0-windows-x64-service-beta.exe)
+- [Debian amd64 preview](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/whatssip-personal_0.1.0.preview2_amd64.deb)
+- [Release notes and build source](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
 
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
 
@@ -15,12 +14,16 @@ An open-source, experimental bridge for incoming WhatsApp voice calls. One Go pr
 | --- | --- |
 | Umbrel | Docker Compose deployment used for live call tests |
 | Debian Linux (amd64) | Native package built and smoke-tested. Full system installation still needs testing. |
-| Windows | Firewall setup script drafted. Installer and Windows testing are pending. |
+| Windows (x64) | Unsigned service beta cross-built. Installation, firewall rules, automatic startup, and live calls still need Windows testing. |
 | macOS | Installer pending. |
 
 The planned Business edition depends on an official WhatsApp Business Calling integration. That integration is pending.
 
-The Personal edition uses an unofficial linked-device integration and is unaffiliated with WhatsApp or Meta. Review WhatsApp's terms before pairing an account.
+## Before you pair an account
+
+WhatsSIP Personal is an experimental, independent project. It uses an unofficial WhatsApp linked-device integration and is unaffiliated with WhatsApp or Meta. WhatsApp can suspend or disable accounts for violations of its terms. Unofficial integrations can stop working if WhatsApp changes its service. Review the [applicable WhatsApp terms](https://www.whatsapp.com/legal/terms-of-service-uk/revisions/20250317/) before pairing and pair only an account you own or are authorised to link.
+
+WhatsSIP forwards call audio and caller ID to the SIP device you configure. Use a trusted device and network, and follow applicable privacy and consent requirements. SIP and audio traffic are unencrypted in UDP lab mode.
 
 ## License
 

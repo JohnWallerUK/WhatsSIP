@@ -1,0 +1,492 @@
+package main
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base32"
+	"encoding/pem"
+	"html"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
+)
+
+func TestAdminAccessModes(t *testing.T) {
+	for _, mode := range []string{"http", "https", "https-mtls"} {
+		t.Run(mode, func(t *testing.T) {
+			testAdminAccess(t, mode)
+		})
+	}
+}
+
+func testAdminAccess(t *testing.T, mode string) {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{
+		SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(leaf)
+	restarted := make(chan struct{}, 1)
+	pair := &pairing{client: &whatsmeow.Client{}, restart: func() { restarted <- struct{}{} }}
+	password := "independent test password"
+	directory := t.TempDir()
+	legacy := filepath.Join(directory, "credentials.json")
+	db, err := openSessionDB(filepath.Join(directory, "session.db"), strings.Repeat("a1", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	passwords, err := loadAdminPasswords(t.Context(), db, legacy, "6001", password, "original sip password 8005")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callers := &allowedCallers{path: filepath.Join(directory, "allowlist.json"), blocked: &allowedCallers{path: filepath.Join(directory, "blocklist.json")}}
+	registry := &registrar{user: "6001", bindingExpiry: time.Now().Add(time.Minute)}
+	requireCert := mode == "https-mtls"
+	service := httptest.NewUnstartedServer(pair.dashboardHandler(passwords, callers, registry, nil, dashboardConnection{mode: mode, certificates: directory, ports: servicePorts{Web: 8443, SIP: 5060}, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp"}))
+	switch mode {
+	case "https-mtls":
+		service.TLS = &tls.Config{MinVersion: tls.VersionTLS12, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots}
+		service.StartTLS()
+	case "https":
+		service.StartTLS()
+	default:
+		service.Start()
+	}
+	defer service.Close()
+	transport := service.Client().Transport.(*http.Transport).Clone()
+	defer transport.CloseIdleConnections()
+	if requireCert {
+		req, err := http.NewRequestWithContext(t.Context(), "GET", service.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.Client().Do(req); err == nil {
+			t.Fatal("TLS accepted a browser without a client certificate")
+		}
+		transport.TLSClientConfig.Certificates = []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: private}}
+	}
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Transport: transport, Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(path string, want int) []byte {
+		t.Helper()
+		res, err := client.Get(service.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != want {
+			t.Fatalf("GET %s: got %d, want %d: %.150s", path, res.StatusCode, want, body)
+		}
+		return body
+	}
+	get("/", 303)
+	page := get("/login", 200)
+	token := regexp.MustCompile(`name="token" value="([A-Za-z2-7]+)"`).FindSubmatch(page)
+	if len(token) != 2 {
+		t.Fatal("sign-in form has no token")
+	}
+	post := func(path string, fields url.Values, want int) []byte {
+		t.Helper()
+		if !fields.Has("token") {
+			fields.Set("token", string(token[1]))
+		}
+		req, err := http.NewRequestWithContext(t.Context(), "POST", service.URL+path, strings.NewReader(fields.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", service.URL)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != want {
+			t.Fatalf("%s: want %d got %d: %.150s", path, want, res.StatusCode, body)
+		}
+		return body
+	}
+	post("/login", url.Values{"password": {"incorrect"}}, 401)
+	post("/login", url.Values{"password": {password}}, 303)
+	get("/", 200)
+	get("/qr", 404)
+	post("/logout", url.Values{}, 303)
+	get("/status", 401)
+	get("/", 303)
+	post("/login", url.Values{"password": {password}}, 303)
+	post("/callers", url.Values{"token": {"invalid"}, "action": {"save"}, "phone": {"+447700900100"}}, 403)
+	post("/callers", url.Values{"action": {"save"}, "phone": {"+447700900100"}}, 303)
+	post("/callers", url.Values{"action": {"save"}, "key": {"447700900100@s.whatsapp.net"}, "phone": {"+447700900100"}, "username": {"Zoë O’Connor-Smith"}}, 303)
+	entries, err := loadAllowList(callers.path)
+	if err != nil || entries["447700900100@s.whatsapp.net"].Username != "Zoë O’Connor-Smith" {
+		t.Fatalf("caller update did not persist: %v", err)
+	}
+	page = get("/", 200)
+	if !strings.Contains(string(page), "Zoë O’Connor-Smith") || !strings.Contains(string(page), "+447700900100") {
+		t.Fatal("dashboard does not show the full name and phone number")
+	}
+	post("/callers", url.Values{"action": {"remove"}, "key": {"447700900100@s.whatsapp.net"}}, 303)
+	if len(callers.list()) != 0 {
+		t.Fatal("removed caller remains active")
+	}
+	nextAdmin := strings.Repeat("z", 24)
+	nextSIP := strings.Repeat("s", 24)
+	post("/password", url.Values{"account": {"sip"}, "sip-user": {"6002"}, "current": {password}, "replacement": {nextSIP}, "confirmation": {nextSIP}}, 200)
+	if _, active := registry.target(); active || registry.user != "6002" || registry.sip256 == "" || registry.sipMD5 == "" {
+		t.Fatal("SIP password did not invalidate binding and update digest credentials")
+	}
+	post("/password", url.Values{"account": {"admin"}, "current": {"incorrect"}, "replacement": {nextAdmin}, "confirmation": {nextAdmin}}, 400)
+	post("/password", url.Values{"account": {"admin"}, "current": {password}, "replacement": {nextAdmin}, "confirmation": {nextAdmin}}, 200)
+	get("/status", 401)
+	post("/login", url.Values{"password": {password}}, 401)
+	post("/login", url.Values{"password": {nextAdmin}}, 303)
+	get("/", 200)
+
+	if err := os.WriteFile(callers.path, []byte("[invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	post("/restart", url.Values{}, 400)
+	select {
+	case <-restarted:
+		t.Fatal("invalid caller list triggered restart")
+	default:
+	}
+	if err := os.WriteFile(callers.path, []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	qrContext, cancelQR := context.WithCancel(t.Context())
+	defer cancelQR()
+	pair.mu.Lock()
+	pair.cancelQR = cancelQR
+	pair.qr = []byte("test QR")
+	pair.mu.Unlock()
+	get("/qr", 200)
+	post("/pair/cancel", url.Values{"token": {"invalid"}}, 403)
+	get("/qr", 200)
+	post("/pair/cancel", url.Values{}, 303)
+	get("/qr", 404)
+	if !strings.Contains(string(get("/", 200)), `data-account="1" hidden`) {
+		t.Fatal("cancelled account still visible on the dashboard")
+	}
+	if qrContext.Err() != context.Canceled {
+		t.Fatal("cancelling pairing did not stop the QR session")
+	}
+	post("/unpair", url.Values{"token": {"invalid"}}, 403)
+	post("/unpair", url.Values{}, 409)
+	select {
+	case <-restarted:
+		t.Fatal("unpairing a disconnected account triggered restart")
+	default:
+	}
+	post("/restart", url.Values{"token": {"invalid"}}, 403)
+	post("/restart", url.Values{}, 202)
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("restart request was not delivered")
+	}
+	reloaded, err := loadAdminPasswords(t.Context(), db, legacy, "6001", "", "")
+	if err != nil || !reloaded.snapshot().matchesAdmin(nextAdmin) || reloaded.snapshot().SIPUser != "6002" || reloaded.snapshot().SIP256 != registry.sip256 {
+		t.Fatalf("updated credentials did not survive reload: %v", err)
+	}
+
+	get("/mfa/qr", 404)
+	post("/mfa", url.Values{"action": {"start"}}, 303)
+	page = get("/mfa", 200)
+	get("/mfa/qr", 200)
+	match := regexp.MustCompile(`<code>([A-Z2-7]{32})</code>`).FindSubmatch(page)
+	if len(match) != 2 {
+		t.Fatal("no setup key")
+	}
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(string(match[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := time.Now().Unix() / 30
+	code := totp(secret, step)
+	recoveryPage := post("/mfa", url.Values{"action": {"enable"}, "password": {nextAdmin}, "code": {code}}, 200)
+	recovery := regexp.MustCompile(`<code>([0-9a-f]{8}(?:-[0-9a-f]{8}){3})</code>`).FindAllSubmatch(recoveryPage, -1)
+	if len(recovery) != 8 {
+		t.Fatal("expected eight recovery codes")
+	}
+	get("/status", 401)
+	post("/login", url.Values{"password": {nextAdmin}}, 401)
+	post("/login", url.Values{"password": {nextAdmin}, "code": {code}}, 401)
+	post("/login", url.Values{"password": {nextAdmin}, "code": {string(recovery[0][1])}}, 303)
+	post("/logout", url.Values{}, 303)
+	post("/login", url.Values{"password": {nextAdmin}, "code": {string(recovery[0][1])}}, 401)
+	post("/login", url.Values{"password": {nextAdmin}, "code": {string(recovery[1][1])}}, 303)
+	post("/mfa", url.Values{"action": {"disable"}, "password": {nextAdmin}, "code": {string(recovery[2][1])}}, 303)
+	get("/status", 401)
+	post("/login", url.Values{"password": {nextAdmin}}, 303)
+
+	if !strings.Contains(string(get("/", 200)), `id="block-list" >`) {
+		t.Fatal("block list should start collapsed in allow-list mode")
+	}
+	post("/call-policy", url.Values{"mode": {"all"}}, 303)
+	if !strings.Contains(string(get("/", 200)), `id="block-list" open>`) {
+		t.Fatal("block list should start open in allow-all mode")
+	}
+	post("/blocked-callers", url.Values{"action": {"save"}, "phone": {"+447700900199"}}, 303)
+	post("/blocked-callers", url.Values{
+		"action": {"save"}, "key": {"447700900199@s.whatsapp.net"},
+		"phone": {"+447700900199"}, "username": {"Alex Smith"},
+	}, 303)
+	if got := get("/", 200); !strings.Contains(html.UnescapeString(string(got)), "+447700900199") || !strings.Contains(string(got), "Alex Smith") || !strings.Contains(string(got), "© Waller.UK") {
+		t.Fatal("dashboard is missing the block entry or copyright")
+	}
+	post("/ports", url.Values{"web": {"5060"}, "sip": {"5060"}, "password": {nextAdmin}}, 400)
+	webListener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	webPort := strconv.Itoa(webListener.Addr().(*net.TCPAddr).Port)
+	post("/ports", url.Values{"web": {webPort}, "sip": {"5060"}, "password": {nextAdmin}}, 400)
+	_ = webListener.Close()
+	page = post("/ports", url.Values{"web": {webPort}, "sip": {"5060"}, "password": {nextAdmin}}, 202)
+	if !strings.Contains(string(page), "127.0.0.1:"+webPort) {
+		t.Fatal("port change did not display the new address")
+	}
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("port change did not request restart")
+	}
+	reloaded, err = loadAdminPasswords(t.Context(), db, legacy, "6001", "", "")
+	if err != nil || !reloaded.snapshot().AllowAllCalls || strconv.Itoa(reloaded.snapshot().Ports.Web) != webPort {
+		t.Fatalf("updated policy or ports did not survive reload: %v", err)
+	}
+
+}
+
+func TestPrototypeStartsWithEncryptedStoreAndHTTPS(t *testing.T) {
+	t.Setenv("WHATSSIP_ADMIN_MODE", "https-mtls")
+	fixture := httptest.NewTLSServer(http.NotFoundHandler())
+	defer fixture.Close()
+	dir := t.TempDir()
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key, err := x509.MarshalPKCS8PrivateKey(fixture.TLS.Certificates[0].PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("server.key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key}))
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: fixture.Certificate().Raw})
+	write("server.crt", certificate)
+	write("admin-ca.crt", certificate)
+	write("session-key", []byte(strings.Repeat("a2", 32)))
+	write("sip-password", []byte("sip test password 24 characters"))
+	write("admin-password", []byte("admin test password 24 characters"))
+	t.Setenv("WHATSSIP_BIND", "127.0.0.1")
+	t.Setenv("WHATSSIP_FRITZ_IP", "127.0.0.1")
+	t.Setenv("WHATSSIP_SIP_USER", "6001")
+	t.Setenv("WHATSSIP_SIP_MODE", "udp-lab")
+	initial, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := initial.Addr().String()
+	port := strconv.Itoa(initial.Addr().(*net.TCPAddr).Port)
+	_ = initial.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	sipPort := udpPort(t)
+	database := filepath.Join(dir, "session.db")
+	go func() { done <- runWithPaths(ctx, dir, dir, dir, database, sipPort, port) }()
+	for ctx.Err() == nil {
+		conn, err := net.DialTimeout("tcp", addr, 50*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			cancel()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(database); err != nil || info.Mode().Perm() != 0600 {
+				t.Fatalf("session database permissions: %v %v", info, err)
+			}
+			return
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("server exited during startup: %v", err)
+		case <-time.After(15 * time.Millisecond):
+		}
+	}
+	t.Fatal("HTTPS listener did not start")
+}
+
+func TestPhoneUnpairWaitsForSessionRemoval(t *testing.T) {
+	restarted := false
+	pair := &pairing{client: &whatsmeow.Client{}, root: t.Context(), paired: true, restart: func() { restarted = true }}
+	checks := 0
+	pair.phoneUnpaired(func(context.Context) bool {
+		checks++
+		status := pair.statusSnapshot(nil)
+		if restarted || status.WhatsApp != "Disconnected" || !status.PairingActive {
+			t.Fatal("phone unpair must report disconnected and block pairing until the saved device is removed")
+		}
+		return checks == 2
+	})
+	if !restarted {
+		t.Fatal("removing the saved device did not trigger restart")
+	}
+}
+
+func TestWhatsAppAccountsReplaceOnlyUnpairedSlot(t *testing.T) {
+	first := &pairing{id: "first", paired: true, client: &whatsmeow.Client{}}
+	second := &pairing{id: "second", paired: true, client: whatsmeow.NewClient(&store.Device{}, nil)}
+	fresh := &pairing{id: "fresh", client: &whatsmeow.Client{}}
+	accounts := whatsappAccounts{entries: []*pairing{first, second}, create: func(index int) *pairing {
+		if index != 2 {
+			t.Fatalf("replaced slot %d, want 2", index)
+		}
+		return fresh
+	}}
+	accounts.replace(2, second)
+	accounts.replace(2, second)
+	if accounts.find("first") != first || accounts.find("second") != nil || accounts.find("fresh") != fresh {
+		t.Fatal("replacement changed a different account or accepted a stale account ID")
+	}
+}
+
+func TestDedicatedSIPCredentialsSurviveRestart(t *testing.T) {
+	ctx := t.Context()
+	db, err := openSessionDB(filepath.Join(t.TempDir(), "session.db"), strings.Repeat("a1", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	admin := strings.Repeat("a", 24)
+	sharedPassword := strings.Repeat("s", 24)
+	dedicatedPassword := strings.Repeat("d", 24)
+	settings, err := loadAdminPasswords(ctx, db, "", "6001", admin, sharedPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := &registrar{user: "6001"}
+	settings.initializeRoutes(shared)
+	if err := settings.changeAccountSIP(ctx, shared, "second", admin, "6002", dedicatedPassword, dedicatedPassword, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.changeAccountSIP(ctx, shared, "third", admin, "6002", strings.Repeat("3", 24), strings.Repeat("3", 24), false); err == nil {
+		t.Fatal("accepted a duplicate SIP username")
+	}
+	if err := settings.change(admin, strings.Repeat("n", 24), strings.Repeat("n", 24), "6002", shared); err == nil {
+		t.Fatal("let the shared line take a dedicated username")
+	}
+	reloaded, err := loadAdminPasswords(ctx, db, "", "6001", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloaded.initializeRoutes(shared)
+	first, _ := reloaded.accountRoute("first", shared)
+	second, user := reloaded.accountRoute("second", shared)
+	if first != shared || second == shared || user != "6002" || second.sip256 == "" {
+		t.Fatal("dedicated SIP route was not restored independently of the shared line")
+	}
+	if err := reloaded.changeAccountSIP(ctx, shared, "second", admin, "", "", "", true); err != nil {
+		t.Fatal(err)
+	}
+	if route, _ := reloaded.accountRoute("second", shared); route != shared {
+		t.Fatal("account did not return to the shared line")
+	}
+}
+
+func TestAuthenticatorCodeRFC6238(t *testing.T) {
+	if got := totp([]byte("12345678901234567890"), 59/30); got != "287082" {
+		t.Fatalf("incorrect six-digit truncation: %s", got)
+	}
+}
+
+func TestDashboardServesHTTPAndHTTPSOnSamePort(t *testing.T) {
+	fixture := httptest.NewTLSServer(http.NotFoundHandler())
+	defer fixture.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS != nil {
+			_, _ = io.WriteString(w, "https")
+		} else {
+			_, _ = io.WriteString(w, "http")
+		}
+	})}
+	wrapped := newDashboardListener(listener, fixture.TLS.Clone())
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(wrapped) }()
+	defer func() {
+		_ = server.Close()
+		if err := <-done; err != http.ErrServerClosed {
+			t.Errorf("dashboard listener: %v", err)
+		}
+	}()
+
+	// An ordinary client that connects without sending its first byte must
+	// not block HTTP or HTTPS requests on the shared listener.
+	idle, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idle.Close()
+	client := fixture.Client()
+	client.Timeout = time.Second
+	for _, scheme := range []string{"http", "https", "http"} {
+		response, err := client.Get(scheme + "://" + listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if err != nil || string(body) != scheme {
+			t.Fatalf("request using %s reported %q: %v", scheme, body, err)
+		}
+	}
+}
+
+func TestDefaultDashboardWorksWithoutCertificates(t *testing.T) {
+	connection, config, err := (dashboardConnection{certificates: t.TempDir()}).resolveTLS()
+	if err != nil || config != nil || connection.mode != "http" {
+		t.Fatalf("default without certificates did not fall back to HTTP: %v", err)
+	}
+}

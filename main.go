@@ -1,0 +1,348 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/emiago/diago"
+	"github.com/emiago/diago/media"
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
+	"go.mau.fi/whatsmeow"
+	wastore "go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+)
+
+var digits = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+func secret(dir, name string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+func localIP(raw string) (netip.Addr, error) {
+	addr, err := netip.ParseAddr(raw)
+	if err != nil || !addr.Is4() || !(addr.IsPrivate() || addr.IsLoopback()) {
+		return netip.Addr{}, errors.New("IPv4 loopback or private address required")
+	}
+	return addr, nil
+}
+
+var errRestartRequested = errors.New("restart requested")
+
+func main() {
+	log.SetFlags(0)
+	slog.SetDefault(slog.New(sipDiagnostics{enabled: os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1"}))
+	log.SetOutput(os.Stderr)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); errors.Is(err, errRestartRequested) {
+		if ctx.Err() != nil {
+			return
+		}
+		executable, err := os.Executable()
+		if err != nil {
+			log.Fatal("could not locate WhatsSIP executable")
+		}
+		if err := restartProcess(executable, os.Args, os.Environ()); err != nil {
+			log.Fatal("could not restart WhatsSIP")
+		}
+	} else if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context) error {
+	webPort := os.Getenv("WHATSSIP_WEB_PORT")
+	if webPort == "" {
+		webPort = "8443"
+	}
+	sipPort := 5060
+	if raw := os.Getenv("WHATSSIP_SIP_PORT"); raw != "" {
+		var err error
+		sipPort, err = strconv.Atoi(raw)
+		if err != nil {
+			return errors.New("invalid WHATSSIP_SIP_PORT")
+		}
+	}
+	if root := os.Getenv("WHATSSIP_DATA_DIR"); root != "" {
+		return runWithPaths(ctx, filepath.Join(root, "secrets"), filepath.Join(root, "config"),
+			filepath.Join(root, "tls"), filepath.Join(root, "state", "session.db"), sipPort, webPort)
+	}
+	return runWithPaths(ctx, "/run/secrets", "/run/config", "/run/tls", "/var/lib/whatssip/session.db", sipPort, webPort)
+}
+
+func runWithPaths(ctx context.Context, secrets, config, certificates, state string, sipPort int, adminPort string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	bind, err := localIP(os.Getenv("WHATSSIP_BIND"))
+	if err != nil {
+		return errors.New("invalid WHATSSIP_BIND")
+	}
+	peer, err := localIP(os.Getenv("WHATSSIP_FRITZ_IP"))
+	if err != nil {
+		return errors.New("invalid WHATSSIP_FRITZ_IP")
+	}
+	user := os.Getenv("WHATSSIP_SIP_USER")
+	if !digits.MatchString(user) {
+		return errors.New("SIP user must be a numeric extension")
+	}
+	key, err := secret(secrets, "session-key")
+	rawKey, decodeErr := hex.DecodeString(key)
+	if err != nil || decodeErr != nil || len(rawKey) != 32 {
+		return errors.New("session key must be 32 bytes in hex")
+	}
+
+	var sipTLS *tls.Config
+	protocol, secureRTP := "tls", 1
+	switch os.Getenv("WHATSSIP_SIP_MODE") {
+	case "", "tls":
+		sipCertPath := filepath.Join(certificates, "sip-server.crt")
+		sipKeyPath := filepath.Join(certificates, "sip-server.key")
+		_, certErr := os.Stat(sipCertPath)
+		_, keyErr := os.Stat(sipKeyPath)
+		if os.IsNotExist(certErr) && os.IsNotExist(keyErr) {
+			sipCertPath = filepath.Join(certificates, "server.crt")
+			sipKeyPath = filepath.Join(certificates, "server.key")
+		}
+		cert, err := tls.LoadX509KeyPair(sipCertPath, sipKeyPath)
+		if err != nil {
+			return errors.New("invalid SIP certificate or key")
+		}
+		sipTLS = &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
+	case "udp-lab":
+		protocol, secureRTP = "udp", 0
+	default:
+		return errors.New("invalid SIP mode")
+	}
+
+	restrictNewFiles()
+	if err := activateRestore(state, config); err != nil {
+		return errors.New("could not activate the staged WhatsSIP restore")
+	}
+	db, err := openSessionDB(state, key)
+	if err != nil {
+		return errors.New("could not open session database")
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	if err := restoreCallerFiles(ctx, db, config); err != nil {
+		return errors.New("could not finish restoring the caller lists")
+	}
+	listPath := filepath.Join(config, "allowlist.json")
+	identities, err := loadAllowList(listPath)
+	blockPath := filepath.Join(config, "blocklist.json")
+	blocked, blockErr := loadAllowList(blockPath)
+	if blockErr != nil {
+		log.Print("Invalid block list; forwarding disabled until corrected.")
+	}
+	callers := &allowedCallers{blocked: &allowedCallers{path: blockPath, entries: blocked, invalid: blockErr != nil}, path: listPath, entries: identities, invalid: err != nil}
+	if err != nil {
+		log.Print("Invalid allow list; forwarding disabled until corrected.")
+	}
+
+	sipPassword, _ := secret(secrets, "sip-password")
+	adminPassword, _ := secret(secrets, "admin-password")
+	passwords, err := loadAdminPasswords(ctx, db, filepath.Join(config, "credentials.json"), user, adminPassword, sipPassword)
+	if err != nil {
+		return errors.New("could not load encrypted admin settings")
+	}
+
+	webPort, err := strconv.Atoi(adminPort)
+	if err != nil {
+		return errors.New("invalid WHATSSIP_WEB_PORT")
+	}
+	ports := servicePorts{Web: webPort, SIP: sipPort}
+	if saved := passwords.snapshot().Ports; saved != (servicePorts{}) {
+		ports = saved
+	}
+	if err := ports.validate(); err != nil {
+		return err
+	}
+	sipPort, adminPort = ports.SIP, strconv.Itoa(ports.Web)
+	subnet, err := dashboardSubnet(bind)
+	if err != nil {
+		return err
+	}
+
+	connection := dashboardConnection{mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection, adminTLS, err := connection.resolveTLS()
+	if err != nil {
+		return err
+	}
+
+	store := sqlstore.NewWithDB(db, "sqlite3", nil)
+	if err := store.Upgrade(ctx); err != nil {
+		return errors.New("could not upgrade encrypted session database")
+	}
+	devices, err := store.GetAllDevices(ctx)
+	if err != nil {
+		return errors.New("could not load encrypted device")
+	}
+
+	peerTLS := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
+	if protocol == "tls" {
+		trusted, readErr := os.ReadFile(filepath.Join(certificates, "fritz-ca.crt"))
+		switch {
+		case readErr == nil:
+			peerTLS.RootCAs = x509.NewCertPool()
+			if !peerTLS.RootCAs.AppendCertsFromPEM(trusted) {
+				return errors.New("invalid SIP peer CA")
+			}
+		case !os.IsNotExist(readErr):
+			return errors.New("could not read SIP peer CA")
+		}
+	}
+	ua, err := sipgo.NewUA(sipgo.WithUserAgent("WhatsSIP"), sipgo.WithUserAgenTLSConfig(peerTLS))
+	if err != nil {
+		return errors.New("could not initialize SIP")
+	}
+	defer ua.Close()
+	server, err := sipgo.NewServer(ua, sipgo.WithServerLogger(slog.Default()))
+	if err != nil {
+		return errors.New("could not initialize SIP server")
+	}
+	registry := &registrar{listenAddress: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), peer: peer, user: user, protocol: protocol}
+	if saved := passwords.snapshot(); saved.SIPUser != "" {
+		registry.applyPassword(saved)
+	}
+	passwords.initializeRoutes(registry)
+	server.OnRegister(func(req *sip.Request, tx sip.ServerTransaction) {
+		passwords.register(registry, req, tx)
+	})
+	media.RTPPortStart, media.RTPPortEnd = 17000, 17015
+	phone := diago.NewDiago(ua, diago.WithServer(server),
+		diago.WithTransport(diago.Transport{Transport: protocol, BindHost: bind.String(), BindPort: sipPort, TLSConf: sipTLS, MediaSRTP: secureRTP, TLSURINoSIPS: true, RewriteContact: true}),
+		diago.WithMediaConfig(diago.MediaConfig{Codecs: []media.Codec{media.CodecAudioAlaw, media.CodecAudioUlaw}}),
+		diago.WithServerRequestMiddleware(registry.onlyPeer),
+	)
+	wastore.DeviceProps.Os = proto.String("WhatsSIP")
+	refreshWhatsAppVersion(ctx)
+	restartRequests := make(chan struct{}, 1)
+	restart := func() {
+		select {
+		case restartRequests <- struct{}{}:
+		default:
+		}
+	}
+	accounts := &whatsappAccounts{}
+	callSlot := make(chan struct{}, 1)
+	newAccount := func(index int, device *wastore.Device) *pairing {
+		client := whatsmeow.NewClient(device, nil)
+		accountCtx, stop := context.WithCancel(ctx)
+		pair := &pairing{id: rand.Text(), client: client, root: accountCtx, paired: device.ID != nil, restart: restart}
+		pair.reset = func() {
+			stop()
+			accounts.replace(index, pair)
+		}
+		var identityMu sync.Mutex
+		var identity types.JID
+		if device.ID != nil {
+			identity = *device.ID
+			pair.name = "+" + identity.User
+			pair.identity = identity.ToNonAD().String()
+		}
+		client.AddEventHandler(func(event any) {
+			switch event := event.(type) {
+			case *events.PairSuccess:
+				identityMu.Lock()
+				identity = event.ID
+				identityMu.Unlock()
+				pair.mu.Lock()
+				pair.name = "+" + event.ID.User
+				pair.identity = event.ID.ToNonAD().String()
+				pair.mu.Unlock()
+			case *events.LoggedOut:
+				identityMu.Lock()
+				id := identity
+				identityMu.Unlock()
+				pair.phoneUnpaired(func(ctx context.Context) bool {
+					if id.IsEmpty() {
+						return false
+					}
+					saved, err := store.GetDevice(ctx, id)
+					return err == nil && saved == nil
+				})
+			}
+		})
+		(&bridge{phone: phone, route: func() *registrar {
+			target, _ := passwords.accountRoute(pair.sipIdentity(), registry)
+			return target
+		}, allow: callers, allowAll: func() bool { return passwords.snapshot().AllowAllCalls }, wa: client}).install(accountCtx, callSlot)
+		return pair
+	}
+	accounts.create = func(index int) *pairing {
+		return newAccount(index, store.NewDevice())
+	}
+	for index, device := range devices {
+		accounts.entries = append(accounts.entries, newAccount(index+1, device))
+	}
+	if len(accounts.entries) == 0 {
+		accounts.entries = append(accounts.entries, accounts.create(1))
+	}
+	defer func() {
+		for _, account := range accounts.list() {
+			account.client.Disconnect()
+		}
+	}()
+	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
+		return errors.New("SIP listener failed")
+	}
+	admin := &http.Server{Addr: net.JoinHostPort(bind.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	errc := make(chan error, 1)
+	if connection.mode == "both" {
+		listener, err := net.Listen("tcp", admin.Addr)
+		if err != nil {
+			return errors.New("dashboard listener failed")
+		}
+		go func() { errc <- admin.Serve(newDashboardListener(listener, adminTLS)) }()
+	} else if adminTLS == nil {
+		go func() { errc <- admin.ListenAndServe() }()
+	} else {
+		go func() { errc <- admin.ListenAndServeTLS("", "") }()
+	}
+	for _, account := range accounts.list() {
+		account.reconnect()
+	}
+	log.Print("WhatsSIP started")
+	select {
+	case <-ctx.Done():
+		_ = admin.Close()
+		return nil
+	case <-restartRequests:
+		shutdown, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		if admin.Shutdown(shutdown) != nil {
+			_ = admin.Close()
+		}
+		cancel()
+		return errRestartRequested
+	case <-errc:
+		return errors.New("dashboard listener failed")
+	}
+}

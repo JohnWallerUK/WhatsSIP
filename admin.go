@@ -1,0 +1,254 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/skip2/go-qrcode"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
+)
+
+type pairing struct {
+	id        string
+	name      string
+	identity  string
+	client    *whatsmeow.Client
+	root      context.Context
+	mu        sync.Mutex
+	active    bool
+	cancelQR  context.CancelFunc
+	cancelled bool
+	status    string
+	paired    bool
+	revoked   bool
+	qr        []byte
+	qrVersion uint64
+	restart   func()
+	reset     func()
+}
+
+func (p *pairing) sipIdentity() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.identity
+}
+
+func (p *pairing) reconnect() {
+	p.client.EnableAutoReconnect = true
+	p.client.InitialAutoReconnect = p.paired
+	if p.paired {
+		go func() { _ = p.client.ConnectContext(p.root) }()
+	}
+}
+
+func (p *pairing) begin() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.active || p.paired || p.client.IsConnected() {
+		return false
+	}
+	p.active = true
+	p.status = "Requesting a pairing QR code from WhatsApp."
+	ctx, cancel := context.WithTimeout(p.root, 3*time.Minute)
+	p.cancelQR = cancel
+	p.cancelled = false
+	go p.pair(ctx, cancel)
+	return true
+}
+
+func (p *pairing) cancelPairing() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cancelQR == nil || p.paired || p.name != "" {
+		return
+	}
+	p.cancelled = true
+	p.cancelQR()
+	p.cancelQR = nil
+	p.qr = nil
+	p.status = "Pairing cancelled."
+}
+
+func (p *pairing) unpair(ctx context.Context) error {
+	p.mu.Lock()
+	if p.active || !p.client.IsLoggedIn() {
+		p.mu.Unlock()
+		return errors.New("Unpairing requires an active WhatsApp connection.")
+	}
+	p.active = true
+	p.status = "Unpairing WhatsApp."
+	p.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	err := p.client.Logout(ctx)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.revoked {
+		return errors.New("WhatsApp was already unpaired from your phone.")
+	}
+	if err != nil {
+		p.active = false
+		p.status = "WhatsApp unpairing could not be confirmed."
+		return errors.New("WhatsApp unpairing could not be confirmed. Check Linked devices on your phone before trying again.")
+	}
+	p.paired = false
+	p.status = "WhatsApp unpaired."
+	// Keep pairing blocked until restart creates a fresh device store.
+	return nil
+}
+
+func (p *pairing) resetAfterUnpair() {
+	if p.reset != nil {
+		p.reset()
+	} else {
+		p.restart()
+	}
+}
+
+func (p *pairing) phoneUnpaired(sessionRemoved func(context.Context) bool) {
+	p.mu.Lock()
+	if p.revoked {
+		p.mu.Unlock()
+		return
+	}
+	p.revoked = true
+	p.active = true
+	p.paired = false
+	p.qr = nil
+	p.status = "WhatsApp was unpaired from your phone."
+	p.mu.Unlock()
+
+	// Whatsmeow emits LoggedOut before deleting the saved device.
+	// Wait for deletion so restart can create a fresh pairing session.
+	ctx, cancel := context.WithTimeout(p.root, 8*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if sessionRemoved(ctx) {
+			p.resetAfterUnpair()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			p.mu.Lock()
+			p.status = "WhatsApp was unpaired, but removal of the saved session could not be confirmed."
+			p.mu.Unlock()
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (p *pairing) pair(qrContext context.Context, cancel context.CancelFunc) {
+	status := "Pairing ended before WhatsApp confirmed the link."
+	paired := false
+	defer func() {
+		cancel()
+		p.mu.Lock()
+		paired = paired || p.name != ""
+		p.mu.Unlock()
+		if !paired {
+			p.client.Disconnect()
+		}
+		p.mu.Lock()
+		p.cancelQR = nil
+		if p.revoked {
+			p.mu.Unlock()
+			return
+		}
+		p.paired = paired || p.name != ""
+		if p.paired {
+			status = "WhatsApp confirmed the link."
+		} else if p.cancelled {
+			status = "Pairing cancelled."
+		}
+		p.active = false
+		p.qr = nil
+		p.status = status
+		p.mu.Unlock()
+		log.Print(status)
+	}()
+
+	if qrContext.Err() != nil {
+		return
+	}
+	events, err := p.client.GetQRChannel(qrContext)
+	if err != nil {
+		status = "Could not open the WhatsApp pairing session."
+		return
+	}
+
+	// The live connection uses the service context so that it can outlast QR
+	// pairing once the account is linked.
+	if qrContext.Err() != nil {
+		return
+	}
+	if p.client.ConnectContext(p.root) != nil {
+		status = "Umbrel could not open a connection to WhatsApp."
+		return
+	}
+	for {
+		select {
+		case <-qrContext.Done():
+			status = "Pairing timed out. Start a fresh attempt."
+			return
+		case event, ok := <-events:
+			if !ok {
+				return
+			}
+			switch event.Event {
+			case whatsmeow.QRChannelEventCode:
+				image, err := qrcode.Encode(event.Code, qrcode.Medium, 320)
+				if err != nil {
+					status = "WhatsApp provided a QR code that could not be displayed."
+					return
+				}
+				p.mu.Lock()
+				if p.revoked || p.cancelled {
+					p.mu.Unlock()
+					return
+				}
+				p.qr = image
+				p.qrVersion++
+				p.status = "Pairing QR code ready."
+				p.mu.Unlock()
+			case whatsmeow.QRChannelSuccess.Event:
+				paired = true
+				status = "WhatsApp confirmed the link."
+				return
+			case whatsmeow.QRChannelClientOutdated.Event:
+				status = "WhatsApp rejected the linked-device client version."
+				return
+			case whatsmeow.QRChannelTimeout.Event:
+				status = "WhatsApp closed the pairing connection or the QR expired."
+				return
+			case whatsmeow.QRChannelErrUnexpectedEvent.Event:
+				status = "WhatsApp ended pairing before issuing or confirming a QR code."
+				return
+			case whatsmeow.QRChannelEventError:
+				status = "WhatsApp reported a pairing error."
+				return
+			}
+		}
+	}
+}
+
+func refreshWhatsAppVersion(parent context.Context) {
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	current, err := whatsmeow.GetLatestVersion(ctx, nil)
+	if err != nil || current == nil || current.IsZero() {
+		log.Print("Could not refresh the WhatsApp linked-device version.")
+		return
+	}
+	if store.GetWAVersion().LessThan(*current) {
+		store.SetWAVersion(*current)
+		log.Print("Refreshed the WhatsApp linked-device version.")
+	}
+}

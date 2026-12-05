@@ -1,0 +1,553 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"html/template"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+//go:embed admin_assets
+var dashboardFiles embed.FS
+
+var dashboardTemplate = template.Must(template.New("dashboard.html").Funcs(template.FuncMap{
+	"callerKey": callerKey,
+}).ParseFS(dashboardFiles, "admin_assets/dashboard.html"))
+
+var signInTemplate = template.Must(template.ParseFS(dashboardFiles, "admin_assets/signin.html"))
+
+var mfaTemplate = template.Must(template.ParseFS(dashboardFiles, "admin_assets/mfa.html"))
+
+type accountStatus struct {
+	ID     string
+	Number int
+	liveStatus
+}
+
+type liveStatus struct {
+	Name             string
+	WhatsApp         string
+	SIP              string
+	Pairing          string
+	PairingActive    bool
+	CanCancelPairing bool
+	CanSetSIP        bool
+	SIPUser          string
+	Hidden           bool
+	QR               bool
+	QRVersion        uint64
+}
+
+type dashboardView struct {
+	CanBackup     bool
+	BackupOverTLS bool
+	BackupOpen    bool
+	AllowAll      bool
+	Blocked       []caller
+	BlockWarning  bool
+	Ports         servicePorts
+	ShowPorts     bool
+	NextAddress   string
+
+	FormToken        string
+	MFAEnabled       bool
+	CanRestart       bool
+	ConnectionMode   string
+	AllowListWarning bool
+	Status           liveStatus
+	Callers          []caller
+	SIPMode          string
+	SIPAddress       string
+	SIPPeer          string
+	SIPExtension     string
+	Message          string
+	Failed           bool
+	PasswordChanged  bool
+	ShowPasswords    bool
+	Accounts         []accountStatus
+	CanAddAccount    bool
+}
+
+func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
+	connected := p.client.IsLoggedIn()
+	p.mu.Lock()
+	snapshot := liveStatus{Name: p.name, CanSetSIP: p.paired && !p.active && !p.revoked && p.identity != "", WhatsApp: "Disconnected", SIP: "Waiting for registration", Pairing: p.status, PairingActive: p.active, Hidden: p.cancelled && !p.paired && p.name == "", CanCancelPairing: p.cancelQR != nil && p.name == "" && !p.revoked, QR: len(p.qr) != 0, QRVersion: p.qrVersion}
+	if connected && !p.revoked {
+		snapshot.WhatsApp = "Connected"
+	} else if p.paired {
+		snapshot.WhatsApp = "Reconnecting"
+	}
+	p.mu.Unlock()
+	if registry != nil {
+		if _, active := registry.target(); active {
+			snapshot.SIP = "Registered"
+		}
+	}
+	return snapshot
+}
+
+func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCallers, registry *registrar, accounts *whatsappAccounts, connection dashboardConnection) http.Handler {
+	mux := http.NewServeMux()
+	formToken := rand.Text()
+	sessions := adminSessions{active: make(map[string]adminSession)}
+	registerMFA(mux, passwords, &sessions, formToken)
+	listStatus := func() ([]accountStatus, liveStatus) {
+		pairs := []*pairing{p}
+		if accounts != nil {
+			pairs = accounts.list()
+		}
+		rows := make([]accountStatus, 0, len(pairs))
+		overview := p.statusSnapshot(registry)
+		overview.WhatsApp = "Disconnected"
+		for i, pair := range pairs {
+			route, user := passwords.accountRoute(pair.sipIdentity(), registry)
+			status := pair.statusSnapshot(route)
+			status.SIPUser = user
+			rows = append(rows, accountStatus{ID: pair.id, Number: i + 1, liveStatus: status})
+			if status.WhatsApp == "Connected" || (status.WhatsApp == "Reconnecting" && overview.WhatsApp != "Connected") {
+				overview.WhatsApp = status.WhatsApp
+			}
+		}
+		return rows, overview
+	}
+	findAccount := func(id string) *pairing {
+		if accounts == nil {
+			return p
+		}
+		return accounts.find(id)
+	}
+	render := func(w http.ResponseWriter, r *http.Request, status int, message string, passwordChanged bool, nextAddress ...string) {
+		rows, overview := listStatus()
+		view := dashboardView{Accounts: rows, CanAddAccount: accounts != nil, FormToken: formToken, CanRestart: p.restart != nil, AllowListWarning: callers.invalidFile(), Status: overview, Callers: callers.list(), Message: message, Failed: status >= 400, PasswordChanged: passwordChanged, ShowPasswords: r.URL.Path == "/password"}
+		view.ConnectionMode = connection.mode
+		view.CanBackup = connection.backup != nil
+		view.BackupOverTLS = r.TLS != nil
+		view.BackupOpen = r.URL.Path == "/backup" || r.URL.Path == "/restore"
+		view.AllowAll = passwords.snapshot().AllowAllCalls
+		view.Ports = connection.ports
+		view.ShowPorts = r.URL.Path == "/ports"
+		if len(nextAddress) != 0 {
+			view.NextAddress = nextAddress[0]
+		}
+		if callers.blocked != nil {
+			view.Blocked = callers.blocked.list()
+			view.BlockWarning = callers.blocked.invalidFile()
+		}
+		if registry != nil {
+			view.SIPExtension = passwords.snapshot().SIPUser
+			view.SIPAddress = registry.listenAddress
+			view.SIPPeer = registry.peer.String()
+			view.SIPMode = "TLS / SRTP"
+			if registry.protocol == "udp" {
+				view.SIPMode = "UDP / RTP (LAN test)"
+				if os.Getenv("WHATSSIP_SIP_LAB_MD5") == "1" {
+					view.SIPMode += " · MD5 Digest"
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_ = dashboardTemplate.Execute(w, view)
+	}
+	renderLogin := func(w http.ResponseWriter, status int, message string) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_ = signInTemplate.Execute(w, dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0})
+	}
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+		if sessions.authorized(r, passwords.snapshot().sessionCredential()) {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		message := ""
+		if r.URL.Query().Get("signedout") == "1" {
+			message = "You are signed out."
+		} else if r.URL.Query().Get("mfa") == "disabled" {
+			message = "Two-step verification is disabled. Sign in again."
+		}
+		renderLogin(w, http.StatusOK, message)
+	})
+	loginSlots := make(chan struct{}, 4)
+	mfaLoginLimit := rate.NewLimiter(rate.Every(12*time.Second), 5)
+	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case loginSlots <- struct{}{}:
+			defer func() { <-loginSlots }()
+		default:
+			renderLogin(w, http.StatusTooManyRequests, "Try signing in again in a moment.")
+			return
+		}
+		if len(passwords.snapshot().MFA.Secret) != 0 && !mfaLoginLimit.Allow() {
+			renderLogin(w, http.StatusTooManyRequests, "Too many sign-in attempts. Try again in a moment.")
+			return
+		}
+		credentials, err := passwords.authenticate(r.Context(), r.PostForm.Get("password"), r.PostForm.Get("code"))
+		if err != nil {
+			renderLogin(w, http.StatusUnauthorized, err.Error())
+			return
+		}
+		if !sessions.create(w, r, credentials.sessionCredential()) {
+			renderLogin(w, http.StatusTooManyRequests, "Too many active sessions. Sign out on another device.")
+			return
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) {
+		sessions.logout(w, r)
+		http.Redirect(w, r, "/login?signedout=1", http.StatusSeeOther)
+	})
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		render(w, r, 200, "", false)
+	})
+	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		rows, overview := listStatus()
+		_ = json.NewEncoder(w).Encode(struct {
+			liveStatus
+			Accounts []accountStatus
+		}{overview, rows})
+	})
+	assets, _ := fs.Sub(dashboardFiles, "admin_assets")
+	for _, filename := range []string{"dashboard.css", "dashboard.js"} {
+		mux.HandleFunc("GET /"+filename, func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, assets, filename)
+		})
+	}
+	mux.HandleFunc("POST /pair", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.PostForm.Get("id"))
+		if account == nil {
+			http.Error(w, "Reload the dashboard and try again.", http.StatusConflict)
+			return
+		}
+		account.begin()
+		http.Redirect(w, r, "/#pairing", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /pair/cancel", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.PostForm.Get("id"))
+		if account == nil {
+			http.Error(w, "Reload the dashboard and try again.", http.StatusConflict)
+			return
+		}
+		account.cancelPairing()
+		http.Redirect(w, r, "/#pairing", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /accounts", func(w http.ResponseWriter, r *http.Request) {
+		if accounts == nil {
+			http.NotFound(w, r)
+			return
+		}
+		accounts.add()
+		http.Redirect(w, r, "/#pairing", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /unpair", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.PostForm.Get("id"))
+		if account == nil || account.restart == nil {
+			render(w, r, http.StatusServiceUnavailable, "Unpairing is unavailable.", false)
+			return
+		}
+		if err := account.unpair(r.Context()); err != nil {
+			render(w, r, http.StatusConflict, err.Error(), false)
+			return
+		}
+		if account.reset != nil {
+			account.resetAfterUnpair()
+			render(w, r, http.StatusOK, "WhatsApp account unpaired.", false)
+			return
+		}
+		render(w, r, http.StatusAccepted, "WhatsApp unpaired. Sign in again after WhatsSIP restarts.", false)
+		time.AfterFunc(400*time.Millisecond, account.resetAfterUnpair)
+	})
+	mux.HandleFunc("GET /qr", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.URL.Query().Get("id"))
+		if account == nil {
+			http.NotFound(w, r)
+			return
+		}
+		account.mu.Lock()
+		image, status := account.qr, account.status
+		account.mu.Unlock()
+		if len(image) == 0 {
+			if status == "" {
+				status = "No active QR code. Start pairing or refresh."
+			}
+			http.Error(w, status, 404)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(image)
+	})
+	editCaller := func(w http.ResponseWriter, r *http.Request) {
+		list := callers
+		if r.URL.Path == "/blocked-callers" {
+			list = callers.blocked
+		}
+		if list == nil {
+			http.NotFound(w, r)
+			return
+		}
+		key := r.PostForm.Get("key")
+		var replacement *caller
+		switch r.PostForm.Get("action") {
+		case "save":
+			replacement = &caller{Phone: strings.TrimSpace(r.PostForm.Get("phone")), LID: strings.TrimSpace(r.PostForm.Get("lid")), Username: strings.TrimSpace(r.PostForm.Get("username"))}
+		case "remove":
+			if key != "" {
+				break
+			}
+			fallthrough
+		default:
+			render(w, r, 400, "Choose a caller action.", false)
+			return
+		}
+		if err := list.change(key, replacement); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		http.Redirect(w, r, "/#callers", http.StatusSeeOther)
+	}
+	mux.HandleFunc("POST /callers", editCaller)
+	mux.HandleFunc("POST /blocked-callers", editCaller)
+	mux.HandleFunc("POST /call-policy", func(w http.ResponseWriter, r *http.Request) {
+		mode := r.PostForm.Get("mode")
+		if mode != "allow-list" && mode != "all" {
+			render(w, r, 400, "Choose a call policy.", false)
+			return
+		}
+		if err := passwords.setAllowAll(r.Context(), mode == "all"); err != nil {
+			render(w, r, 500, err.Error(), false)
+			return
+		}
+		http.Redirect(w, r, "/#callers", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /ports", func(w http.ResponseWriter, r *http.Request) {
+		if p.restart == nil || !connection.address.IsValid() {
+			http.NotFound(w, r)
+			return
+		}
+		web, webErr := strconv.Atoi(r.PostForm.Get("web"))
+		sip, sipErr := strconv.Atoi(r.PostForm.Get("sip"))
+		if webErr != nil || sipErr != nil {
+			render(w, r, 400, "Enter numeric ports.", false)
+			return
+		}
+		requested := servicePorts{Web: web, SIP: sip}
+		if requested == connection.ports {
+			http.Redirect(w, r, "/#connection", http.StatusSeeOther)
+			return
+		}
+		if err := requested.checkAvailable(connection.ports, connection.address, connection.sipProtocol); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		if err := passwords.savePorts(r.Context(), connection.ports, requested, r.PostForm.Get("password")); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		current := url.URL{Host: r.Host}
+		address := url.URL{Scheme: "http", Host: net.JoinHostPort(current.Hostname(), strconv.Itoa(web)), Path: "/"}
+		if r.TLS != nil {
+			address.Scheme = "https"
+		}
+		message := "WhatsSIP is restarting. Open the dashboard at the address below."
+		if sip != connection.ports.SIP {
+			message += " Update the registrar port on each SIP device and wait for registration."
+		}
+		render(w, r, http.StatusAccepted, message, false, address.String())
+		time.AfterFunc(400*time.Millisecond, p.restart)
+	})
+	if backup := connection.backup; backup != nil {
+		backupAction := func(w http.ResponseWriter, r *http.Request) {
+			if r.TLS == nil {
+				render(w, r, http.StatusForbidden, "Use HTTPS for backup and restore.", false)
+				return
+			}
+			if !passwords.snapshot().matchesAdmin(r.PostForm.Get("password")) {
+				render(w, r, 400, "The current admin password is incorrect.", false)
+				return
+			}
+			if !backup.mu.TryLock() {
+				render(w, r, 409, "A backup or restore is already in progress.", false)
+				return
+			}
+			defer backup.mu.Unlock()
+
+			passphrase := r.PostForm.Get("passphrase")
+			if r.URL.Path == "/backup" {
+				if passphrase != r.PostForm.Get("confirm-passphrase") || len(passphrase) < 16 || len(passphrase) > 256 {
+					render(w, r, 400, "Enter and confirm a backup passphrase of 16 to 256 characters.", false)
+					return
+				}
+				if callers.invalidFile() || callers.blocked.invalidFile() {
+					render(w, r, 409, "Correct the unreadable caller list before making a backup.", false)
+					return
+				}
+				lists := backupLists{Allow: callers.list(), Block: callers.blocked.list()}
+				data, err := backup.download(r.Context(), lists, connection.ports, passphrase)
+				if err != nil {
+					render(w, r, 500, "Could not create the encrypted backup. Check available storage and backup size.", false)
+					return
+				}
+				w.Header().Set("Content-Type", "application/octet-stream")
+				w.Header().Set("Content-Disposition", "attachment; filename=whatssip-"+time.Now().UTC().Format("20060102-150405")+".wsbackup")
+				_, _ = w.Write(data)
+				return
+			}
+			if p.restart == nil || r.PostForm.Get("replace") != "yes" {
+				render(w, r, 400, "Confirm that this backup will replace the current WhatsSIP data.", false)
+				return
+			}
+			data, _ := r.Context().Value(restoreDataKey{}).([]byte)
+			ports, err := backup.prepareRestore(r.Context(), data, passphrase, connection)
+			if err != nil {
+				render(w, r, 400, "Restore could not be prepared. "+err.Error(), false)
+				return
+			}
+			web := connection.ports.Web
+			if ports.Web != 0 {
+				web = ports.Web
+			}
+			current := url.URL{Host: r.Host}
+			address := url.URL{Scheme: "https", Host: net.JoinHostPort(current.Hostname(), strconv.Itoa(web)), Path: "/"}
+			render(w, r, 202, "The backup is ready. WhatsSIP is restarting to apply it. Sign in with the credentials from the backup.", false, address.String())
+			time.AfterFunc(400*time.Millisecond, p.restart)
+		}
+		mux.HandleFunc("POST /backup", backupAction)
+		mux.HandleFunc("POST /restore", backupAction)
+	}
+	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
+		if p.restart == nil {
+			render(w, r, http.StatusServiceUnavailable, "Restart is unavailable.", false)
+			return
+		}
+		if _, err := loadAllowList(callers.path); err != nil {
+			render(w, r, http.StatusBadRequest, "The saved caller list is invalid. Correct it before restarting.", false)
+			return
+		}
+		render(w, r, http.StatusAccepted, "Restarting WhatsSIP. Sign in again when the page returns.", false)
+		time.AfterFunc(400*time.Millisecond, p.restart)
+	})
+	mux.HandleFunc("POST /account-sip", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.PostForm.Get("id"))
+		if accounts == nil || registry == nil || account == nil || !account.statusSnapshot(nil).CanSetSIP {
+			render(w, r, http.StatusConflict, "Pair this WhatsApp account before changing its SIP settings.", false)
+			return
+		}
+		switch r.PostForm.Get("action") {
+		case "save", "shared":
+		default:
+			render(w, r, http.StatusBadRequest, "Choose a SIP settings action.", false)
+			return
+		}
+		useShared := r.PostForm.Get("action") == "shared"
+		err := passwords.changeAccountSIP(r.Context(), registry, account.sipIdentity(), r.PostForm.Get("current"),
+			strings.TrimSpace(r.PostForm.Get("sip-user")), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), useShared)
+		if err != nil {
+			render(w, r, http.StatusBadRequest, err.Error(), false)
+			return
+		}
+		message := "Dedicated SIP credentials saved. Set up the matching account on your SIP device and wait for registration."
+		if useShared {
+			message = "This account now uses the shared SIP line."
+		}
+		render(w, r, http.StatusOK, message, false)
+	})
+	mux.HandleFunc("POST /password", func(w http.ResponseWriter, r *http.Request) {
+		account := r.PostForm.Get("account")
+		var sip *registrar
+		var message string
+		switch account {
+		case "admin":
+			message = "Admin password changed. Open the dashboard and sign in with the new password."
+		case "sip":
+			if registry != nil {
+				sip = registry
+				message = "SIP credentials saved. Enter the same username and password on your SIP device and wait for registration."
+				break
+			}
+			fallthrough
+		default:
+			render(w, r, 400, "Choose a password to change.", false)
+			return
+		}
+		if err := passwords.change(r.PostForm.Get("current"), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), strings.TrimSpace(r.PostForm.Get("sip-user")), sip); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		if account == "admin" {
+			sessions.logout(w, r)
+		}
+		render(w, r, 200, message, account == "admin")
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if connection.subnet.IsValid() {
+			remote, err := netip.ParseAddrPort(r.RemoteAddr)
+			if err != nil || !connection.subnet.Contains(remote.Addr().Unmap()) {
+				http.Error(w, "Dashboard access is limited to the local network.", http.StatusForbidden)
+				return
+			}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+		if connection.mode == "https-mtls" && (r.TLS == nil || len(r.TLS.VerifiedChains) == 0) {
+			http.Error(w, "Client certificate required", http.StatusUnauthorized)
+			return
+		}
+		public := (r.URL.Path == "/login" && (r.Method == http.MethodGet || r.Method == http.MethodPost)) ||
+			(r.URL.Path == "/dashboard.css" && r.Method == http.MethodGet)
+		if !public && !sessions.authorized(r, passwords.snapshot().sessionCredential()) {
+			if r.Method == http.MethodGet && r.URL.Path == "/" {
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+			} else {
+				http.Error(w, "Sign in to WhatsSIP again.", http.StatusUnauthorized)
+			}
+			return
+		}
+		if r.Method == http.MethodPost {
+			origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
+			scheme := "http"
+			if r.TLS != nil {
+				scheme = "https"
+			}
+			if (origin != "" && origin != "null" && origin != scheme+"://"+r.Host) ||
+				(site != "" && site != "same-origin") {
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
+			var parseErr error
+			if r.URL.Path == "/restore" && connection.backup != nil {
+				if r.TLS == nil {
+					http.Error(w, "Use HTTPS for backup and restore.", http.StatusForbidden)
+					return
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, backupLimit+8192)
+				r, parseErr = parseRestoreForm(r)
+			} else {
+				r.Body = http.MaxBytesReader(w, r.Body, 4096)
+				parseErr = r.ParseForm()
+			}
+			if parseErr != nil {
+				http.Error(w, "Invalid form", http.StatusBadRequest)
+				return
+			}
+			if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("token")), []byte(formToken)) != 1 {
+				http.Error(w, "This form has expired. Go back to the dashboard and reload it.", http.StatusForbidden)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
+}

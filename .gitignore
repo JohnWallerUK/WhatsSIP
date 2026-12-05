@@ -1,0 +1,7 @@
+/private/
+/.env
+/whatssip
+*.db
+*.db-*
+*.p12
+*.key

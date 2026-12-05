@@ -1,0 +1,249 @@
+package main
+
+import (
+	"context"
+	"crypto/md5"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"golang.org/x/crypto/argon2"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+const sipRealm = "WhatsSIP"
+
+type passwordValues struct {
+	Ports          servicePorts
+	AllowAllCalls  bool `json:",omitempty"`
+	Admin          [32]byte
+	AdminSalt      [16]byte
+	SIPFingerprint [32]byte
+	SIPUser        string
+	SIP256         string
+	SIPMD5         string
+	AccountSIP     map[string]accountSIP `json:",omitempty"`
+	MFA            adminMFA
+	MFAVersion     [16]byte
+}
+
+type adminPasswords struct {
+	mu     sync.RWMutex
+	db     *sql.DB
+	values passwordValues
+	routes map[string]*registrar
+}
+
+func (p *adminPasswords) snapshot() passwordValues {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.values
+}
+
+func (v passwordValues) matchesAdmin(input string) bool {
+	if len(input) > 128 {
+		return false
+	}
+	if v.AdminSalt == ([16]byte{}) {
+		hash := sha256.Sum256([]byte(input))
+		return subtle.ConstantTimeCompare(hash[:], v.Admin[:]) == 1
+	}
+	key := argon2.IDKey([]byte(input), v.AdminSalt[:], 2, 32*1024, 1, 32)
+	return subtle.ConstantTimeCompare(key, v.Admin[:]) == 1
+}
+
+func (v *passwordValues) setAdmin(input string) error {
+	if _, err := rand.Read(v.AdminSalt[:]); err != nil {
+		return err
+	}
+	copy(v.Admin[:], argon2.IDKey([]byte(input), v.AdminSalt[:], 2, 32*1024, 1, 32))
+	return nil
+}
+
+func (v *passwordValues) setSIP(user, input string) {
+	material := []byte(user + ":" + sipRealm + ":" + input)
+	sum256, sumMD5 := sha256.Sum256(material), md5.Sum(material)
+	v.SIPUser, v.SIPFingerprint = user, sha256.Sum256([]byte(input))
+	v.SIP256, v.SIPMD5 = hex.EncodeToString(sum256[:]), hex.EncodeToString(sumMD5[:])
+}
+
+func validNewPassword(value string) bool {
+	return len(value) >= 24 && len(value) <= 128 && strings.TrimSpace(value) == value && !strings.ContainsAny(value, "\x00\r\n")
+}
+
+func (p *adminPasswords) change(current, replacement, confirmation, sipUser string, sip *registrar) error {
+	if replacement != confirmation {
+		return errors.New("The new passwords do not match.")
+	}
+	if !validNewPassword(replacement) {
+		return errors.New("Use 24 to 128 characters without leading or trailing spaces.")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.values.matchesAdmin(current) {
+		return errors.New("The current admin password is incorrect.")
+	}
+	next := p.values
+	if replacement == current {
+		return errors.New("The admin and SIP passwords must be distinct.")
+	}
+	if (sip == nil || sipUser == "" || sipUser == next.SIPUser) && sha256.Sum256([]byte(replacement)) == next.SIPFingerprint {
+		return errors.New("Choose a new password distinct from the current SIP password.")
+	}
+	for _, route := range next.AccountSIP {
+		if route.Fingerprint == sha256.Sum256([]byte(replacement)) || (sip != nil && route.User == sipUser) {
+			return errors.New("That username or password is already used by a dedicated SIP line.")
+		}
+	}
+	if sip == nil {
+		if err := next.setAdmin(replacement); err != nil {
+			return errors.New("Could not generate a password salt.")
+		}
+	} else {
+		if sipUser == "" {
+			sipUser = next.SIPUser
+		}
+		if !digits.MatchString(sipUser) {
+			return errors.New("Enter a SIP username containing 1 to 20 digits.")
+		}
+		next.setSIP(sipUser, replacement)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := p.persist(ctx, next); err != nil {
+		return errors.New("Could not save the password in the encrypted database.")
+	}
+	if sip != nil {
+		sip.mu.Lock()
+		sip.applyPassword(next)
+		sip.mu.Unlock()
+	}
+	p.values = next
+	return nil
+}
+
+func (r *registrar) applyPassword(values passwordValues) {
+	r.user = values.SIPUser
+	r.password = ""
+	r.sip256, r.sipMD5 = values.SIP256, values.SIPMD5
+	r.address = netip.AddrPort{}
+	r.bindingExpiry = time.Time{}
+	r.nonce = ""
+}
+
+func saveAdminFile(path string, value any) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".whatssip-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	encoder := json.NewEncoder(file)
+	encoder.SetIndent("", "  ")
+	err = encoder.Encode(value)
+	if err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(file.Name(), path)
+}
+
+func (p *adminPasswords) persist(ctx context.Context, values passwordValues) error {
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return err
+	}
+	_, err = p.db.ExecContext(ctx, `INSERT INTO whatssip_credentials (id, value) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET value=excluded.value`, raw)
+	return err
+}
+
+func loadAdminPasswords(ctx context.Context, db *sql.DB, legacyPath, user, admin, sip string) (*adminPasswords, error) {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS whatssip_credentials (id INTEGER PRIMARY KEY CHECK(id=1), value BLOB NOT NULL)`); err != nil {
+		return nil, err
+	}
+	var values passwordValues
+	var encoded []byte
+	err := db.QueryRowContext(ctx, `SELECT value FROM whatssip_credentials WHERE id=1`).Scan(&encoded)
+	migrate := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !migrate {
+		return nil, err
+	}
+	if migrate {
+		encoded, err = os.ReadFile(legacyPath)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, errors.New("cannot read legacy credentials")
+		}
+	}
+	if len(encoded) != 0 && json.Unmarshal(encoded, &values) != nil {
+		return nil, errors.New("invalid saved credentials")
+	}
+	if migrate {
+		switch {
+		case values.Admin == ([32]byte{}):
+			if !validNewPassword(admin) {
+				return nil, errors.New("valid initial admin password is required")
+			}
+			if err = values.setAdmin(admin); err != nil {
+				return nil, err
+			}
+		case values.AdminSalt == ([16]byte{}) && values.matchesAdmin(admin):
+			if err = values.setAdmin(admin); err != nil {
+				return nil, err
+			}
+		}
+		if values.SIPUser == "" {
+			if !validNewPassword(sip) || (admin != "" && sip == admin) {
+				return nil, errors.New("distinct initial SIP password is required")
+			}
+			values.setSIP(user, sip)
+		}
+	}
+	sha, shaErr := hex.DecodeString(values.SIP256)
+	md, mdErr := hex.DecodeString(values.SIPMD5)
+	if values.Admin == ([32]byte{}) || !digits.MatchString(values.SIPUser) || (migrate && values.SIPUser != user) || shaErr != nil || mdErr != nil || len(sha) != 32 || len(md) != 16 || values.SIPFingerprint == ([32]byte{}) {
+		return nil, errors.New("invalid saved credentials")
+	}
+	if (len(values.MFA.Secret) != 0 && (len(values.MFA.Secret) != 20 || values.MFAVersion == ([16]byte{}))) ||
+		len(values.MFA.Recovery) > 8 || (len(values.MFA.Secret) == 0 && len(values.MFA.Recovery) != 0) {
+		return nil, errors.New("invalid saved two-step verification settings")
+	}
+	users := map[string]bool{values.SIPUser: true}
+	for account, route := range values.AccountSIP {
+		if account == "" || !route.valid() || users[route.User] {
+			return nil, errors.New("invalid saved account SIP credentials")
+		}
+		users[route.User] = true
+	}
+	p := &adminPasswords{db: db, values: values}
+	if migrate {
+		if err = p.persist(ctx, values); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+func (p *adminPasswords) setAllowAll(ctx context.Context, enabled bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := p.values
+	next.AllowAllCalls = enabled
+	if err := p.persist(ctx, next); err != nil {
+		return errors.New("Could not save the call policy.")
+	}
+	p.values = next
+	return nil
+}

@@ -1,0 +1,367 @@
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"log"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/emiago/diago"
+	"github.com/emiago/diago/audio"
+	"github.com/emiago/diago/media/sdp"
+	"github.com/emiago/sipgo/sip"
+	"github.com/purpshell/meowcaller"
+	"github.com/purpshell/meowcaller/signaling"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+)
+
+type bridge struct {
+	phone    *diago.Diago
+	route    func() *registrar
+	allow    *allowedCallers
+	allowAll func() bool
+	wa       *whatsmeow.Client
+}
+
+func (b *bridge) identify(ctx context.Context, jid types.JID, alternatives ...types.JID) (caller, bool) {
+	jid = jid.ToNonAD()
+	validIdentity := func(id types.JID) bool {
+		return id.User != "" && (id.Server == types.DefaultUserServer || id.Server == types.HiddenUserServer)
+	}
+	if !validIdentity(jid) || b.allow.invalidFile() {
+		return caller{}, false
+	}
+
+	identities := []types.JID{jid}
+	for _, alt := range alternatives {
+		if alt = alt.ToNonAD(); validIdentity(alt) {
+			identities = append(identities, alt)
+		}
+	}
+	if b.wa != nil && b.wa.Store.LIDs != nil {
+		for _, id := range identities {
+			if alt, err := b.wa.Store.GetAltJID(ctx, id); err == nil && validIdentity(alt) {
+				identities = append(identities, alt.ToNonAD())
+			}
+		}
+	}
+	if block := b.allow.blocked; block != nil {
+		block.mu.RLock()
+		defer block.mu.RUnlock()
+		if block.invalid {
+			return caller{}, false
+		}
+		for _, id := range identities {
+			if _, blocked := block.entries[id.String()]; blocked {
+				return caller{}, false
+			}
+		}
+	}
+	for _, id := range identities {
+		if entry, ok := b.allow.lookup(id.String()); ok {
+			return entry, true
+		}
+	}
+	if b.allowAll == nil || !b.allowAll() {
+		return caller{}, false
+	}
+	for _, id := range identities {
+		if id.Server == types.DefaultUserServer && phoneNumber.MatchString(id.User) {
+			return caller{Phone: "+" + id.User}, true
+		}
+	}
+	return caller{}, true
+}
+
+type admittedCall struct {
+	caller caller
+	group  bool
+}
+
+func (b *bridge) install(ctx context.Context, slot chan struct{}) {
+	var admitted sync.Map
+	// Earlier handlers can stop dispatch. whatsmeow still acknowledges the
+	// stanza at the transport level, but MeowCaller never preaccepts it.
+	b.wa.AddEventHandlerWithSuccessStatus(func(event any) bool {
+		offer, ok := event.(*events.CallOffer)
+		if !ok {
+			return true
+		}
+		b.note("WhatsApp offered a call")
+		if offer.CallID == "" || offer.CallCreator.IsEmpty() || offer.Data == nil || signaling.OfferHasVideo(offer.Data) {
+			b.note("Offer is missing identity or is not a supported voice call")
+			return false
+		}
+		_, group, err := signaling.ParseGroupInviteSnapshot(offer.Data)
+		if err != nil || (!offer.GroupJID.IsEmpty() && !group) {
+			b.note("Could not verify the group offer")
+			return false
+		}
+		if _, ready := b.route().target(); !ready {
+			b.note("No active FRITZ!Box registration")
+			return false
+		}
+		lookup, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		identity, allowed := b.identify(lookup, offer.CallCreator, offer.CallCreatorAlt)
+		if !allowed {
+			b.note("Call rejected by the caller policy")
+			return false
+		}
+		entry := &admittedCall{caller: identity, group: group}
+		if _, duplicate := admitted.LoadOrStore(offer.CallID, entry); duplicate {
+			return false
+		}
+		time.AfterFunc(30*time.Second, func() { admitted.CompareAndDelete(offer.CallID, entry) })
+		if group {
+			b.note("Group call creator passed the caller policy")
+		} else {
+			b.note("Caller passed the caller policy")
+		}
+		return true
+	})
+	client := meowcaller.NewClient(b.wa)
+	client.OnIncomingCall(func(call *meowcaller.Call) {
+		entry, ok := admitted.LoadAndDelete(call.ID())
+		if !ok {
+			return
+		}
+		accepted := entry.(*admittedCall)
+		b.note("WhatsApp call media handler accepted the offer")
+		if call.IsVideo() {
+			return
+		}
+		if _, group := call.GroupState(); group != accepted.group {
+			b.note("Call type differs from the verified offer")
+			return
+		}
+		select {
+		case slot <- struct{}{}:
+			go func() { defer func() { <-slot }(); b.forward(ctx, call, accepted.caller) }()
+		default:
+		}
+	})
+}
+
+func (b *bridge) forward(parent context.Context, call *meowcaller.Call, identity caller) {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	call.OnEnd(func(string) { cancel() })
+	if call.State() != meowcaller.CallPhaseRinging {
+		return
+	}
+	route := b.route()
+	target, ok := route.target()
+	if !ok {
+		return
+	}
+	number := identity.Phone
+	if number == "" {
+		number = "anonymous"
+	}
+	from := &sip.FromHeader{DisplayName: identity.Username, Address: sip.Uri{User: number, Host: "whatssip.local"}}
+	ring, stopRing := context.WithTimeout(ctx, 25*time.Second)
+	b.note("Sending SIP INVITE to the FRITZ!Box")
+	dialog, med, err := b.phone.Invite(ring, target, diago.InviteOptions{
+		Transport: route.protocol, Headers: []sip.Header{from},
+		OnResponse: func(response *sip.Response) error {
+			if os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1" {
+				log.Printf("Call: FRITZ!Box SIP response %d", response.StatusCode)
+			}
+			return nil
+		},
+	})
+	stopRing()
+	if err != nil {
+		b.note("SIP call did not connect")
+		return
+	}
+	defer dialog.Close()
+	defer func() {
+		bye, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		_ = dialog.Hangup(bye)
+	}()
+	remote, ok := netip.AddrFromSlice(med.MediaSession().Raddr.IP)
+	if !ok || remote.Unmap() != route.peer || ctx.Err() != nil || call.State() != meowcaller.CallPhaseRinging {
+		return
+	}
+	if !validAnswer(dialog.InviteResponse.Body(), route.peer, route.protocol == "tls") {
+		return
+	}
+	if err := call.Answer(); err != nil {
+		return
+	}
+	defer func() {
+		if call.State() != meowcaller.CallPhaseEnded {
+			_ = call.Hangup()
+		}
+	}()
+	b.note("Starting the two-way audio bridge")
+	b.pump(ctx, dialog.Context(), call, med)
+}
+
+const sipSamples = 160
+
+type pcmSource struct {
+	ctx    context.Context
+	frames <-chan [sipSamples * 2]float32
+}
+
+func (s pcmSource) ReadFrame() ([]float32, error) {
+	frame := make([]float32, meowcaller.FrameSamples)
+	if s.ctx.Err() != nil {
+		return nil, io.EOF
+	}
+	for offset := 0; offset < len(frame); offset += sipSamples * 2 {
+		select {
+		case samples := <-s.frames:
+			copy(frame[offset:], samples[:])
+		default:
+		}
+	}
+	return frame, nil
+}
+
+func (s pcmSource) Close() error { return nil }
+
+type pcmCall interface {
+	Receive(meowcaller.AudioSink)
+	Play(meowcaller.AudioSource) *meowcaller.Player
+}
+
+func (b *bridge) pump(parent, sipContext context.Context, call pcmCall, med *diago.DialogMedia) {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	stop := context.AfterFunc(sipContext, cancel)
+	defer stop()
+	var props diago.MediaProps
+	reader, err := med.AudioReader(diago.WithAudioReaderMediaProps(&props))
+	if err != nil {
+		return
+	}
+	writer, err := med.AudioWriter()
+	if err != nil {
+		return
+	}
+	enc, err := audio.NewPCMEncoder(props.Codec.PayloadType)
+	if err != nil {
+		return
+	}
+	dec, err := audio.NewPCMDecoder(props.Codec.PayloadType)
+	if err != nil {
+		return
+	}
+	fromSIP := make(chan [sipSamples * 2]float32, 6)
+	toSIP := make(chan [sipSamples * 2]byte, 9)
+	call.Receive(meowcaller.SinkFunc(func(frame []float32) {
+		for offset := 0; offset+sipSamples*2 <= len(frame); offset += sipSamples * 2 {
+			packet := toNarrowband(frame[offset : offset+sipSamples*2])
+			select {
+			case toSIP <- packet:
+			default:
+			}
+		}
+	}))
+	call.Play(pcmSource{ctx: ctx, frames: fromSIP})
+	go func() {
+		defer cancel()
+		var payload [2048]byte
+		var pcm [4096]byte
+		var frame [sipSamples * 2]float32
+		offset := 0
+		for ctx.Err() == nil {
+			n, err := reader.Read(payload[:])
+			if err != nil {
+				return
+			}
+			n, err = dec.DecoderTo(pcm[:], payload[:n])
+			if err != nil {
+				return
+			}
+			for i := 0; i+1 < n; i += 2 {
+				sample := float32(int16(binary.LittleEndian.Uint16(pcm[i:]))) / 32768
+				frame[offset], frame[offset+1] = sample, sample
+				offset += 2
+				if offset == len(frame) {
+					select {
+					case fromSIP <- frame:
+					default:
+					}
+					offset = 0
+				}
+			}
+		}
+	}()
+	go func() {
+		defer cancel()
+		var payload [sipSamples]byte
+		for ctx.Err() == nil {
+			var pcm [sipSamples * 2]byte
+			select {
+			case pcm = <-toSIP:
+			default:
+			}
+			n, err := enc.EncoderTo(payload[:], pcm[:])
+			if err != nil {
+				return
+			}
+			if _, err = writer.Write(payload[:n]); err != nil {
+				return
+			}
+		}
+	}()
+	<-ctx.Done()
+}
+
+func toNarrowband(frame []float32) (pcm [sipSamples * 2]byte) {
+	for i := 0; i < sipSamples; i++ {
+		sample := min(float32(32767), max(float32(-32768), (frame[2*i]+frame[2*i+1])*16384))
+		binary.LittleEndian.PutUint16(pcm[2*i:], uint16(int16(sample)))
+	}
+	return
+}
+
+func validAnswer(body []byte, peer netip.Addr, secure bool) bool {
+	session := make(sdp.SessionDescription)
+	if sdp.Unmarshal(body, &session) != nil {
+		return false
+	}
+	connection, err := session.ConnectionInformation()
+	if err != nil {
+		return false
+	}
+	address, ok := netip.AddrFromSlice(connection.IP)
+	if !ok || address.Unmap() != peer {
+		return false
+	}
+	description, err := session.MediaDescription("audio")
+	if err != nil || description.Port < 1 || description.Port > 65534 {
+		return false
+	}
+	if secure {
+		if description.Proto != "RTP/SAVP" {
+			return false
+		}
+		for _, attr := range session.Values("a") {
+			if strings.HasPrefix(attr, "crypto:") {
+				return true
+			}
+		}
+		return false
+	}
+	return description.Proto == "RTP/AVP"
+}
+
+func (b *bridge) note(status string) {
+	if os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1" {
+		log.Print("Call: ", status)
+	}
+}

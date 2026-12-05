@@ -1,5 +1,12 @@
 # WhatsSIP Personal
 
+## Download WhatsSIP Personal
+
+- [Windows x64 Beta 2 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Personal-0.1.0-windows-x64-beta2.exe)
+- [Debian amd64 Preview 2 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/whatssip-personal_0.1.0.preview2_amd64.deb)
+- [Release notes and source downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
+
+
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
 
 ## Platform status

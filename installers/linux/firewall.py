@@ -2,7 +2,7 @@
 import ipaddress
 import json
 import os
-import shlex
+import re
 import stat
 import subprocess
 import sys
@@ -21,28 +21,17 @@ def ufw(*args):
     ).stdout
 
 
-def configured_rules():
-    return [shlex.split(line)[1:] for line in ufw("show", "added").splitlines()
-            if line.startswith("ufw ")]
+def status_rules(status):
+    pattern = r"^\[\s*(\d+)\]\s+(\S+)\s+(\S+)/(tcp|udp)\s+ALLOW IN\s+(\S+)(?:\s+# (.*))?\s*$"
+    return [(number, (source, destination, port, protocol), comment.strip())
+            for number, destination, port, protocol, source, comment
+            in re.findall(pattern, status, re.MULTILINE)]
 
 
-def rule_key(rule):
-    if not rule or rule[0] != "allow":
-        return None
-    end = rule.index("comment") if "comment" in rule else len(rule)
-    start = 2 if rule[1:2] == ["in"] else 1
-    arguments = rule[start:end]
-    fields = dict(zip(arguments[::2], arguments[1::2]))
-    if len(arguments) == 8 and fields.keys() == {"from", "to", "port", "proto"}:
-        return (fields["from"].removesuffix("/32"), fields["to"].removesuffix("/32"),
-                fields["port"], fields["proto"])
-    return None
-
-
-def remove_rules(configured):
-    for rule in configured:
-        if rule[-2:] == ["comment", TAG]:
-            ufw("--force", "delete", *rule)
+def remove_rules(status):
+    for number, _, comment in reversed(status_rules(status)):
+        if comment == TAG:
+            ufw("--force", "delete", number)
 
 
 def connection():
@@ -87,21 +76,22 @@ def main():
     with open("/run/whatssip-ufw.lock", "a") as lock:
         import fcntl
         fcntl.flock(lock, fcntl.LOCK_EX)
-        configured = configured_rules()
-        if sys.argv[1:] == ["--remove"]:
-            remove_rules(configured)
+        status = ufw("status", "numbered")
+        if not status.startswith("Status: active"):
             return
-        if not ufw("status").startswith("Status: active"):
+        if sys.argv[1:] == ["--remove"]:
+            remove_rules(status)
             return
         desired = list(rules(connection()))
-        remove_rules(configured)
-        existing = {rule_key(rule) for rule in configured if rule[-2:] != ["comment", TAG]}
+        existing = {key for _, key, comment in status_rules(status) if comment != TAG}
+        remove_rules(status)
         try:
             for rule in desired:
-                if rule_key(rule) not in existing:
+                key = (rule[5], rule[7], rule[9], rule[3])
+                if key not in existing:
                     ufw(*rule)
         except (OSError, subprocess.SubprocessError):
-            remove_rules(configured_rules())
+            remove_rules(ufw("status", "numbered"))
             raise
 
 

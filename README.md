@@ -28,7 +28,7 @@ The planned Business edition depends on an official WhatsApp Business Calling in
 Download and run the script from a shell on the Linux PC.
 
 ```sh
-curl -fsSLo WhatsSIP-Linux.sh https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Linux.sh && sh ./WhatsSIP-Linux.sh install
+curl -fsSLo WhatsSIP-Linux.sh https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/main/installers/linux/whatssip-linux.sh && sh ./WhatsSIP-Linux.sh install
 ```
 
 The script also supports `backup FILE.wsbackup`, `restore FILE.wsbackup` and `uninstall`. These commands use the local Dashboard for encrypted backups and preserve application data on uninstall. On systems with active UFW, WhatsSIP manages SIP and audio rules for the configured private device addresses.

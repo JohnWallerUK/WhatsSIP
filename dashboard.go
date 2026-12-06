@@ -227,7 +227,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		allowed, err := os.ReadFile(grant)
 		return err == nil && strings.TrimSpace(string(allowed)) == ip.String()
 	}
-	renderLogin := func(w http.ResponseWriter, status int, message string, nextAddress ...string) {
+	renderLogin := func(w http.ResponseWriter, r *http.Request, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, SetupAuthorized: connection.localAdmin && localSetup(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
@@ -253,7 +253,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		} else if r.URL.Query().Get("mfa") == "disabled" {
 			message = "Two-step verification is disabled. Sign in again."
 		}
-		renderLogin(w, http.StatusOK, message)
+		renderLogin(w, r, http.StatusOK, message)
 	})
 	loginSlots := make(chan struct{}, 4)
 	mfaLoginLimit := rate.NewLimiter(rate.Every(12*time.Second), 5)
@@ -262,29 +262,29 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		case loginSlots <- struct{}{}:
 			defer func() { <-loginSlots }()
 		default:
-			renderLogin(w, http.StatusTooManyRequests, "Try signing in again in a moment.")
+			renderLogin(w, r, http.StatusTooManyRequests, "Try signing in again in a moment.")
 			return
 		}
 		if passwords.setupPending() {
 			if !setupMu.TryLock() {
-				renderLogin(w, http.StatusConflict, "Dashboard setup is already in progress.")
+				renderLogin(w, r, http.StatusConflict, "Dashboard setup is already in progress.")
 				return
 			}
 			defer setupMu.Unlock()
 			if setupRestoring {
-				renderLogin(w, http.StatusConflict, "WhatsSIP is restarting to restore the backup.")
+				renderLogin(w, r, http.StatusConflict, "WhatsSIP is restarting to restore the backup.")
 				return
 			}
 			if !passwords.setupPending() || !localSetup(r) {
-				renderLogin(w, http.StatusForbidden, "Open the local Dashboard or the HTTPS Dashboard on the same LAN to create the admin password.")
+				renderLogin(w, r, http.StatusForbidden, "Open the local Dashboard or the HTTPS Dashboard on the same LAN to create the admin password.")
 				return
 			}
 			if !mfaLoginLimit.Allow() {
-				renderLogin(w, http.StatusTooManyRequests, "Too many setup attempts. Try again in a moment.")
+				renderLogin(w, r, http.StatusTooManyRequests, "Too many setup attempts. Try again in a moment.")
 				return
 			}
 			if err := passwords.changePassword(r.PostForm.Get("setup-code"), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), "", nil, connection.localAdmin); err != nil {
-				renderLogin(w, http.StatusBadRequest, err.Error())
+				renderLogin(w, r, http.StatusBadRequest, err.Error())
 				return
 			}
 			if err := os.Remove(passwords.setupCodePath); err != nil && !os.IsNotExist(err) {
@@ -294,16 +294,16 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			return
 		}
 		if len(passwords.snapshot().MFA.Secret) != 0 && !mfaLoginLimit.Allow() {
-			renderLogin(w, http.StatusTooManyRequests, "Too many sign-in attempts. Try again in a moment.")
+			renderLogin(w, r, http.StatusTooManyRequests, "Too many sign-in attempts. Try again in a moment.")
 			return
 		}
 		credentials, err := passwords.authenticate(r.Context(), r.PostForm.Get("password"), r.PostForm.Get("code"))
 		if err != nil {
-			renderLogin(w, http.StatusUnauthorized, err.Error())
+			renderLogin(w, r, http.StatusUnauthorized, err.Error())
 			return
 		}
 		if !sessions.create(w, r, credentials.sessionCredential()) {
-			renderLogin(w, http.StatusTooManyRequests, "Too many active sessions. Sign out on another device.")
+			renderLogin(w, r, http.StatusTooManyRequests, "Too many active sessions. Sign out on another device.")
 			return
 		}
 		destination := "/"
@@ -551,7 +551,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			setupRestore := r.URL.Path == "/restore" && r.URL.Query().Get("setup") == "restore"
 			show := func(status int, message string, nextAddress ...string) {
 				if setupRestore {
-					renderLogin(w, status, message, nextAddress...)
+					renderLogin(w, r, status, message, nextAddress...)
 					return
 				}
 				render(w, r, status, message, false, nextAddress...)

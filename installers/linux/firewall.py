@@ -66,7 +66,7 @@ def rules(config):
 def main():
     if not os.path.isfile(UFW):
         return
-    with open("/run/lock/whatssip-ufw.lock", "a") as lock:
+    with open("/run/whatssip-ufw.lock", "a") as lock:
         import fcntl
         fcntl.flock(lock, fcntl.LOCK_EX)
         status = ufw("status", "numbered")

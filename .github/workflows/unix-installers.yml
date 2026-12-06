@@ -209,3 +209,29 @@ jobs:
             dist/*.deb
             installers/linux/whatssip-linux.sh
           if-no-files-found: error
+
+  linux-firewall:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify scoped UFW rules and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ufw
+          sudo ufw --force enable
+          trap 'sudo ufw --force disable' EXIT
+          sudo install -d -m 0700 /run/whatssip
+          sudo tee /run/whatssip/connection.json >/dev/null <<'JSON'
+          {"bind":"192.168.50.10","peer":"192.168.50.20","additionalPeers":["192.168.50.21"],"sipPort":5060,"sipProtocol":"udp"}
+          JSON
+          sudo ufw allow in proto udp from 192.168.50.20 to 192.168.50.10 port 5060 comment 'Existing test rule'
+          sudo python3 installers/linux/firewall.py
+          status=$(sudo ufw status numbered)
+          grep -q 'Existing test rule' <<< "$status"
+          test "$(grep -c 'WhatsSIP managed' <<< "$status")" -eq 3
+          sudo python3 installers/linux/firewall.py --remove
+          status=$(sudo ufw status numbered)
+          grep -q 'Existing test rule' <<< "$status"
+          ! grep -q 'WhatsSIP managed' <<< "$status"

@@ -62,7 +62,7 @@ case "${1:-}" in
       [ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage
     fi
     command -v python3 >/dev/null || { printf 'Install Python 3 to use backup and restore.\n' >&2; exit 1; }
-    python3 - "$@" <<'PYTHON'
+    python3 -c "$(cat <<'PYTHON'
 import getpass
 import http.cookiejar
 import os
@@ -187,6 +187,7 @@ except HTTPError as error:
 except (ValueError, OSError, URLError, EOFError) as error:
     sys.exit(str(error))
 PYTHON
+)" "$@"
     ;;
   *) usage ;;
 esac

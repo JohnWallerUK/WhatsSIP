@@ -40,7 +40,7 @@ jobs:
             if ($upgrade.ExitCode -ne 0) { throw "Silent upgrade failed: $($upgrade.ExitCode)" }
             $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\WhatsSIP\WhatsSIP Dashboard.lnk'
             Get-ChildItem (Split-Path $shortcut) -Filter '*.lnk' -ErrorAction Stop | Select-Object -ExpandProperty Name
-            $uninstall = Start-Process -FilePath (Join-Path $directory 'Uninstall.exe') -ArgumentList '/S','/PURGE' -Wait -PassThru
+            $uninstall = Start-Process -FilePath $installer -ArgumentList '/S','/PURGE',"/D=$directory" -Wait -PassThru
             if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed: $($uninstall.ExitCode)" }
             if (Test-Path $data) { throw 'Uninstall did not purge the data.' }
             if (Get-Service -Name WhatsSIP,WhatsSIPFirewall -ErrorAction SilentlyContinue) { throw 'Uninstall left service registrations.' }
@@ -77,6 +77,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 138693eca468fbc1c7f5c56cc6b63829ca35a83c
       - name: Build and start Docker Compose on Linux
         shell: bash
         run: |

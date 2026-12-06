@@ -28,7 +28,7 @@ case "${1:-}" in
       download_dir=$(mktemp -d)
       trap 'rm -f -- "$download_dir/WhatsSIP.deb"; rmdir -- "$download_dir"' EXIT
       package="$download_dir/WhatsSIP.deb"
-      release=https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview
+      release=https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11
       curl --proto '=https' -fsSL --retry 3 -o "$package" "$release/WhatsSIP.deb"
       checksum=$(curl --proto '=https' -fsSL --retry 3 "$release/WhatsSIP.deb.sha256")
       printf '%s\n' "$checksum" | grep -Eq '^[0-9a-f]{64}$' || { printf 'Invalid package checksum.\n' >&2; exit 1; }

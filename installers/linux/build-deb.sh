@@ -22,7 +22,7 @@ export LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PAT
 install -d "$stage/DEBIAN" "$stage/usr/lib/whatssip" "$stage/lib/systemd/system" \
   "$stage/etc/whatssip" "$stage/usr/share/doc/whatssip/licenses"
 cd "$project"
-go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags='-s -w' -o "$stage/usr/lib/whatssip/whatssip" .
+go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags="-s -w -X=main.appVersion=$version" -o "$stage/usr/lib/whatssip/whatssip" .
 install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip/libsqlite3.so.0"
 ln -s libsqlite3.so.0 "$stage/usr/lib/whatssip/libsqlite3.so"
 install -m 0755 installers/linux/firewall.py "$stage/usr/lib/whatssip/"

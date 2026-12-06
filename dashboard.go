@@ -58,7 +58,7 @@ type liveStatus struct {
 	QRVersion        uint64
 }
 
-const appVersion = "0.1.11"
+var appVersion = "0.1.11"
 
 type dashboardView struct {
 	SetupPending    bool

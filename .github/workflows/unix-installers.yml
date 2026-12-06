@@ -188,15 +188,15 @@ jobs:
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
           grep -Fq "./usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png" /tmp/whatssip-files
           python3 -m py_compile installers/linux/firewall.py
-          sh -n installers/linux/whatssip-linux.sh
+          sh -n install.sh
           dpkg-deb --raw-extract "$package" /tmp/whatssip-legacy
           sed -i -e 's/^Package: whatssip$/Package: whatssip-personal/' -e '/^Conflicts:/d' -e '/^Replaces:/d' -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-legacy/DEBIAN/control
           dpkg-deb --root-owner-group --build /tmp/whatssip-legacy /tmp/whatssip-legacy.deb
-          sh installers/linux/whatssip-linux.sh install /tmp/whatssip-legacy.deb
+          sh install.sh install /tmp/whatssip-legacy.deb
           printf '\n# Migration check\n' >> /etc/whatssip/whatssip.conf
           touch /var/lib/whatssip/migration-check
           key_before=$(sha256sum /var/lib/whatssip/secrets/session-key)
-          sh installers/linux/whatssip-linux.sh install "$package"
+          sh install.sh install "$package"
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
           test -f /var/lib/whatssip/migration-check
@@ -225,7 +225,7 @@ jobs:
           assert not setup.exists()
           passphrase = "CI-only disposable backup passphrase"
           def command(action, inputs):
-              run(["sh", "installers/linux/whatssip-linux.sh", action, "/tmp/ci.wsbackup"],
+              run(["sh", "install.sh", action, "/tmp/ci.wsbackup"],
                   input="\n".join(inputs) + "\n", text=True, check=True, start_new_session=True)
           command("backup", [password, passphrase, passphrase])
           command("restore", ["yes", password, passphrase])
@@ -241,7 +241,7 @@ jobs:
           python3 - <<'PY'
           from subprocess import run
           passphrase = "CI-only disposable backup passphrase"
-          run(["sh", "installers/linux/whatssip-linux.sh", "uninstall", "--backup", "/tmp/before-uninstall.wsbackup"],
+          run(["sh", "install.sh", "uninstall", "--backup", "/tmp/before-uninstall.wsbackup"],
               input="\n".join(["CI-only disposable Dashboard password", passphrase, passphrase]) + "\n",
               text=True, check=True, start_new_session=True)
           PY
@@ -249,14 +249,14 @@ jobs:
           test -s /var/lib/whatssip/state/session.db
           kill "$service_pid"
           wait "$service_pid" || true
-          printf 'yes\n' | sh installers/linux/whatssip-linux.sh uninstall --purge
+          printf 'yes\n' | sh install.sh uninstall --purge
           test ! -e /var/lib/whatssip
       - uses: actions/upload-artifact@v4
         with:
           name: linux-amd64
           path: |
             dist/*.deb
-            installers/linux/whatssip-linux.sh
+            install.sh
           if-no-files-found: error
 
   linux-firewall:

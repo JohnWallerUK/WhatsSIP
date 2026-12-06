@@ -633,7 +633,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			if ports.SIP != 0 && ports.SIP != connection.ports.SIP {
 				message += fmt.Sprintf(" The SIP port after restart will be %d.", ports.SIP)
 			}
-			if restoredAddress.IsLoopback() && managedFirewallEnabled() {
+			if restoredAddress.IsLoopback() && connection.canConfigureSIP() {
 				message += " SIP is local to this PC. Add a network SIP device in the Dashboard to create inbound firewall rules."
 			}
 			show(202, message, address.String())

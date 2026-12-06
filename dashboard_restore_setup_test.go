@@ -59,6 +59,11 @@ func TestDashboardFirstRunRestore(t *testing.T) {
 	restore := backupManager{db: freshDB, state: targetState, config: target, key: targetKey, user: "6001", activeDevices: activeDevices}
 	pair := &pairing{restart: func() {}}
 	connection := dashboardConnection{address: netip.MustParseAddr("127.0.0.1"), ports: ports, sipProtocol: "udp", backup: &restore}
+	linuxConnection := connection
+	linuxConnection.localAdmin = true
+	if _, _, err := restore.prepareRestore(ctx, blob, passphrase, linuxConnection, "", false, false); err == nil || !strings.Contains(err.Error(), "No LAN SIP device is configured") {
+		t.Fatalf("Linux restore of a backup without a SIP device must ask for an address or local-only confirmation: %v", err)
+	}
 	handler := pair.dashboardHandler(passwords, nil, nil, nil, connection)
 	page := httptest.NewRecorder()
 	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/login?setup=restore", nil))

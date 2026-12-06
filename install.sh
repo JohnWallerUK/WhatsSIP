@@ -60,9 +60,16 @@ while [ "$#" -eq 0 ]; do
       printf 'Backup file to restore: '
       IFS= read -r file || exit 0
       if [ -n "$file" ]; then
+        printf 'SIP phone or PBX IP if missing from the backup (Enter to use the backup, or type local): '
+        IFS= read -r sip_device || exit 0
+        set -- restore "$file"
+        case "$sip_device" in
+          local|LOCAL) set -- "$@" --local-only ;;
+          '') ;;
+          *) set -- "$@" "$sip_device" ;;
+        esac
         printf 'Use a free port if a port from the backup is busy? [y/N] '
         IFS= read -r free_ports || exit 0
-        set -- restore "$file"
         case "$free_ports" in y|Y|yes|YES) set -- "$@" --available-ports ;; esac
       fi
       ;;
@@ -337,7 +344,12 @@ except HTTPError as error:
     from html import unescape
     import re
     message = re.search(r'<[^>]+class="[^"]*(?:alert|message)[^"]*"[^>]*>([^<]+)', text)
-    sys.exit(unescape(message.group(1)).strip() if message else f"Dashboard request failed (HTTP {error.code}).")
+    if message:
+        reason = unescape(message.group(1)).strip()
+        if "No LAN SIP device is configured" in reason:
+            reason = "The backup has no LAN SIP device address. Choose Restore again and enter your phone or PBX IP, or type local to keep SIP on this computer."
+        sys.exit(reason)
+    sys.exit(f"Dashboard request failed (HTTP {error.code}).")
 except (ValueError, OSError, URLError, EOFError) as error:
     sys.exit(str(error))
 PYTHON

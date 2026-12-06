@@ -182,12 +182,15 @@ jobs:
           bash installers/linux/build-deb.sh 0.1.11 /tmp/sqlcipher dist
           package=dist/whatssip-personal_0.1.11_amd64.deb
           test "$(dpkg-deb -f "$package" Version)" = 0.1.11
-          dpkg -i "$package"
-          runuser -u whatssip -- env WHATSSIP_DATA_DIR=/var/lib/whatssip WHATSSIP_BIND=127.0.0.1 WHATSSIP_FRITZ_IP=127.0.0.1 WHATSSIP_SIP_MODE=tls WHATSSIP_ADMIN_MODE=http /usr/lib/whatssip/whatssip >/tmp/whatssip.log 2>&1 &
+          sh -n installers/linux/whatssip-linux.sh
+          sh installers/linux/whatssip-linux.sh install "$package"
+          runuser -u whatssip -- env WHATSSIP_DATA_DIR=/var/lib/whatssip WHATSSIP_BIND=127.0.0.1 WHATSSIP_FRITZ_IP=127.0.0.1 WHATSSIP_SIP_USER=6001 WHATSSIP_SIP_PORT=5060 WHATSSIP_WEB_PORT=8443 WHATSSIP_SIP_MODE=tls WHATSSIP_ADMIN_MODE=http /usr/lib/whatssip/whatssip >/tmp/whatssip.log 2>&1 &
           curl --retry 12 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/ -o /tmp/whatssip.html || { cat /tmp/whatssip.log; exit 1; }
           grep -qi 'sign in' /tmp/whatssip.html
       - uses: actions/upload-artifact@v4
         with:
           name: linux-amd64
-          path: dist/*.deb
+          path: |
+            dist/*.deb
+            installers/linux/whatssip-linux.sh
           if-no-files-found: error

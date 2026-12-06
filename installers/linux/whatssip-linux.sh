@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-  printf 'Usage: %s install [PACKAGE.deb] | uninstall | backup FILE | restore FILE [SIP_IP|--local-only]\n' "$0" >&2
+  printf 'Usage: %s install [PACKAGE.deb] | uninstall [--backup FILE | --purge] | backup FILE | restore FILE [SIP_IP|--local-only]\n' "$0" >&2
   exit 2
 }
 
@@ -44,7 +44,15 @@ case "${1:-}" in
         exit 1
         ;;
     esac
+    package_id=$(dpkg-deb -f "$package" Package)
+    package_version=$(dpkg-deb -f "$package" Version)
+    installed_version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package_id" 2>/dev/null || true)
     run_as_root apt-get install -y -- "$package"
+    if [ "$installed_version" = "installed $package_version" ]; then
+      printf 'WhatsSIP %s is already installed.\n' "$package_version"
+    else
+      printf 'WhatsSIP %s is installed.\n' "$package_version"
+    fi
     printf '\nDashboard: http://127.0.0.1:8443/ (default settings)\n'
     if run_as_root test -s /var/lib/whatssip/secrets/admin-setup-code; then
       printf 'Create your admin password in the Dashboard. Read the one-time setup code on the server:\n'
@@ -57,13 +65,43 @@ case "${1:-}" in
     printf '  ssh -L 8443:127.0.0.1:8443 USER@SERVER\n'
     ;;
   uninstall)
-    [ "$#" -eq 1 ] || usage
+    operation=remove
+    case "${2:-}" in
+      '') [ "$#" -eq 1 ] || usage ;;
+      --backup)
+        [ "$#" -eq 3 ] || usage
+        sh "$0" backup "$3"
+        ;;
+      --purge)
+        [ "$#" -eq 2 ] || usage
+        printf 'Permanently delete WhatsSIP settings and linked-account data? Type yes to continue: '
+        read -r confirmation
+        if [ "$confirmation" != yes ]; then
+          printf 'Uninstall cancelled.\n'
+          exit 1
+        fi
+        if [ -L /var/lib/whatssip ]; then
+          printf 'Refusing to purge a symbolic link at /var/lib/whatssip.\n' >&2
+          exit 1
+        fi
+        operation=purge
+        ;;
+      *) usage ;;
+    esac
     for package in whatssip whatssip-personal; do
-      if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" = installed ]; then
-        run_as_root apt-get remove -y -- "$package"
-      fi
+      status=$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)
+      case "$status:$operation" in
+        installed:*|unpacked:*|half-installed:*|half-configured:*|config-files:purge)
+          run_as_root apt-get "$operation" -y -- "$package"
+          ;;
+      esac
     done
-    printf 'WhatsSIP data is kept in /var/lib/whatssip.\n'
+    if [ "$operation" = purge ]; then
+      run_as_root rm -rf --one-file-system -- /var/lib/whatssip
+      printf 'WhatsSIP and its local data were removed.\n'
+    else
+      printf 'WhatsSIP was removed. Data is kept in /var/lib/whatssip.\n'
+    fi
     ;;
   backup|restore)
     if [ "$1" = backup ]; then

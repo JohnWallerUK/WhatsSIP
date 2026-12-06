@@ -24,6 +24,8 @@ Run these commands from the folder where you downloaded the script.
 | Back up | `sh ./WhatsSIP-Linux.sh backup whatssip.wsbackup` |
 | Restore | `sh ./WhatsSIP-Linux.sh restore whatssip.wsbackup` |
 | Uninstall and keep your data | `sh ./WhatsSIP-Linux.sh uninstall` |
+| Back up, then uninstall | `sh ./WhatsSIP-Linux.sh uninstall --backup whatssip.wsbackup` |
+| Uninstall and delete local data after confirmation | `sh ./WhatsSIP-Linux.sh uninstall --purge` |
 
 After installing, open the Dashboard at `http://127.0.0.1:8443/` using the default configuration. For a headless server, the script prints the SSH forwarding command. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. WhatsSIP manages device-scoped SIP and audio rules when UFW is active.
 

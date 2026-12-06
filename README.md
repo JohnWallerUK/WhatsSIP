@@ -7,7 +7,7 @@
 - [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
-- [Debian amd64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
+- [Debian amd64 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Headless Debian setup
@@ -29,6 +29,8 @@ Run these commands from the folder where you downloaded the script.
 | Uninstall and keep your data | `sh ./install.sh uninstall` |
 | Back up, then uninstall | `sh ./install.sh uninstall --backup whatssip.wsbackup` |
 | Uninstall and delete local data after confirmation | `sh ./install.sh uninstall --purge` |
+
+On supported Debian packages, interactive setup offers optional Fail2Ban protection for direct Dashboard connections. After five failed logins within ten minutes, it blocks new TCP connections from that IP to the host for 15 minutes. Leave it disabled if clients reach the Dashboard through a shared proxy. Check the jail with `sudo fail2ban-client status whatssip-dashboard`.
 
 On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. On a fresh install, open the regular Dashboard address to create the admin password. If you installed over SSH, open the Dashboard from that same computer within 15 minutes. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. During interactive installation, the script checks UFW and offers to install it if it is missing. WhatsSIP manages SIP, audio, and Dashboard rules when UFW is active.
 

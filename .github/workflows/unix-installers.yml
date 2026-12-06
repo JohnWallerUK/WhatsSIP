@@ -198,7 +198,7 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)
+          version=$(cat VERSION)-1
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
           mv "dist/whatssip_${version}_amd64.deb" "$package"
@@ -385,6 +385,13 @@ jobs:
               raise AssertionError("LAN password setup accepted an unauthorized client")
           subprocess.run(["whatssip-allow-setup", status["adminLan"]], check=True)
           browser.open(base + "/login", fields).close()
+          invalid = urlencode({"token": token, "password": password + "-wrong"}).encode()
+          try:
+              browser.open(base + "/login", invalid).close()
+          except HTTPError as error:
+              assert error.code == 401
+          else:
+              raise AssertionError("Dashboard accepted an incorrect password")
           page = browser.open(base + "/login", urlencode({"token": token, "password": password}).encode()).read()
           assert b"SIP device or PBX IP address" in page
           package_version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "whatssip"]).strip()
@@ -403,6 +410,26 @@ jobs:
           sudo openssl x509 -in /var/lib/whatssip/tls/dashboard-lan.pem -out /tmp/whatssip-web.crt
           curl --noproxy "*" --cacert /tmp/whatssip-web.crt -fsS "https://$lan_address:8443/login" -o /tmp/whatssip-https.html
           grep -qi 'sign in' /tmp/whatssip-https.html
+      - name: Enable Fail2Ban through interactive setup and verify cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ufw
+          package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
+          setup=$(find /tmp/whatssip-package -type f -name install.sh)
+          printf 'y\n' | script --quiet --return --command "sh '$setup' install '$package'" /dev/null
+          sudo fail2ban-client status whatssip-dashboard
+          lan_address=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["adminLan"])')
+          log=$(sudo journalctl -u whatssip.service -o cat --no-pager | grep -Fx "WhatsSIP Dashboard authentication failed from $lan_address" | tail -n 1)
+          fail2ban-regex "$log" /etc/fail2ban/filter.d/whatssip-dashboard.conf | tee /tmp/whatssip-fail2ban-result
+          grep -Eq '1 matched' /tmp/whatssip-fail2ban-result
+          sudo fail2ban-client set whatssip-dashboard banip 192.0.2.7
+          sudo nft list table inet f2b-table | grep -F '192.0.2.7'
+          sudo apt-get remove -y whatssip
+          test ! -e /etc/fail2ban/jail.d/whatssip-dashboard.local
+          ! sudo fail2ban-client status whatssip-dashboard
+          dpkg -s ufw fail2ban | grep -c '^Status: install ok installed$' | grep -x 2
       - name: Show startup logs on failure
         if: failure()
         run: |

@@ -300,6 +300,12 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		}
 		credentials, err := passwords.authenticate(r.Context(), r.PostForm.Get("password"), r.PostForm.Get("code"))
 		if err != nil {
+			if err == errInvalidAdminPassword || err == errInvalidAdminCode {
+				if remote, parseErr := netip.ParseAddrPort(r.RemoteAddr); parseErr == nil {
+					ip := remote.Addr().Unmap().WithZone("")
+					log.Printf("WhatsSIP Dashboard authentication failed from %s", ip)
+				}
+			}
 			renderLogin(w, r, http.StatusUnauthorized, err.Error())
 			return
 		}

@@ -65,10 +65,15 @@ func (v passwordValues) sessionCredential() [32]byte {
 	return sha256.Sum256(append(v.Admin[:len(v.Admin):len(v.Admin)], v.MFAVersion[:]...))
 }
 
+var (
+	errInvalidAdminPassword = errors.New("The admin password is incorrect.")
+	errInvalidAdminCode     = errors.New("Enter a fresh authenticator code or an unused recovery code.")
+)
+
 func (p *adminPasswords) authenticate(ctx context.Context, password, code string) (passwordValues, error) {
 	values := p.snapshot()
 	if !values.matchesAdmin(password) {
-		return passwordValues{}, errors.New("The admin password is incorrect.")
+		return passwordValues{}, errInvalidAdminPassword
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -81,7 +86,7 @@ func (p *adminPasswords) authenticate(ctx context.Context, password, code string
 	}
 	mfa, valid := current.MFA.consume(code, time.Now())
 	if !valid {
-		return passwordValues{}, errors.New("Enter a fresh authenticator code or an unused recovery code.")
+		return passwordValues{}, errInvalidAdminCode
 	}
 	current.MFA = mfa
 	if err := p.persist(ctx, current); err != nil {

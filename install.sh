@@ -38,6 +38,58 @@ check_ufw() {
   esac
 }
 
+offer_fail2ban() {
+  filter=/etc/fail2ban/filter.d/whatssip-dashboard.conf
+  jail=/etc/fail2ban/jail.d/whatssip-dashboard.local
+  if ! run_as_root test -f "$filter"; then
+    printf 'This WhatsSIP package does not support the Dashboard Fail2Ban jail.\n'
+    return 0
+  fi
+  if run_as_root test -e "$jail" || run_as_root test -L "$jail"; then
+    if run_as_root fail2ban-client status whatssip-dashboard >/dev/null 2>&1; then
+      printf 'WhatsSIP Dashboard Fail2Ban protection is active.\n'
+    else
+      printf 'A WhatsSIP Fail2Ban jail is already configured. Check it with: sudo fail2ban-client status whatssip-dashboard\n'
+    fi
+    return 0
+  fi
+
+  printf '\nFail2Ban blocks new TCP connections from an IP for 15 minutes after five failed Dashboard logins.\n'
+  printf 'Enable this protection for direct Dashboard connections? [y/N] '
+  IFS= read -r choice || return 0
+  case "$choice" in y|Y|yes|YES) ;; *) return 0 ;; esac
+
+  if ! run_as_root apt-get install -y -- fail2ban python3-systemd nftables; then
+    printf 'Fail2Ban dependencies could not be installed. WhatsSIP is still installed.\n' >&2
+    return 0
+  fi
+  if ! run_as_root sh -c 'umask 022; set -C; cat > "$1"' sh "$jail" <<'JAIL'
+# Managed by WhatsSIP Setup
+[whatssip-dashboard]
+enabled = true
+backend = systemd
+usedns = no
+maxretry = 5
+findtime = 10m
+bantime = 15m
+action = nftables[type=allports, protocol=tcp]
+JAIL
+  then
+    printf 'Could not write the WhatsSIP Fail2Ban jail.\n' >&2
+    return 0
+  fi
+  if run_as_root fail2ban-client -t &&
+    run_as_root systemctl start fail2ban.service &&
+    run_as_root fail2ban-client reload whatssip-dashboard &&
+    run_as_root fail2ban-client status whatssip-dashboard >/dev/null 2>&1; then
+    printf 'Fail2Ban is active for WhatsSIP Dashboard logins.\n'
+  else
+    run_as_root fail2ban-client stop whatssip-dashboard >/dev/null 2>&1 || true
+    run_as_root rm -f -- "$jail"
+    printf 'Could not activate the WhatsSIP Fail2Ban jail. Its configuration was removed.\n' >&2
+  fi
+}
+
 backup_file() {
   default_file="whatssip-$(date +%Y%m%d-%H%M%S).wsbackup"
   printf 'Backup file [%s]: ' "$default_file" >&2
@@ -134,6 +186,7 @@ case "${1:-}" in
     else
       printf 'WhatsSIP %s is installed.\n' "$package_version"
     fi
+    if [ -t 0 ]; then offer_fail2ban; fi
     printf '\n'
     dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); ip=p.get("adminLan"); print("https://%s:%d/" % (ip, p["webPort"]) if ip else "http://127.0.0.1:%d/" % p["webPort"])' 2>/dev/null || true)
     case "$dashboard" in

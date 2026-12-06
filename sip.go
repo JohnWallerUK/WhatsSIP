@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"log"
 	"log/slog"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,7 @@ import (
 type registrar struct {
 	listenAddress            string
 	peer                     netip.Addr
+	approvedPeers            []netip.Addr
 	user, password, protocol string
 	sip256, sipMD5           string
 	mu                       sync.Mutex
@@ -31,15 +34,53 @@ type registrar struct {
 	bindingExpiry            time.Time
 }
 
-func (r *registrar) onlyPeer(next sipgo.RequestHandler) sipgo.RequestHandler {
+func (r *registrar) permitsPeer(addr netip.Addr) bool {
+	return addr.IsValid() && (addr == r.peer || slices.Contains(r.approvedPeers, addr))
+}
+
+func parseApprovedPeers(raw string, primary, bind netip.Addr) ([]netip.Addr, error) {
+	var peers []netip.Addr
+	for _, value := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || r == ' ' }) {
+		peer, err := localIP(value)
+		if err != nil || peer == bind || peer.IsLoopback() || bind.IsLoopback() {
+			return nil, errors.New("additional SIP devices must have private IPv4 addresses distinct from the WhatsSIP server")
+		}
+		if peer != primary && !slices.Contains(peers, peer) {
+			peers = append(peers, peer)
+		}
+	}
+	if len(peers) > 20 {
+		return nil, errors.New("at most 20 additional SIP devices are supported")
+	}
+	return peers, nil
+}
+
+type sipDialogPeers struct {
+	registrar *registrar
+	active    sync.Map
+}
+
+func (p *sipDialogPeers) middleware(next sipgo.RequestHandler) sipgo.RequestHandler {
 	return func(req *sip.Request, tx sip.ServerTransaction) {
 		addr, err := netip.ParseAddrPort(req.Source())
-		if err == nil && addr.Addr().Unmap() == r.peer {
-			if req.Method == sip.INVITE {
+		if err != nil {
+			return
+		}
+		source := addr.Addr().Unmap()
+		if req.Method == sip.INVITE {
+			if p.registrar.permitsPeer(source) {
 				_ = tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
-				return
 			}
+			return
+		}
+		if req.Method == sip.OPTIONS && p.registrar.permitsPeer(source) {
 			next(req, tx)
+			return
+		}
+		if id := req.CallID(); id != nil {
+			if peer, ok := p.active.Load(id.Value()); ok && peer == source {
+				next(req, tx)
+			}
 		}
 	}
 }
@@ -47,7 +88,7 @@ func (r *registrar) onlyPeer(next sipgo.RequestHandler) sipgo.RequestHandler {
 func (r *registrar) target() (sip.Uri, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return sip.Uri{User: r.user, Host: r.peer.String(), Port: int(r.address.Port())}, time.Now().Before(r.bindingExpiry)
+	return sip.Uri{User: r.user, Host: r.peer.String(), Port: int(r.address.Port())}, r.peer.IsValid() && time.Now().Before(r.bindingExpiry)
 }
 
 func (r *registrar) register(req *sip.Request, tx sip.ServerTransaction) {

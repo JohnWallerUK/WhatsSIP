@@ -1,13 +1,16 @@
 package main
 
 import (
+	"slices"
 	"sync"
+
+	"go.mau.fi/whatsmeow/types"
 )
 
 type whatsappAccounts struct {
 	mu      sync.RWMutex
 	entries []*pairing
-	create  func(int) *pairing
+	create  func() *pairing
 }
 
 func (a *whatsappAccounts) list() []*pairing {
@@ -41,17 +44,68 @@ func (a *whatsappAccounts) add() *pairing {
 			return account
 		}
 	}
-	account := a.create(len(a.entries) + 1)
+	account := a.create()
 	a.entries = append(a.entries, account)
 	account.begin()
 	return account
 }
 
-func (a *whatsappAccounts) replace(index int, previous *pairing) {
+func (a *whatsappAccounts) replace(previous *pairing) *pairing {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.entries[index-1] == previous {
-		previous.client.Disconnect()
-		a.entries[index-1] = a.create(index)
+	slot := slices.Index(a.entries, previous)
+	if slot < 0 {
+		return nil
 	}
+	previous.client.Disconnect()
+	fresh := a.create()
+	a.entries[slot] = fresh
+	return fresh
+}
+
+func (a *whatsappAccounts) remove(previous *pairing) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slot := slices.Index(a.entries, previous); slot >= 0 {
+		a.entries = slices.Delete(a.entries, slot, slot+1)
+	}
+}
+
+const duplicateWhatsAppAccount = "This WhatsApp number is already linked to this installation."
+
+func (a *whatsappAccounts) reserveWhatsAppIdentity(candidate *pairing, jid types.JID) bool {
+	identity := jid.ToNonAD()
+	if identity.IsEmpty() {
+		return false
+	}
+	key := identity.String()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	listed, duplicate := false, false
+	for _, account := range a.entries {
+		if account == candidate {
+			listed = true
+			continue
+		}
+		account.mu.Lock()
+		duplicate = duplicate || (!account.revoked && (account.identity == key || account.pendingIdentity == key))
+		account.mu.Unlock()
+	}
+	if !listed {
+		return false
+	}
+	candidate.mu.Lock()
+	defer candidate.mu.Unlock()
+	if !candidate.active || candidate.cancelled || candidate.revoked {
+		return false
+	}
+	if duplicate {
+		candidate.duplicatePair = true
+		candidate.status = duplicateWhatsAppAccount
+		candidate.qr = nil
+		return false
+	}
+	candidate.pendingIdentity = key
+	return true
 }

@@ -3,24 +3,70 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in to WhatsSIP</title>
+  <title>{{if .SetupPending}}Set up{{else}}Sign in to{{end}} WhatsSIP</title>
   <link rel="stylesheet" href="/dashboard.css">
+  <script src="/setup.js" defer></script>
 </head>
 <body>
   <main class="wrapper login-layout">
     <section class="panel sign-in">
       <div class="brand"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</div>
+      {{if .SetupPending}}
+            {{if .NextAddress}}
+      <h1>Restoring your backup</h1>
+      <p role="status">{{.Message}}</p>
+      <p><a href="{{.NextAddress}}">Open WhatsSIP after it restarts</a></p>
+      {{else}}
+      <div id="setup-password-view">
+      <h1>Create the admin password</h1>
+      <p class="detail">Choose a password of at least 24 characters.</p>
+      <p id="setup-unavailable" class="notice" hidden>Open the Dashboard from Windows Setup on this PC to create the admin password.</p>
+      {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+      <form action="/login" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <input id="setup-code" name="setup-code" type="hidden">
+        <label>Admin password<input name="replacement" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+        <label>Confirm admin password<input name="confirmation" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+        <button id="setup-submit" disabled>Create admin password</button>
+      </form>
+      {{if .CanBackup}}<p><a href="/login?setup=restore">Restore from backup</a></p>{{end}}
+      </div>
+      {{if .CanBackup}}
+      <div id="setup-restore-view" hidden>
+        <h1>Restore from backup</h1>
+        <p class="detail">Choose an encrypted WhatsSIP backup. After WhatsSIP restarts, sign in with the credentials from the backup. Pair WhatsApp again when restoring to another installation.</p>
+        <p id="restore-unavailable" class="notice" hidden>Open Restore from backup from Windows Setup on this PC.</p>
+        {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+        <form action="/restore?setup=restore" method="post" enctype="multipart/form-data">
+          <input type="hidden" name="token" value="{{.FormToken}}">
+          <input id="restore-code" name="setup-code" type="hidden">
+          <label>Backup file<input name="backup" type="file" accept=".wsbackup" required></label>
+          <label>Backup passphrase<input name="passphrase" type="password" autocomplete="off" maxlength="256" required></label>
+          {{if .ManagedSIPDevices}}
+          <label>Phone or PBX IP if missing from backup<input name="restore-sip-device" inputmode="decimal" maxlength="15"><small>Used if the backup has no LAN SIP device. A LAN device saved in the backup takes precedence.</small></label>
+          <label class="inline-choice"><input name="restore-local-only" type="checkbox" value="yes"> Keep SIP local to this PC if there is no LAN device</label>
+          {{end}}
+          <label class="inline-choice"><input name="replace" type="checkbox" value="yes" required> Replace current WhatsSIP data</label>
+          <button id="restore-submit" disabled>Restore and restart</button>
+        </form>
+        <p><a href="/login">Create an admin password instead</a></p>
+      </div>
+      {{end}}
+      {{end}}
+      {{else}}
       <h1>Sign in</h1>
       <p class="detail">Enter the admin password to open the WhatsSIP dashboard.</p>
       {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
       <form action="/login" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
+        <input id="login-view" name="view" type="hidden">
         <label>Admin password<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
         {{if .MFAEnabled}}
         <label>Authenticator or recovery code<input name="code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="35" required></label>
         {{end}}
         <button>Sign in</button>
       </form>
+      {{end}}
     </section>
     <footer class="detail copyright">© Waller.UK</footer>
   </main>

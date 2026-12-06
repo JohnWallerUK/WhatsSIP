@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -8,15 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types"
 )
 
 func TestEncryptedBackupAndRestore(t *testing.T) {
-	t.Run("MFA disabled", func(t *testing.T) { testEncryptedBackupAndRestore(t, false) })
-	t.Run("MFA enabled", func(t *testing.T) { testEncryptedBackupAndRestore(t, true) })
-}
-
-func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 	ctx := t.Context()
 	root := t.TempDir()
 	key := strings.Repeat("12", 32)
@@ -32,20 +31,16 @@ func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret := []byte("fixture-mfa-secret!!")
-	enableMFA := func() []string {
-		t.Helper()
-		codes, err := settings.configureMFA(ctx, settings.snapshot().sessionCredential(), admin, totp(secret, time.Now().Unix()/30), secret)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return codes
-	}
-	var recoveryCodes []string
-	if mfaEnabled {
-		recoveryCodes = enableMFA()
-	}
 	if err := settings.setAllowAll(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	account := "123456@s.whatsapp.net"
+	schedule := dndSchedule{Zone: "Europe/London", Manual: true, Weekly: "Mon 22:00 07:00",
+		Calendar: "ring 2026-12-08T04:00 2026-12-08T05:00", Until: time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)}
+	if err := settings.saveDND(ctx, account, schedule); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.noteDND(ctx, account, schedule.Until, "Manual Do Not Disturb"); err != nil {
 		t.Fatal(err)
 	}
 	if err := sqlstore.NewWithDB(db, "sqlite3", nil).Upgrade(ctx); err != nil {
@@ -54,10 +49,12 @@ func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 	if _, err := db.Exec("CREATE TABLE fixture (value TEXT); INSERT INTO fixture VALUES ('original')"); err != nil {
 		t.Fatal(err)
 	}
+	addFixtureWhatsAppDevice(t, ctx, db)
 	passphrase := "Fixture backup passphrase"
 	ports := servicePorts{Web: 8443, SIP: 15061}
-	lists := backupLists{Allow: []caller{{Phone: "+447700900100", Username: "Allowed Fixture"}}, Block: []caller{{Phone: "+447700900101", Username: "Blocked Fixture"}}}
-	manager := backupManager{db: db, state: state, config: root, key: key, user: "6001"}
+	lists := backupLists{Allow: []caller{{Phone: "+447700900100", Username: "Allowed Fixture", Important: true}}, Block: []caller{{Phone: "+447700900101", Username: "Blocked Fixture"}}}
+	activeDevices := &sipDevices{Bind: "127.0.0.1", Default: "127.0.0.1"}
+	manager := backupManager{db: db, state: state, config: root, key: key, user: "6001", activeDevices: activeDevices}
 	blob, err := manager.download(ctx, lists, ports, passphrase)
 	if err != nil {
 		t.Fatal(err)
@@ -73,18 +70,11 @@ func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 		t.Fatal("backup opened after tampering")
 	}
 	blob[len(blob)-1] ^= 1
-	if mfaEnabled {
-		if _, err := settings.configureMFA(ctx, settings.snapshot().sessionCredential(), admin, recoveryCodes[0], nil); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		enableMFA()
-	}
 	if _, err := db.Exec("UPDATE fixture SET value = 'changed'"); err != nil {
 		t.Fatal(err)
 	}
 	connection := dashboardConnection{ports: ports, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp"}
-	if got, err := manager.prepareRestore(ctx, blob, passphrase, connection); err != nil || got != ports {
+	if got, _, err := manager.prepareRestore(ctx, blob, passphrase, connection, "", true); err != nil || got != ports {
 		t.Fatalf("stage restore: %v, %v", got, err)
 	}
 	var marker string
@@ -102,21 +92,16 @@ func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	restored, err := loadAdminPasswords(ctx, db, "", "6001", "", "")
+	restoredCredentials, err := loadAdminPasswords(ctx, db, "", "6001", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, signInErr := restored.authenticate(ctx, admin, "")
-	if (signInErr != nil) != mfaEnabled {
-		t.Fatalf("password-only sign-in after restore with MFA enabled=%t: %v", mfaEnabled, signInErr)
+	if restoredDevices := restoredCredentials.snapshot().SIPDevices; restoredDevices == nil || *restoredDevices != *activeDevices {
+		t.Fatalf("restored SIP settings: got %+v, want %+v", restoredDevices, activeDevices)
 	}
-	if mfaEnabled {
-		if _, err := restored.authenticate(ctx, admin, recoveryCodes[0]); err != nil {
-			t.Fatalf("restored recovery code: %v", err)
-		}
-		if _, err := restored.authenticate(ctx, admin, recoveryCodes[0]); err == nil {
-			t.Fatal("restored recovery code could be reused")
-		}
+	saved, err := sqlstore.NewWithDB(db, "sqlite3", nil).GetAllDevices(ctx)
+	if err != nil || len(saved) != 1 {
+		t.Fatalf("same-install restore did not retain its linked device: %v, %v", len(saved), err)
 	}
 	if err := restoreCallerFiles(ctx, db, root); err != nil {
 		t.Fatal(err)
@@ -128,11 +113,42 @@ func testEncryptedBackupAndRestore(t *testing.T, mfaEnabled bool) {
 	if err != nil || entries["447700900101@s.whatsapp.net"].Username != "Blocked Fixture" {
 		t.Fatal("block list was not restored")
 	}
+	allowed, err := loadAllowList(filepath.Join(root, "allowlist.json"))
+	if err != nil || !allowed["447700900100@s.whatsapp.net"].Important {
+		t.Fatal("important caller flag was not restored")
+	}
+	restored, err := loadAdminPasswords(ctx, db, "", "6001", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredValues := restored.snapshot()
+	if got := restoredValues.DND[account]; got != schedule {
+		t.Fatalf("Do Not Disturb settings were not restored: %+v", got)
+	}
+	if history := restoredValues.DNDHistory[account]; len(history) != 1 || history[0].Reason != "Manual Do Not Disturb" {
+		t.Fatalf("Do Not Disturb history was not restored: %+v", history)
+	}
 	previous, err := filepath.Glob(state + ".before-restore-*")
 	if err != nil || len(previous) != 2 {
 		t.Fatal("restore did not retain the old database and caller-list rollback copies")
 	}
 	if _, err := os.Stat(state + ".restore"); !os.IsNotExist(err) {
 		t.Fatal("restore was left pending")
+	}
+}
+
+func addFixtureWhatsAppDevice(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	device := sqlstore.NewWithDB(db, "sqlite3", nil).NewDevice()
+	id := types.NewADJID("447700900199", 0, 1)
+	device.ID = &id
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details:             []byte("fixture"),
+		AccountSignature:    make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32),
+		DeviceSignature:     make([]byte, 64),
+	}
+	if err := device.Save(ctx); err != nil {
+		t.Fatal(err)
 	}
 }

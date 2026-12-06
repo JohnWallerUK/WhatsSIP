@@ -1,16 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base32"
+	"encoding/json"
 	"encoding/pem"
 	"html"
 	"io"
 	"math/big"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -20,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,7 +78,7 @@ func testAdminAccess(t *testing.T, mode string) {
 	callers := &allowedCallers{path: filepath.Join(directory, "allowlist.json"), blocked: &allowedCallers{path: filepath.Join(directory, "blocklist.json")}}
 	registry := &registrar{user: "6001", bindingExpiry: time.Now().Add(time.Minute)}
 	requireCert := mode == "https-mtls"
-	service := httptest.NewUnstartedServer(pair.dashboardHandler(passwords, callers, registry, nil, dashboardConnection{mode: mode, certificates: directory, ports: servicePorts{Web: 8443, SIP: 5060}, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp"}))
+	service := httptest.NewUnstartedServer(pair.dashboardHandler(passwords, callers, registry, nil, dashboardConnection{mode: mode, certificates: directory, ports: servicePorts{Web: 8443, SIP: 5060}, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp", backup: &backupManager{db: db, state: filepath.Join(directory, "session.db"), config: directory, key: strings.Repeat("a1", 32), user: "6001"}}))
 	switch mode {
 	case "https-mtls":
 		service.TLS = &tls.Config{MinVersion: tls.VersionTLS12, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots}
@@ -142,8 +146,68 @@ func testAdminAccess(t *testing.T, mode string) {
 		return body
 	}
 	post("/login", url.Values{"password": {"incorrect"}}, 401)
+	if mode == "http" {
+		post("/backup", url.Values{}, 401)
+	}
 	post("/login", url.Values{"password": {password}}, 303)
-	get("/", 200)
+	dashboard := string(get("/", 200))
+	if !strings.Contains(dashboard, `action="/backup"`) {
+		t.Fatal("dashboard does not show the backup form")
+	}
+	if mode == "http" {
+		if !strings.Contains(dashboard, `action="/restore"`) {
+			t.Fatal("HTTP dashboard did not show the restore form")
+		}
+		const passphrase = "test passphrase for encrypted backup"
+		fields := url.Values{"password": {password}, "passphrase": {passphrase}, "confirm-passphrase": {passphrase}}
+		fields.Set("token", "invalid")
+		post("/backup", fields, 403)
+		fields.Del("token")
+		fields.Set("password", "invalid")
+		post("/backup", fields, 400)
+		fields.Set("password", password)
+		blob := post("/backup", fields, 200)
+		if _, err := unsealBackup(blob, passphrase); err != nil {
+			t.Fatalf("HTTP download did not contain an encrypted backup: %v", err)
+		}
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		for key, value := range map[string]string{"token": string(token[1]), "password": password, "passphrase": passphrase, "replace": "yes"} {
+			if err := form.WriteField(key, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		file, err := form.CreateFormFile("backup", "fixture.wsbackup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(blob); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), "POST", service.URL+"/restore", &body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		req.Header.Set("Origin", service.URL)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restorePage, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusAccepted || !bytes.Contains(restorePage, []byte("http://127.0.0.1:8443/")) {
+			t.Fatalf("HTTP restore returned %d: %.150s", res.StatusCode, restorePage)
+		}
+		select {
+		case <-restarted:
+		case <-time.After(2 * time.Second):
+			t.Fatal("restore did not schedule a restart")
+		}
+	}
 	get("/qr", 404)
 	post("/logout", url.Values{}, 303)
 	get("/status", 401)
@@ -320,6 +384,8 @@ func TestPrototypeStartsWithEncryptedStoreAndHTTPS(t *testing.T) {
 	t.Setenv("WHATSSIP_FRITZ_IP", "127.0.0.1")
 	t.Setenv("WHATSSIP_SIP_USER", "6001")
 	t.Setenv("WHATSSIP_SIP_MODE", "udp-lab")
+	runtimeFile := filepath.Join(dir, "runtime.json")
+	t.Setenv("WHATSSIP_RUNTIME_FILE", runtimeFile)
 	initial, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -337,11 +403,33 @@ func TestPrototypeStartsWithEncryptedStoreAndHTTPS(t *testing.T) {
 		conn, err := net.DialTimeout("tcp", addr, 50*time.Millisecond)
 		if err == nil {
 			_ = conn.Close()
+			data, err := os.ReadFile(runtimeFile)
+			if os.IsNotExist(err) {
+				time.Sleep(15 * time.Millisecond)
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var status struct {
+				PID         int    `json:"pid"`
+				WebPort     int    `json:"webPort"`
+				SIPPort     int    `json:"sipPort"`
+				SIPProtocol string `json:"sipProtocol"`
+			}
+			if err := json.Unmarshal(data, &status); err != nil ||
+				status.PID != os.Getpid() || strconv.Itoa(status.WebPort) != port ||
+				status.SIPPort != sipPort || status.SIPProtocol != "udp" {
+				t.Fatalf("unexpected startup status: %+v, %v", status, err)
+			}
 			cancel()
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			if info, err := os.Stat(database); err != nil || info.Mode().Perm() != 0600 {
+			if _, err := os.Stat(runtimeFile); !os.IsNotExist(err) {
+				t.Fatalf("service readiness file remains after shutdown: %v", err)
+			}
+			if info, err := os.Stat(database); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 				t.Fatalf("session database permissions: %v %v", info, err)
 			}
 			return
@@ -376,14 +464,9 @@ func TestWhatsAppAccountsReplaceOnlyUnpairedSlot(t *testing.T) {
 	first := &pairing{id: "first", paired: true, client: &whatsmeow.Client{}}
 	second := &pairing{id: "second", paired: true, client: whatsmeow.NewClient(&store.Device{}, nil)}
 	fresh := &pairing{id: "fresh", client: &whatsmeow.Client{}}
-	accounts := whatsappAccounts{entries: []*pairing{first, second}, create: func(index int) *pairing {
-		if index != 2 {
-			t.Fatalf("replaced slot %d, want 2", index)
-		}
-		return fresh
-	}}
-	accounts.replace(2, second)
-	accounts.replace(2, second)
+	accounts := whatsappAccounts{entries: []*pairing{first, second}, create: func() *pairing { return fresh }}
+	accounts.replace(second)
+	accounts.replace(second)
 	if accounts.find("first") != first || accounts.find("second") != nil || accounts.find("fresh") != fresh {
 		t.Fatal("replacement changed a different account or accepted a stale account ID")
 	}
@@ -405,10 +488,10 @@ func TestDedicatedSIPCredentialsSurviveRestart(t *testing.T) {
 	}
 	shared := &registrar{user: "6001"}
 	settings.initializeRoutes(shared)
-	if err := settings.changeAccountSIP(ctx, shared, "second", admin, "6002", dedicatedPassword, dedicatedPassword, false); err != nil {
+	if err := settings.changeAccountSIP(ctx, shared, "second", admin, "6002", dedicatedPassword, dedicatedPassword, "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := settings.changeAccountSIP(ctx, shared, "third", admin, "6002", strings.Repeat("3", 24), strings.Repeat("3", 24), false); err == nil {
+	if err := settings.changeAccountSIP(ctx, shared, "third", admin, "6002", strings.Repeat("3", 24), strings.Repeat("3", 24), "", false); err == nil {
 		t.Fatal("accepted a duplicate SIP username")
 	}
 	if err := settings.change(admin, strings.Repeat("n", 24), strings.Repeat("n", 24), "6002", shared); err == nil {
@@ -424,7 +507,7 @@ func TestDedicatedSIPCredentialsSurviveRestart(t *testing.T) {
 	if first != shared || second == shared || user != "6002" || second.sip256 == "" {
 		t.Fatal("dedicated SIP route was not restored independently of the shared line")
 	}
-	if err := reloaded.changeAccountSIP(ctx, shared, "second", admin, "", "", "", true); err != nil {
+	if err := reloaded.changeAccountSIP(ctx, shared, "second", admin, "", "", "", "", true); err != nil {
 		t.Fatal(err)
 	}
 	if route, _ := reloaded.accountRoute("second", shared); route != shared {
@@ -488,5 +571,37 @@ func TestDefaultDashboardWorksWithoutCertificates(t *testing.T) {
 	connection, config, err := (dashboardConnection{certificates: t.TempDir()}).resolveTLS()
 	if err != nil || config != nil || connection.mode != "http" {
 		t.Fatalf("default without certificates did not fall back to HTTP: %v", err)
+	}
+}
+
+func TestDisconnectedWhatsAppAccountRecovery(t *testing.T) {
+	original := &pairing{id: "original", paired: true, client: whatsmeow.NewClient(&store.Device{}, nil)}
+	fresh := &pairing{id: "fresh", client: whatsmeow.NewClient(&store.Device{}, nil)}
+	stopped, removed := false, false
+	candidate := &pairing{
+		id: "candidate", paired: true, client: whatsmeow.NewClient(&store.Device{}, nil),
+		stop: func() { stopped = true },
+		forgetLocal: func(context.Context) error {
+			if !stopped {
+				t.Fatal("local session removed before the reconnect context was stopped")
+			}
+			removed = true
+			return nil
+		},
+	}
+	accounts := whatsappAccounts{entries: []*pairing{original, candidate}, create: func() *pairing { return fresh }}
+	state := candidate.statusSnapshot(nil)
+	if !state.CanFix || !state.CanRemove {
+		t.Fatal("recovery should be available for a disconnected saved link")
+	}
+	if err := candidate.forgetDisconnected(t.Context(), true); err != nil || !removed {
+		t.Fatalf("could not reset the local link: %v", err)
+	}
+	if accounts.replace(candidate) != fresh || accounts.find("original") != original || accounts.find("candidate") != nil {
+		t.Fatal("Fix replaced the wrong row")
+	}
+	accounts.remove(fresh)
+	if len(accounts.list()) != 1 || accounts.find("original") != original {
+		t.Fatal("Remove changed another account")
 	}
 }

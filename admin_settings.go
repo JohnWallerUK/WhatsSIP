@@ -22,6 +22,9 @@ import (
 const sipRealm = "WhatsSIP"
 
 type passwordValues struct {
+	SIPDevices     *sipDevices                  `json:",omitempty"`
+	DND            map[string]dndSchedule       `json:",omitempty"`
+	DNDHistory     map[string][]dndHistoryEntry `json:",omitempty"`
 	Ports          servicePorts
 	AllowAllCalls  bool `json:",omitempty"`
 	Admin          [32]byte
@@ -36,16 +39,31 @@ type passwordValues struct {
 }
 
 type adminPasswords struct {
-	mu     sync.RWMutex
-	db     *sql.DB
-	values passwordValues
-	routes map[string]*registrar
+	mu              sync.RWMutex
+	db              *sql.DB
+	values          passwordValues
+	routes          map[string]*registrar
+	setupCredential [32]byte
+	setupCodePath   string
 }
 
 func (p *adminPasswords) snapshot() passwordValues {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.values
+}
+
+func (p *adminPasswords) beginSetup(code, path string) {
+	if code != "" && p.values.matchesAdmin(code) {
+		p.setupCredential = p.values.Admin
+		p.setupCodePath = path
+	}
+}
+
+func (p *adminPasswords) setupPending() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.setupCodePath != "" && p.values.Admin == p.setupCredential
 }
 
 func (v passwordValues) matchesAdmin(input string) bool {
@@ -219,6 +237,11 @@ func loadAdminPasswords(ctx context.Context, db *sql.DB, legacyPath, user, admin
 	if (len(values.MFA.Secret) != 0 && (len(values.MFA.Secret) != 20 || values.MFAVersion == ([16]byte{}))) ||
 		len(values.MFA.Recovery) > 8 || (len(values.MFA.Secret) == 0 && len(values.MFA.Recovery) != 0) {
 		return nil, errors.New("invalid saved two-step verification settings")
+	}
+	for _, schedule := range values.DND {
+		if schedule.validate() != nil {
+			return nil, errors.New("invalid saved Do Not Disturb settings")
+		}
 	}
 	users := map[string]bool{values.SIPUser: true}
 	for account, route := range values.AccountSIP {

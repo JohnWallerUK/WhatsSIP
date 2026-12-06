@@ -24,7 +24,7 @@
     {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
     <div class="status-grid" aria-live="polite">
       <section class="status-card"><h2>WhatsApp</h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p></section>
-      <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span>Extension {{.SIPExtension}} · {{.SIPMode}}</span>{{end}}</section>
+      <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span>Extension {{.SIPExtension}} · {{.SIPMode}}</span>{{if .SIPAddress}}<p><a href="#sip-setup">SIP server {{.SIPAddress}}</a></p>{{end}}{{end}}</section>
       <section class="status-card"><h2>Call policy</h2><p class="count">{{if .AllowAll}}Allow all{{else}}Allow list{{end}}</p></section>
     </div>
     <section class="panel" id="callers">
@@ -42,7 +42,7 @@
       {{if .Callers}}<ul class="callers">
       {{range .Callers}}
         <li><details>
-          <summary><strong>{{if .Username}}{{.Username}}{{else if .Phone}}{{.Phone}}{{else}}{{.LID}}{{end}}</strong><span>{{if .Username}}{{.Phone}}{{end}}{{if and .LID .Phone}} · LID {{.LID}}{{else if and .LID .Username}}LID {{.LID}}{{end}}</span><span class="summary-action">Edit</span></summary>
+          <summary><strong>{{if .Username}}{{.Username}}{{else if .Phone}}{{.Phone}}{{else}}{{.LID}}{{end}}</strong><span>{{if .Username}}{{.Phone}}{{end}}{{if and .LID .Phone}} · LID {{.LID}}{{else if and .LID .Username}}LID {{.LID}}{{end}}</span>{{if .Important}}<span>★ Important</span>{{end}}<span class="summary-action">Edit</span></summary>
           <form action="/callers" method="post" class="edit"><input type="hidden" name="token" value="{{$.FormToken}}">
             <input type="hidden" name="key" value="{{callerKey .}}">
             <div class="fields">
@@ -50,6 +50,7 @@
               <label>WhatsApp LID<input name="lid" inputmode="numeric" value="{{.LID}}" maxlength="20"></label>
               <label>Full name<input name="username" autocomplete="off" value="{{.Username}}" maxlength="40"></label>
             </div>
+            <label class="inline-choice"><input type="checkbox" name="important" value="yes" {{if .Important}}checked{{end}}> ★ Important caller</label>
             <button name="action" value="save">Save changes</button>
             <button type="reset" class="logout cancel-edit">Cancel</button>
             <button name="action" value="remove" class="danger" formnovalidate>Remove</button>
@@ -64,7 +65,8 @@
           <label>WhatsApp LID <small>optional if using a number</small><input name="lid" inputmode="numeric" maxlength="20"></label>
           <label>Full name <small>optional</small><input name="username" autocomplete="off" maxlength="40"></label>
         </div>
-        <button name="action" value="save">Add caller</button>
+        <label class="inline-choice"><input type="checkbox" name="important" value="yes"> ★ Important caller</label>
+            <button name="action" value="save">Add caller</button>
       </form>
       {{if .BlockWarning}}<p class="notice error" role="alert">The block list could not be read. Forwarding is disabled. Adding an entry starts a fresh list and keeps a copy of the old file.</p>{{end}}
       <details class="add" id="block-list" {{if .AllowAll}}open{{end}}>
@@ -103,6 +105,15 @@
       </form>
       </details>
     </section>
+    <details class="panel" id="dnd-all">
+      <summary class="password-summary"><h2>Do Not Disturb for all accounts</h2></summary>
+      <p class="detail">These rules apply to every linked account. You can also set quiet hours for individual accounts. Important callers can still ring your handsets.</p>
+      <form action="/dnd" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <input type="hidden" name="id" value="all">
+        {{template "dndFields" .GlobalDND}}
+      </form>
+    </details>
     <section class="panel" id="pairing">
       <div class="section-head">
         <div><h2>WhatsApp accounts</h2><p>In WhatsApp, open Linked devices and scan the QR code. Accounts can share the SIP line or use their own SIP credentials.</p></div>
@@ -127,6 +138,12 @@
               <input type="hidden" name="id" value="{{.ID}}">
               <button class="logout">Cancel pairing</button>
             </form>
+            {{if $.CanAddAccount}}<form action="/account-recovery" method="post" {{if not .CanRemove}}hidden{{end}}>
+              <input type="hidden" name="token" value="{{$.FormToken}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <button name="action" value="fix" {{if not .CanFix}}hidden{{end}}>Fix</button>
+              <button name="action" value="remove" class="danger">Remove</button>
+            </form>{{end}}
             {{if $.CanRestart}}<form class="unpair-form" action="/unpair" method="post" {{if ne .WhatsApp "Connected"}}hidden{{end}}>
               <input type="hidden" name="token" value="{{$.FormToken}}">
               <input type="hidden" name="id" value="{{.ID}}">
@@ -139,11 +156,20 @@
           <form action="/account-sip" method="post">
             <input type="hidden" name="token" value="{{$.FormToken}}">
             <input type="hidden" name="id" value="{{.ID}}">
-            <p class="detail">Use a unique SIP username and password for this account. Set up a matching account on your SIP device.</p>
+            <p class="detail">Use a unique SIP username and password for this account. To move an existing SIP login to a different device, keep the username and leave both SIP password fields blank.</p>
+            {{if or $.AdditionalSIPPeers .AccountSIPPeer}}
+            <label>SIP device address
+              <select name="sip-peer">
+                <option value="">Default device ({{$.SIPPeer}})</option>
+                {{$account := .}}{{range $.AdditionalSIPPeers}}<option value="{{.}}" {{if eq .String $account.AccountSIPPeer}}selected{{end}}>{{.}}</option>{{end}}
+
+              </select>
+            </label>
+            {{end}}
             <div class="fields">
               <label>SIP username<input name="sip-user" value="{{.SIPUser}}" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" required></label>
-              <label>SIP password<input name="replacement" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
-              <label>Confirm SIP password<input name="confirmation" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+              <label>SIP password<input name="replacement" type="password" autocomplete="new-password" minlength="24" maxlength="128"></label>
+              <label>Confirm SIP password<input name="confirmation" type="password" autocomplete="new-password" minlength="24" maxlength="128"></label>
             </div>
             <label>Current admin password<input name="current" type="password" autocomplete="current-password" required></label>
             <div class="pair-actions">
@@ -151,6 +177,17 @@
               <button name="action" value="shared" class="logout use-shared" formnovalidate {{if not .SIPUser}}hidden{{end}}>Use shared line</button>
             </div>
           </form>
+        </details>{{end}}
+        {{if .CanSetSIP}}<details class="add" id="dnd-{{.ID}}">
+          <summary>Do Not Disturb</summary>
+          <form action="/dnd" method="post">
+            <input type="hidden" name="token" value="{{$.FormToken}}">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <p class="detail">While SIP forwarding is silenced, calls can still ring on WhatsApp. Important callers can still ring your handsets.</p>
+            {{template "dndFields" .DND}}
+          </form>
+          <h4>Silenced call history</h4>
+          {{if .DNDHistory}}<ul>{{range .DNDHistory}}<li>{{.At.Format "2006-01-02 15:04 UTC"}} · {{.Reason}}</li>{{end}}</ul>{{else}}<p class="detail">No calls silenced by Do Not Disturb.</p>{{end}}
         </details>{{end}}
         <p class="pair-status detail" aria-live="polite">{{.Pairing}}</p>
         <div class="qr-box" {{if not .QR}}hidden{{end}}><img {{if .QR}}src="/qr?id={{.ID}}&amp;v={{.QRVersion}}"{{end}} width="240" height="240" alt="WhatsApp linked-device pairing QR code"></div>
@@ -160,12 +197,28 @@
     {{if .SIPAddress}}
     <details class="panel" id="sip-setup">
       <summary class="password-summary"><h2>Set up a SIP device</h2></summary>
-      <p class="detail">Use a compatible SIP phone, softphone or PBX. This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, update the allowed SIP device address and Umbrel firewall first.</p>
+      {{if .SIPLocalOnly}}
+      <p class="detail">Use the loopback address for a softphone on this PC. Local-only mode adds no inbound firewall rules. To connect a phone or PBX on the network, enter its IP below. WhatsSIP adds the rules when it restarts.</p>
+      {{else}}
+      <p class="detail">This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, enter its IP below. WhatsSIP updates the listening address and firewall rules.</p>
+      {{end}}
+      {{if .ManagedSIPDevices}}
+      <form action="/sip-devices" method="post" class="add">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <div class="fields">
+          <label>SIP device or PBX IP address<input name="default-peer" value="{{.SIPPeer}}" required></label>
+          <label>Additional SIP device IPs<input name="additional-peers" value="{{.AdditionalSIPPeerText}}" placeholder="Separate multiple addresses with commas"></label>
+          <label>Current admin password<input name="password" type="password" autocomplete="current-password" required></label>
+        </div>
+        <button>Save SIP devices and restart</button>
+      </form>
+      {{end}}
       <ol class="sip-steps">
+        <li>Before registering your first SIP device, open <a href="#passwords">Passwords</a> and set a password under <strong>SIP credentials</strong>. If your device already has a working SIP password, use it.</li>
         <li>On the device, add a SIP account. Set the registrar or SIP server to <strong>{{.SIPAddress}}</strong>.</li>
         <li>Use the shared SIP username and password, or the dedicated credentials under the linked WhatsApp account. If the device asks for an authentication name, use the same SIP username.</li>
         <li>Match the transport and media settings shown in the SIP registration card. Enable G.711 A-law (PCMA) or G.711 μ-law (PCMU). For TLS, configure trust for the registrar certificate.</li>
-        <li>Save and wait for <strong>Registered</strong>. If you use a PBX such as a FRITZ!Box, assign the SIP number to the phones that should ring.</li>
+        <li>Save and wait for <strong>Registered</strong>. If you use a PBX, assign the SIP number to the phones that should ring.</li>
         <li>Make a WhatsApp voice call from an allowed caller and check ringing and audio in both directions.</li>
       </ol>
     </details>
@@ -185,10 +238,10 @@
         </form>
         <form action="/password" method="post"><input type="hidden" name="token" value="{{$.FormToken}}">
           <input type="hidden" name="account" value="sip">
-          <h3>SIP credentials</h3><p>Enter the current SIP password or choose a new one when changing the username. Use the same credentials on your SIP device.</p>
+          <h3>SIP credentials</h3><p>Choose a SIP password for your phone or PBX. Use your current Dashboard admin password to save the SIP credentials.</p>
           <label>SIP username<input name="sip-user" value="{{.SIPExtension}}" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" required></label>
           <label>Current admin password<input type="password" name="current" autocomplete="current-password" required></label>
-          <label>SIP password<input type="password" name="replacement" autocomplete="new-password" minlength="24" maxlength="128" required></label>
+          <label>New SIP password<input type="password" name="replacement" autocomplete="new-password" minlength="24" maxlength="128" required></label>
           <label>Confirm new password<input type="password" name="confirmation" autocomplete="new-password" minlength="24" maxlength="128" required></label>
           <button>Save SIP credentials</button>
         </form>
@@ -207,7 +260,7 @@
       {{end}}
       {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
       {{if and .CanRestart .Ports.Web}}
-      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port, update the registrar on your SIP device. If your host firewall restricts ports, allow the new ports before changing them.</p>
+      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port, update the registrar on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates Windows Firewall during restart.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
       <form class="add" action="/ports" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
@@ -222,8 +275,10 @@
     {{if .CanBackup}}
     <details class="panel" id="backup" {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>
-      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists and ports. Keep the backup passphrase separately.</p>
-      {{if .BackupOverTLS}}
+      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>
+      {{if not .BackupOverTLS}}
+      <p class="detail">The downloaded file is encrypted. Over HTTP your admin password and backup passphrase travel unencrypted. Use HTTPS if anyone else can monitor the connection.</p>
+      {{end}}
       <form class="add" action="/backup" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
@@ -235,21 +290,52 @@
       </form>
       <form class="add" action="/restore" method="post" enctype="multipart/form-data">
         <div class="section-head"><h3>Restore a backup</h3></div>
-        <p class="detail">Restore replaces the current data and restarts WhatsSIP. You’ll need the admin password and MFA from the backup to sign in again.</p>
+        <p class="detail">Restore replaces the current data and restarts WhatsSIP. Sign in with the credentials from the backup. Pair WhatsApp again when restoring to another installation.</p>
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
           <label>Backup file<input name="backup" type="file" accept=".wsbackup" required></label>
           <label>Backup passphrase<input name="passphrase" type="password" autocomplete="off" maxlength="256" required></label>
           <label>Current admin password<input name="password" type="password" autocomplete="current-password" required></label>
         </div>
+        {{if .ManagedSIPDevices}}
+        <label>Phone or PBX IP if missing from backup<input name="restore-sip-device" inputmode="decimal" maxlength="15"><small>Used if the backup has no LAN SIP device. A LAN device saved in the backup takes precedence.</small></label>
+        <label class="inline-choice"><input name="restore-local-only" type="checkbox" value="yes"> Keep SIP local to this PC if there is no LAN device</label>
+        {{end}}
         <label class="inline-choice"><input name="replace" type="checkbox" value="yes" required> Replace current WhatsSIP data</label>
         <button class="danger">Restore and restart</button>
       </form>
-      {{else}}<p class="detail">Open the dashboard over HTTPS to use backup and restore.</p>{{end}}
     </details>
     {{end}}
     {{end}}
-    <footer class="detail copyright">© Waller.UK</footer>
+    <footer class="detail copyright">WhatsSIP v{{.Version}} · © Waller.UK</footer>
   </main>
 </body>
 </html>
+
+{{define "dndFields"}}
+            <label class="inline-choice"><input type="checkbox" name="manual" value="yes" {{if .Manual}}checked{{end}}> Turn on Do Not Disturb</label>
+            <label>Time zone<input name="zone" maxlength="100" value="{{if .Zone}}{{.Zone}}{{else}}Europe/London{{end}}" required></label>
+            <label>Temporary Do Not Disturb until<input name="until" type="datetime-local" value="{{.Deadline}}"></label>
+            <div class="dnd-controls" hidden>
+              <fieldset><legend>Weekly quiet hours</legend>
+                <div data-dnd-rows="weekly"></div>
+                <button type="button" class="logout" data-dnd-add="weekly">Add weekly period</button>
+              </fieldset>
+              <fieldset><legend>Calendar exceptions</legend>
+                <div data-dnd-rows="calendar"></div>
+                <button type="button" class="logout" data-dnd-add="calendar">Add calendar exception</button>
+              </fieldset>
+            </div>
+            <div class="dnd-text-inputs">
+              <label>Weekly quiet hours<textarea name="weekly" rows="3" maxlength="2048">{{.Weekly}}</textarea></label>
+            <p class="detail">Enter one period per line, for example <code>Mon,Tue,Wed,Thu,Fri 22:00 07:00</code>. Overnight periods continue into the next day.</p>
+            <label>Calendar exceptions<textarea name="calendar" rows="3" maxlength="4096">{{.Calendar}}</textarea></label>
+            <p class="detail">Enter one period per line, for example <code>quiet 2026-12-24T18:00 2026-12-25T08:00</code>. Use <code>ring</code> to override weekly quiet hours. The last matching exception wins. Manual and temporary DND take priority.</p>
+            </div>
+            <div class="pair-actions">
+            <button name="action" value="save">Save Do Not Disturb</button>
+            <button name="action" value="30">Silence for 30 minutes</button>
+            <button name="action" value="60">Silence for one hour</button>
+            <button name="action" value="clear" class="logout">Clear temporary DND</button>
+            </div>
+{{end}}

@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 )
 
-const windowsServiceName = "WhatsSIPPersonal"
+const windowsServiceName = "WhatsSIP"
 
 type windowsService struct{}
 
@@ -20,7 +20,7 @@ func (windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 
 	status := svc.Status{State: svc.StartPending}
 	statuses <- status
-	if err := configureWindowsService(); err != nil {
+	if err := configureWindowsDefaults(true); err != nil {
 		log.Print(err)
 		return true, 1
 	}
@@ -58,16 +58,28 @@ func (windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 	}
 }
 
-func configureWindowsService() error {
+func configureWindowsDefaults(service bool) error {
 	programData := os.Getenv("ProgramData")
 	if programData == "" {
 		return errors.New("Windows ProgramData directory is unavailable")
 	}
-	data := filepath.Join(programData, "Waller.UK", "WhatsSIP Personal")
+	data := filepath.Join(programData, "WhatsSIP")
+	if !service && os.Getenv("WHATSSIP_DATA_DIR") == "" {
+		if _, err := os.Stat(data); os.IsNotExist(err) {
+			legacy := filepath.Join(programData, "Waller.UK", "WhatsSIP Personal")
+			if _, err := os.Stat(legacy); err == nil {
+				data = legacy
+			}
+		}
+	}
+	if os.Getenv("WHATSSIP_SIP_PEER_IP") == "" && os.Getenv("WHATSSIP_FRITZ_IP") == "" {
+		if err := os.Setenv("WHATSSIP_SIP_PEER_IP", "127.0.0.1"); err != nil {
+			return err
+		}
+	}
 	for name, value := range map[string]string{
 		"WHATSSIP_DATA_DIR":   data,
 		"WHATSSIP_BIND":       "127.0.0.1",
-		"WHATSSIP_FRITZ_IP":   "127.0.0.1",
 		"WHATSSIP_SIP_USER":   "6001",
 		"WHATSSIP_SIP_MODE":   "udp-lab",
 		"WHATSSIP_ADMIN_MODE": "http",
@@ -78,6 +90,13 @@ func configureWindowsService() error {
 			}
 		}
 	}
+	if !service {
+		return nil
+	}
+	data = os.Getenv("WHATSSIP_DATA_DIR")
+	if err := os.Setenv("WHATSSIP_RUNTIME_FILE", filepath.Join(data, "runtime.json")); err != nil {
+		return err
+	}
 	logFile, err := os.OpenFile(filepath.Join(data, "whatssip.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -87,8 +106,12 @@ func configureWindowsService() error {
 }
 
 func runPlatformService() (bool, error) {
+
+	if len(os.Args) == 3 && os.Args[1] == "--firewall-service" {
+		return true, svc.Run(firewallServiceName, windowsFirewallService{program: os.Args[2]})
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--service" {
 		return true, svc.Run(windowsServiceName, windowsService{})
 	}
-	return false, nil
+	return false, configureWindowsDefaults(false)
 }

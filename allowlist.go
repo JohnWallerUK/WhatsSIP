@@ -13,9 +13,10 @@ import (
 )
 
 type caller struct {
-	LID      string `json:"lid"`
-	Phone    string `json:"phone"`
-	Username string `json:"username"`
+	Important bool   `json:"important,omitempty"`
+	LID       string `json:"lid"`
+	Phone     string `json:"phone"`
+	Username  string `json:"username"`
 }
 
 var callerName = regexp.MustCompile(`^[\p{L}\p{M}\p{N} ._'’‐-]{1,40}$`)

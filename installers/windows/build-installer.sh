@@ -26,14 +26,14 @@ export CGO_LDFLAGS="-L$stage -L$openssl_build -lcrypto -lws2_32 -lcrypt32 -ladva
 x86_64-w64-mingw32-ar rcs "$stage/libsqlite3.a" "$stage/sqlite3.o"
 
 cd "$project"
-go build -tags libsqlite3 -mod=readonly -trimpath -o "$stage/whatssip.exe" .
+go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -o "$stage/whatssip.exe" .
 
 mkdir "$stage/licenses"
 install -m 0644 "$sqlcipher/LICENSE.md" "$stage/licenses/sqlcipher.md"
 install -m 0644 "$openssl_build/LICENSE.txt" "$stage/licenses/openssl.txt"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$stage/licenses/go"
-go list -tags libsqlite3 -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . |
-  sort -u > "$stage/modules"
+go list -buildvcs=false -tags libsqlite3 -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . > "$stage/modules-raw"
+sort -u "$stage/modules-raw" > "$stage/modules"
 while read -r module revision source; do
   [ -n "$module" ] || continue
   label=$(printf '%s@%s' "$module" "$revision" | tr / _)

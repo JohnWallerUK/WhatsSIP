@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -27,13 +30,14 @@ const backupLimit = 64 << 20
 const backupMagic = "WhatsSIP backup v1\n"
 
 type backupManager struct {
-	db       *sql.DB
-	state    string
-	config   string
-	key      string
-	user     string
-	settings *adminPasswords
-	mu       sync.Mutex
+	db            *sql.DB
+	state         string
+	config        string
+	key           string
+	user          string
+	settings      *adminPasswords
+	activeDevices *sipDevices
+	mu            sync.Mutex
 }
 
 type backupLists struct {
@@ -42,9 +46,16 @@ type backupLists struct {
 }
 
 type backupPayload struct {
-	Database []byte
-	Key      string
-	Lists    backupLists
+	Installation string
+	Database     []byte
+	Key          string
+	Lists        backupLists
+}
+
+func (b *backupManager) backupInstallationID() string {
+	mac := hmac.New(sha256.New, []byte(b.key))
+	mac.Write([]byte("WhatsSIP backup installation identity v1"))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func backupCipher(passphrase string, salt []byte) (cipher.AEAD, error) {
@@ -159,6 +170,9 @@ func (b *backupManager) download(ctx context.Context, lists backupLists, ports s
 	if err == nil {
 		values := settings.snapshot()
 		values.Ports = ports
+		if b.activeDevices != nil {
+			values.SIPDevices = b.activeDevices
+		}
 		err = settings.persist(ctx, values)
 	}
 	closeErr := snapshot.Close()
@@ -180,51 +194,51 @@ func (b *backupManager) download(ctx context.Context, lists backupLists, ports s
 	if len(data) > backupLimit {
 		return nil, errors.New("The backup is too large.")
 	}
-	return sealBackup(backupPayload{Database: data, Key: key, Lists: lists}, passphrase)
+	return sealBackup(backupPayload{Database: data, Key: key, Lists: lists, Installation: b.backupInstallationID()}, passphrase)
 }
 
-func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphrase string, connection dashboardConnection) (servicePorts, error) {
+func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphrase string, connection dashboardConnection, fallbackDevice string, keepLocalOnly bool) (servicePorts, netip.Addr, error) {
 	data, err := unsealBackup(blob, passphrase)
 	if err != nil {
-		return servicePorts{}, err
+		return servicePorts{}, netip.Addr{}, err
 	}
 	dir, err := os.MkdirTemp(filepath.Dir(b.state), ".restore-")
 	if err != nil {
-		return servicePorts{}, err
+		return servicePorts{}, netip.Addr{}, err
 	}
 	defer os.RemoveAll(dir)
 
 	sourcePath := filepath.Join(dir, "source.db")
 	if err := os.WriteFile(sourcePath, data.Database, 0600); err != nil {
-		return servicePorts{}, err
+		return servicePorts{}, netip.Addr{}, err
 	}
 	source, err := openSessionDB(sourcePath, data.Key)
 	if err != nil {
-		return servicePorts{}, err
+		return servicePorts{}, netip.Addr{}, err
 	}
 	defer source.Close()
 	var check string
 	if err := source.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&check); err != nil || check != "ok" {
-		return servicePorts{}, errors.New("The stored database did not pass validation.")
+		return servicePorts{}, netip.Addr{}, errors.New("The stored database did not pass validation.")
 	}
 	var count int
 	if err := source.QueryRowContext(ctx, "SELECT count(*) FROM whatssip_credentials WHERE id = 1").Scan(&count); err != nil || count != 1 {
-		return servicePorts{}, errors.New("The backup has no WhatsSIP credentials.")
+		return servicePorts{}, netip.Addr{}, errors.New("The backup has no WhatsSIP credentials.")
 	}
 	restored, err := loadAdminPasswords(ctx, source, "", b.user, "", "")
 	if err != nil {
-		return servicePorts{}, errors.New("The backup contains invalid sign-in or SIP settings.")
+		return servicePorts{}, netip.Addr{}, errors.New("The backup contains invalid sign-in or SIP settings.")
 	}
 	store := sqlstore.NewWithDB(source, "sqlite3", nil)
 	if err := store.Upgrade(ctx); err != nil {
-		return servicePorts{}, errors.New("The backup uses an incompatible WhatsApp session database.")
+		return servicePorts{}, netip.Addr{}, errors.New("The backup uses an incompatible WhatsApp session database.")
 	}
 	if _, err := store.GetAllDevices(ctx); err != nil {
-		return servicePorts{}, errors.New("The saved WhatsApp sessions could not be read.")
+		return servicePorts{}, netip.Addr{}, errors.New("The saved WhatsApp sessions could not be read.")
 	}
 	probe, err := os.CreateTemp(b.config, ".restore-check-")
 	if err != nil {
-		return servicePorts{}, errors.New("The caller-list directory is not writable.")
+		return servicePorts{}, netip.Addr{}, errors.New("The caller-list directory is not writable.")
 	}
 	_ = probe.Close()
 	_ = os.Remove(probe.Name())
@@ -249,17 +263,83 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 	ports := values.Ports
 	if ports != (servicePorts{}) {
 		if err := ports.checkAvailable(connection.ports, connection.address, connection.sipProtocol); err != nil {
-			return servicePorts{}, err
+			return servicePorts{}, netip.Addr{}, err
 		}
 	}
 
+	targetBind := connection.address
+	if b.activeDevices != nil {
+		if values.SIPDevices != nil && fallbackDevice != "" {
+			savedPeer, err := localIP(values.SIPDevices.Default)
+			if err == nil && savedPeer.IsLoopback() {
+				values.SIPDevices = nil
+			}
+		}
+		if values.SIPDevices == nil && fallbackDevice == "" {
+			values.SIPDevices = b.activeDevices
+		} else {
+			if values.SIPDevices == nil {
+				values.SIPDevices = &sipDevices{Default: fallbackDevice}
+			}
+			sipPort := ports.SIP
+			if sipPort == 0 {
+				sipPort = connection.ports.SIP
+			}
+			bind, err := selectSIPListeningAddress(values.SIPDevices.Default, sipPort)
+			if err != nil {
+				return servicePorts{}, netip.Addr{}, err
+			}
+			devices := *values.SIPDevices
+			devices.Bind = bind.String()
+			values.SIPDevices = &devices
+		}
+	}
+	if values.SIPDevices != nil {
+		targetBind, err = values.SIPDevices.bindAddress(connection.address)
+		if err != nil {
+			return servicePorts{}, netip.Addr{}, err
+		}
+		peer, _, err := values.SIPDevices.resolve(targetBind)
+		if err != nil {
+			return servicePorts{}, netip.Addr{}, err
+		}
+		if b.activeDevices != nil && peer.IsLoopback() && !keepLocalOnly {
+			return servicePorts{}, netip.Addr{}, errors.New("No LAN SIP device is configured for this restore. Enter the phone or PBX IP address or select Keep SIP local to this PC.")
+		}
+	}
+	if targetBind != connection.address {
+		targetPorts := ports
+		if targetPorts == (servicePorts{}) {
+			targetPorts = connection.ports
+		}
+		if err := targetPorts.checkAvailable(servicePorts{}, targetBind, connection.sipProtocol); err != nil {
+			return servicePorts{}, netip.Addr{}, err
+		}
+	}
+	if err := checkManagedFirewall(ctx); err != nil {
+		return servicePorts{}, netip.Addr{}, err
+	}
 	staged := filepath.Join(dir, "staged.db")
 	if err := exportSessionDB(ctx, source, staged, b.key); err != nil {
-		return servicePorts{}, err
+		return servicePorts{}, netip.Addr{}, err
 	}
 	target, err := openSessionDB(staged, b.key)
 	if err != nil {
-		return servicePorts{}, err
+		return servicePorts{}, netip.Addr{}, err
+	}
+	if !hmac.Equal([]byte(data.Installation), []byte(b.backupInstallationID())) {
+		// Do not reconnect copied linked-device sessions on a different installation.
+		devices, err := sqlstore.NewWithDB(target, "sqlite3", nil).GetAllDevices(ctx)
+		if err != nil {
+			target.Close()
+			return servicePorts{}, netip.Addr{}, errors.New("Could not validate the staged WhatsApp sessions.")
+		}
+		for _, device := range devices {
+			if err := device.Delete(ctx); err != nil {
+				target.Close()
+				return servicePorts{}, netip.Addr{}, errors.New("Could not clear copied WhatsApp links from the staged restore.")
+			}
+		}
 	}
 	lists, err := json.Marshal(data.Lists)
 	if err == nil {
@@ -273,12 +353,12 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 	}
 	closeErr := target.Close()
 	if err != nil || closeErr != nil {
-		return servicePorts{}, errors.New("Could not stage the backup.")
+		return servicePorts{}, netip.Addr{}, errors.New("Could not stage the backup.")
 	}
 	if err := os.Link(staged, b.state+".restore"); err != nil {
-		return servicePorts{}, errors.New("Could not queue the restore. A restore may already be waiting.")
+		return servicePorts{}, netip.Addr{}, errors.New("Could not queue the restore. A restore may already be waiting.")
 	}
-	return ports, nil
+	return ports, targetBind, nil
 }
 
 func activateRestore(state, config string) error {

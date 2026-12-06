@@ -1,0 +1,32 @@
+(() => {
+  const storageKey = "WhatsSIP.dashboardSetup";
+  const params = new URLSearchParams(location.search);
+  const field = document.getElementById("setup-code");
+  if (!field) {
+    sessionStorage.removeItem(storageKey);
+    const loginView = document.getElementById("login-view");
+    if (loginView && params.get("view") === "backup") loginView.value = "backup";
+    return;
+  }
+  const supplied = /^#setup=([0-9a-f]{64})$/.exec(location.hash);
+  if (supplied) {
+    history.replaceState(null, "", location.pathname + location.search);
+    sessionStorage.setItem(storageKey, supplied[1]);
+  }
+  const restore = document.getElementById("setup-restore-view");
+  if (restore && params.get("setup") === "restore") {
+    document.getElementById("setup-password-view").hidden = true;
+    restore.hidden = false;
+  }
+  const code = sessionStorage.getItem(storageKey);
+  for (const flow of ["setup", "restore"]) {
+    const input = document.getElementById(flow + "-code");
+    if (!input) continue;
+    if (code && /^[0-9a-f]{64}$/.test(code)) {
+      input.value = code;
+      document.getElementById(flow + "-submit").disabled = false;
+    } else {
+      document.getElementById(flow + "-unavailable").hidden = false;
+    }
+  }
+})();

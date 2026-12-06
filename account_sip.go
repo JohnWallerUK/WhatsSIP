@@ -6,12 +6,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"maps"
+	"net/netip"
 	"time"
 
 	"github.com/emiago/sipgo/sip"
 )
 
 type accountSIP struct {
+	PeerIP      string `json:",omitempty"`
 	User        string
 	SHA256      string
 	MD5         string
@@ -21,12 +23,25 @@ type accountSIP struct {
 func (v accountSIP) valid() bool {
 	sha, shaErr := hex.DecodeString(v.SHA256)
 	md, mdErr := hex.DecodeString(v.MD5)
+	if v.PeerIP != "" {
+		peer, err := localIP(v.PeerIP)
+		if err != nil || peer.IsLoopback() {
+			return false
+		}
+	}
 	return digits.MatchString(v.User) && shaErr == nil && len(sha) == 32 &&
 		mdErr == nil && len(md) == 16 && v.Fingerprint != ([32]byte{})
 }
 
 func (v accountSIP) registrar(shared *registrar) *registrar {
-	return &registrar{peer: shared.peer, protocol: shared.protocol, user: v.User, sip256: v.SHA256, sipMD5: v.MD5}
+	peer := shared.peer
+	if v.PeerIP != "" {
+		peer, _ = netip.ParseAddr(v.PeerIP)
+		if !shared.permitsPeer(peer) {
+			peer = netip.Addr{}
+		}
+	}
+	return &registrar{peer: peer, protocol: shared.protocol, user: v.User, sip256: v.SHA256, sipMD5: v.MD5}
 }
 
 func (p *adminPasswords) initializeRoutes(shared *registrar) {
@@ -60,7 +75,7 @@ func (p *adminPasswords) register(shared *registrar, req *sip.Request, tx sip.Se
 	route.register(req, tx)
 }
 
-func (p *adminPasswords) changeAccountSIP(ctx context.Context, shared *registrar, account, admin, username, password, confirmation string, useShared bool) error {
+func (p *adminPasswords) changeAccountSIP(ctx context.Context, shared *registrar, account, admin, username, password, confirmation, peerIP string, useShared bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.values.matchesAdmin(admin) {
@@ -80,13 +95,28 @@ func (p *adminPasswords) changeAccountSIP(ctx context.Context, shared *registrar
 		if !digits.MatchString(username) {
 			return errors.New("Enter a SIP username containing 1 to 20 digits.")
 		}
+		if peerIP != "" {
+			peer, err := localIP(peerIP)
+			if err != nil || !shared.permitsPeer(peer) {
+				return errors.New("Choose a SIP device configured during Windows setup.")
+			}
+			peerIP = peer.String()
+			if peer == shared.peer {
+				peerIP = ""
+			}
+		}
 		if password != confirmation {
 			return errors.New("The SIP passwords do not match.")
 		}
-		if !validNewPassword(password) {
-			return errors.New("Use a SIP password of 24 to 128 characters without leading or trailing spaces.")
+		entry := next.AccountSIP[account]
+		keepPassword := password == "" && entry.User == username
+		fingerprint := entry.Fingerprint
+		if !keepPassword {
+			if !validNewPassword(password) {
+				return errors.New("Use a SIP password of 24 to 128 characters without leading or trailing spaces.")
+			}
+			fingerprint = sha256.Sum256([]byte(password))
 		}
-		fingerprint := sha256.Sum256([]byte(password))
 		if username == next.SIPUser {
 			return errors.New("This username is already used by the shared SIP line.")
 		}
@@ -98,9 +128,13 @@ func (p *adminPasswords) changeAccountSIP(ctx context.Context, shared *registrar
 				return errors.New("Choose a username and password distinct from the other SIP accounts.")
 			}
 		}
-		var credentials passwordValues
-		credentials.setSIP(username, password)
-		next.AccountSIP[account] = accountSIP{User: username, SHA256: credentials.SIP256, MD5: credentials.SIPMD5, Fingerprint: fingerprint}
+		if !keepPassword {
+			var credentials passwordValues
+			credentials.setSIP(username, password)
+			entry = accountSIP{User: username, SHA256: credentials.SIP256, MD5: credentials.SIPMD5, Fingerprint: fingerprint}
+		}
+		entry.PeerIP = peerIP
+		next.AccountSIP[account] = entry
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

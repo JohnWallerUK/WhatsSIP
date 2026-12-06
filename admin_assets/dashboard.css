@@ -58,7 +58,7 @@ button:disabled { cursor: default; background: var(--raised); color: var(--muted
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
 label { display: block; font-weight: 640; font-size: .82rem; }
 small { color: var(--muted); font-weight: 450; }
-input { background: #101a16; border: 1px solid var(--line); border-radius: 8px; color: inherit; width: 100%; padding: 10px 11px; margin-top: 6px; font: inherit; }
+input, textarea { background: #101a16; border: 1px solid var(--line); border-radius: 8px; color: inherit; width: 100%; padding: 10px 11px; margin-top: 6px; font: inherit; }
 input::placeholder { color: #91a69a; font-weight: 450; }
 .password-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 15px; }
 .password-grid form { border: 1px solid var(--line); border-radius: 12px; padding: 15px; }
@@ -141,3 +141,12 @@ fieldset { border: 1px solid var(--line); margin: 0 0 10px; }
 .block-list-heading { display: inline; margin-inline-start: 6px; }
 
 .pairing-notice { margin: 12px 0; }
+
+.dnd-controls > fieldset { margin: 14px 0; }
+.dnd-row { margin-bottom: 12px; padding: 12px; }
+.dnd-days { display: flex; flex-wrap: wrap; gap: 10px; }
+.dnd-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dnd-row select { display: block; max-width: 100%; margin-top: 6px; padding: 8px; color: inherit; background: #101a16; }
+@media (max-width: 640px) {
+  .dnd-times { grid-template-columns: 1fr; }
+}

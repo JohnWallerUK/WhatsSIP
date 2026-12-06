@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"log/slog"
@@ -17,8 +18,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -42,7 +43,7 @@ func secret(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(data)), nil
+	return decodeStoredSecret(data)
 }
 
 func localIP(raw string) (netip.Addr, error) {
@@ -59,10 +60,11 @@ func main() {
 	log.SetFlags(0)
 	slog.SetDefault(slog.New(sipDiagnostics{enabled: os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1"}))
 	log.SetOutput(os.Stderr)
-	if handled, err := runPlatformService(); handled {
-		if err != nil {
-			log.Fatal(err)
-		}
+	handled, err := runPlatformService()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if handled {
 		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -108,11 +110,15 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	defer cancel()
 	bind, err := localIP(os.Getenv("WHATSSIP_BIND"))
 	if err != nil {
-		return errors.New("invalid WHATSSIP_BIND")
+		return errors.New("WHATSSIP_BIND must be a local private IPv4 address without a port; set the web and SIP ports separately")
 	}
-	peer, err := localIP(os.Getenv("WHATSSIP_FRITZ_IP"))
+	peerAddress := os.Getenv("WHATSSIP_SIP_PEER_IP")
+	if peerAddress == "" {
+		peerAddress = os.Getenv("WHATSSIP_FRITZ_IP")
+	}
+	peer, err := localIP(peerAddress)
 	if err != nil {
-		return errors.New("invalid WHATSSIP_FRITZ_IP")
+		return errors.New("WHATSSIP_SIP_PEER_IP must be a private IPv4 address without a port")
 	}
 	user := os.Getenv("WHATSSIP_SIP_USER")
 	if !digits.MatchString(user) {
@@ -157,8 +163,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	db.SetMaxOpenConns(1)
 	defer db.Close()
+	if err := db.PingContext(ctx); err != nil {
+		return fmt.Errorf("could not initialise encrypted session database: %w", err)
+	}
 	if err := restoreCallerFiles(ctx, db, config); err != nil {
-		return errors.New("could not finish restoring the caller lists")
+		return fmt.Errorf("could not finish restoring the caller lists: %w", err)
 	}
 	listPath := filepath.Join(config, "allowlist.json")
 	identities, err := loadAllowList(listPath)
@@ -174,11 +183,39 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 
 	sipPassword, _ := secret(secrets, "sip-password")
 	adminPassword, _ := secret(secrets, "admin-password")
+	setupCode, _ := secret(secrets, "admin-setup-code")
+	if adminPassword == "" {
+		adminPassword = setupCode
+	}
 	passwords, err := loadAdminPasswords(ctx, db, filepath.Join(config, "credentials.json"), user, adminPassword, sipPassword)
 	if err != nil {
 		return errors.New("could not load encrypted admin settings")
 	}
 
+	passwords.beginSetup(setupCode, filepath.Join(secrets, "admin-setup-code"))
+	if runtime.GOOS == "windows" {
+		if setupCode != "" && !passwords.setupPending() {
+			if err := os.Remove(filepath.Join(secrets, "admin-setup-code")); err != nil && !os.IsNotExist(err) {
+				log.Print("Could not remove the used Dashboard setup credential.")
+			}
+		}
+		if err := os.Remove(filepath.Join(secrets, "sip-password")); err != nil && !os.IsNotExist(err) {
+			log.Print("Could not remove the initial SIP password file.")
+		}
+	}
+	savedDevices := passwords.snapshot().SIPDevices
+	peersSetting := os.Getenv("WHATSSIP_ADDITIONAL_SIP_PEERS")
+	if savedDevices != nil {
+		bind, err = savedDevices.bindAddress(bind)
+		if err != nil {
+			return err
+		}
+		peer, _, err = savedDevices.resolve(bind)
+		if err != nil {
+			return err
+		}
+		peersSetting = savedDevices.Additional
+	}
 	webPort, err := strconv.Atoi(adminPort)
 	if err != nil {
 		return errors.New("invalid WHATSSIP_WEB_PORT")
@@ -196,7 +233,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return err
 	}
 
-	connection := dashboardConnection{mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection := dashboardConnection{mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
@@ -213,7 +250,10 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 
 	peerTLS := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
 	if protocol == "tls" {
-		trusted, readErr := os.ReadFile(filepath.Join(certificates, "fritz-ca.crt"))
+		trusted, readErr := os.ReadFile(filepath.Join(certificates, "sip-peer-ca.crt"))
+		if os.IsNotExist(readErr) {
+			trusted, readErr = os.ReadFile(filepath.Join(certificates, "fritz-ca.crt"))
+		}
 		switch {
 		case readErr == nil:
 			peerTLS.RootCAs = x509.NewCertPool()
@@ -233,7 +273,14 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if err != nil {
 		return errors.New("could not initialize SIP server")
 	}
-	registry := &registrar{listenAddress: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), peer: peer, user: user, protocol: protocol}
+	approvedPeers, err := parseApprovedPeers(peersSetting, peer, bind)
+	if err != nil {
+		return err
+	}
+	if managedFirewallEnabled() {
+		connection.backup.activeDevices = snapshotSIPDevices(bind, peer, approvedPeers)
+	}
+	registry := &registrar{approvedPeers: approvedPeers, listenAddress: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), peer: peer, user: user, protocol: protocol}
 	if saved := passwords.snapshot(); saved.SIPUser != "" {
 		registry.applyPassword(saved)
 	}
@@ -241,11 +288,12 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	server.OnRegister(func(req *sip.Request, tx sip.ServerTransaction) {
 		passwords.register(registry, req, tx)
 	})
+	dialogPeers := &sipDialogPeers{registrar: registry}
 	media.RTPPortStart, media.RTPPortEnd = 17000, 17015
 	phone := diago.NewDiago(ua, diago.WithServer(server),
 		diago.WithTransport(diago.Transport{Transport: protocol, BindHost: bind.String(), BindPort: sipPort, TLSConf: sipTLS, MediaSRTP: secureRTP, TLSURINoSIPS: true, RewriteContact: true}),
 		diago.WithMediaConfig(diago.MediaConfig{Codecs: []media.Codec{media.CodecAudioAlaw, media.CodecAudioUlaw}}),
-		diago.WithServerRequestMiddleware(registry.onlyPeer),
+		diago.WithServerRequestMiddleware(dialogPeers.middleware),
 	)
 	wastore.DeviceProps.Os = proto.String("WhatsSIP")
 	refreshWhatsAppVersion(ctx)
@@ -258,13 +306,13 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	accounts := &whatsappAccounts{}
 	callSlot := make(chan struct{}, 1)
-	newAccount := func(index int, device *wastore.Device) *pairing {
+	newAccount := func(device *wastore.Device) *pairing {
 		client := whatsmeow.NewClient(device, nil)
 		accountCtx, stop := context.WithCancel(ctx)
-		pair := &pairing{id: rand.Text(), client: client, root: accountCtx, paired: device.ID != nil, restart: restart}
+		pair := &pairing{id: rand.Text(), client: client, root: accountCtx, stop: stop, paired: device.ID != nil, restart: restart}
 		pair.reset = func() {
 			stop()
-			accounts.replace(index, pair)
+			accounts.replace(pair)
 		}
 		var identityMu sync.Mutex
 		var identity types.JID
@@ -272,6 +320,22 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			identity = *device.ID
 			pair.name = "+" + identity.User
 			pair.identity = identity.ToNonAD().String()
+		}
+		pair.forgetLocal = func(ctx context.Context) error {
+			identityMu.Lock()
+			id := identity
+			identityMu.Unlock()
+			if id.IsEmpty() {
+				return nil
+			}
+			saved, err := store.GetDevice(ctx, id)
+			if err != nil || saved == nil {
+				return err
+			}
+			return saved.Delete(ctx)
+		}
+		client.PrePairCallback = func(jid types.JID, _, _ string) bool {
+			return accounts.reserveWhatsAppIdentity(pair, jid)
 		}
 		client.AddEventHandler(func(event any) {
 			switch event := event.(type) {
@@ -282,6 +346,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 				pair.mu.Lock()
 				pair.name = "+" + event.ID.User
 				pair.identity = event.ID.ToNonAD().String()
+				pair.pendingIdentity = ""
+				pair.mu.Unlock()
+			case *events.StreamReplaced:
+				pair.mu.Lock()
+				pair.status = "Another connection is using this WhatsApp link. Use Fix to pair this installation again."
 				pair.mu.Unlock()
 			case *events.LoggedOut:
 				identityMu.Lock()
@@ -296,41 +365,75 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 				})
 			}
 		})
-		(&bridge{phone: phone, route: func() *registrar {
+		(&bridge{phone: phone, dialogs: dialogPeers, route: func() *registrar {
 			target, _ := passwords.accountRoute(pair.sipIdentity(), registry)
 			return target
-		}, allow: callers, allowAll: func() bool { return passwords.snapshot().AllowAllCalls }, wa: client}).install(accountCtx, callSlot)
+		}, allow: callers, silence: func(_ caller) bool {
+			account, at := pair.sipIdentity(), time.Now()
+			reason := passwords.snapshot().silenceReason(account, at)
+			if reason == "" {
+				return false
+			}
+			log.Print("SIP forwarding silenced: ", reason)
+			historyCtx, cancel := context.WithTimeout(accountCtx, time.Second)
+			defer cancel()
+			if err := passwords.noteDND(historyCtx, account, at, reason); err != nil {
+				log.Print("Could not save Do Not Disturb call history")
+			}
+			return true
+		}, allowAll: func() bool { return passwords.snapshot().AllowAllCalls }, wa: client}).install(accountCtx, callSlot)
 		return pair
 	}
-	accounts.create = func(index int) *pairing {
-		return newAccount(index, store.NewDevice())
+	accounts.create = func() *pairing {
+		return newAccount(store.NewDevice())
 	}
-	for index, device := range devices {
-		accounts.entries = append(accounts.entries, newAccount(index+1, device))
+	for _, device := range devices {
+		accounts.entries = append(accounts.entries, newAccount(device))
 	}
 	if len(accounts.entries) == 0 {
-		accounts.entries = append(accounts.entries, accounts.create(1))
+		accounts.entries = append(accounts.entries, accounts.create())
 	}
 	defer func() {
 		for _, account := range accounts.list() {
 			account.client.Disconnect()
 		}
 	}()
+	admin := &http.Server{Addr: net.JoinHostPort(bind.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	listener, err := net.Listen("tcp", admin.Addr)
+	if err != nil {
+		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
+	}
+	defer listener.Close()
+	if err := applyManagedFirewall(ctx, firewallSettings{Bind: bind, Peer: peer, Peers: approvedPeers, Ports: ports, Protocol: protocol, AdminMode: connection.mode}); err != nil {
+		return err
+	}
 	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
 		return errors.New("SIP listener failed")
 	}
-	admin := &http.Server{Addr: net.JoinHostPort(bind.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
-	errc := make(chan error, 1)
-	if connection.mode == "both" {
-		listener, err := net.Listen("tcp", admin.Addr)
-		if err != nil {
-			return errors.New("dashboard listener failed")
+	if runtimeFile := os.Getenv("WHATSSIP_RUNTIME_FILE"); runtimeFile != "" {
+		status := struct {
+			PID             int          `json:"pid"`
+			Bind            string       `json:"bind"`
+			Peer            string       `json:"peer"`
+			AdditionalPeers []netip.Addr `json:"additionalPeers,omitempty"`
+			WebPort         int          `json:"webPort"`
+			SIPPort         int          `json:"sipPort"`
+			SIPProtocol     string       `json:"sipProtocol"`
+			AdminMode       string       `json:"adminMode"`
+		}{os.Getpid(), bind.String(), peer.String(), approvedPeers, ports.Web, ports.SIP, protocol, connection.mode}
+		if err := saveAdminFile(runtimeFile, status); err != nil {
+			return fmt.Errorf("could not record service readiness: %w", err)
 		}
+		defer os.Remove(runtimeFile)
+	}
+	errc := make(chan error, 1)
+	switch {
+	case connection.mode == "both":
 		go func() { errc <- admin.Serve(newDashboardListener(listener, adminTLS)) }()
-	} else if adminTLS == nil {
-		go func() { errc <- admin.ListenAndServe() }()
-	} else {
-		go func() { errc <- admin.ListenAndServeTLS("", "") }()
+	case adminTLS == nil:
+		go func() { errc <- admin.Serve(listener) }()
+	default:
+		go func() { errc <- admin.ServeTLS(listener, "", "") }()
 	}
 	for _, account := range accounts.list() {
 		account.reconnect()

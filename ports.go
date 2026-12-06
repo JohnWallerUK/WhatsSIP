@@ -68,6 +68,9 @@ func (p *adminPasswords) savePorts(ctx context.Context, current, requested servi
 	if next.Ports != (servicePorts{}) && next.Ports != current {
 		return errors.New("A port change is already waiting for restart.")
 	}
+	if err := checkManagedFirewall(ctx); err != nil {
+		return err
+	}
 	next.Ports = requested
 	if err := p.persist(ctx, next); err != nil {
 		return errors.New("Could not save the port settings.")
@@ -77,6 +80,9 @@ func (p *adminPasswords) savePorts(ctx context.Context, current, requested servi
 }
 
 func dashboardSubnet(bind netip.Addr) (netip.Prefix, error) {
+	if bind.IsLoopback() {
+		return netip.MustParsePrefix("127.0.0.0/8"), nil
+	}
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		return netip.Prefix{}, err

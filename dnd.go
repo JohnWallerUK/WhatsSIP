@@ -1,0 +1,206 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	_ "time/tzdata"
+)
+
+const dndDateTime = "2006-01-02T15:04"
+const allAccountsDND = "*"
+
+func (v passwordValues) silenceReason(account string, now time.Time) string {
+	if reason := v.DND[allAccountsDND].reason(now); reason != "" {
+		return "All accounts · " + reason
+	}
+	return v.DND[account].reason(now)
+}
+
+type dndSchedule struct {
+	Zone     string
+	Manual   bool
+	Until    time.Time
+	Weekly   string
+	Calendar string
+}
+
+type dndHistoryEntry struct {
+	At     time.Time
+	Reason string
+}
+
+func (s dndSchedule) location() (*time.Location, error) {
+	if s.Zone == "" {
+		return time.LoadLocation("Europe/London")
+	}
+	if s.Zone == "Local" {
+		return nil, errors.New("Choose an explicit time zone.")
+	}
+	return time.LoadLocation(s.Zone)
+}
+
+func (s dndSchedule) Deadline() string {
+	if s.Until.IsZero() {
+		return ""
+	}
+	loc, err := s.location()
+	if err != nil {
+		return ""
+	}
+	return s.Until.In(loc).Format(dndDateTime)
+}
+
+var dndDays = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+
+func dndLines(input string) [][]string {
+	var rows [][]string
+	for _, line := range strings.Split(input, "\n") {
+		if fields := strings.Fields(line); len(fields) != 0 {
+			rows = append(rows, fields)
+		}
+	}
+	return rows
+}
+
+func dndTimeInLocation(value string, loc *time.Location) (time.Time, error) {
+	at, err := time.ParseInLocation(dndDateTime, value, loc)
+	if err != nil || at.Format(dndDateTime) != value {
+		return time.Time{}, errors.New("Enter a valid date and time in the selected time zone.")
+	}
+	return at, nil
+}
+
+func (s dndSchedule) validate() error {
+	loc, err := s.location()
+	if err != nil {
+		return errors.New("Enter a valid IANA time zone, such as Europe/London.")
+	}
+	if len(s.Weekly) > 2048 || len(s.Calendar) > 4096 {
+		return errors.New("The schedule is too long.")
+	}
+	for _, fields := range dndLines(s.Weekly) {
+		if len(fields) != 3 {
+			return errors.New("Enter each weekly period as Mon 22:00 07:00.")
+		}
+		for _, day := range strings.Split(fields[0], ",") {
+			if !slices.Contains(dndDays, day) {
+				return errors.New("Use three-letter weekdays, separated by commas.")
+			}
+		}
+		for _, clock := range fields[1:] {
+			parsed, err := time.Parse("15:04", clock)
+			if err != nil || parsed.Format("15:04") != clock {
+				return errors.New("Enter weekly times in 24-hour HH:MM format.")
+			}
+		}
+		if fields[1] == fields[2] {
+			return errors.New("Weekly start and end times must differ.")
+		}
+	}
+	for _, fields := range dndLines(s.Calendar) {
+		if len(fields) != 3 || (fields[0] != "quiet" && fields[0] != "ring") {
+			return errors.New("Start each calendar period with quiet or ring, followed by its start and end.")
+		}
+		start, startErr := dndTimeInLocation(fields[1], loc)
+		end, endErr := dndTimeInLocation(fields[2], loc)
+		if startErr != nil || endErr != nil || !end.After(start) {
+			return errors.New("Enter valid calendar dates and put the end after the start.")
+		}
+	}
+	return nil
+}
+
+func (s dndSchedule) reason(now time.Time) string {
+	if s.Manual {
+		return "Manual Do Not Disturb"
+	}
+	if now.Before(s.Until) {
+		return "Temporary Do Not Disturb"
+	}
+	if s.Calendar == "" && s.Weekly == "" {
+		return ""
+	}
+	loc, err := s.location()
+	if err != nil {
+		return ""
+	}
+	// The last matching calendar entry wins and overrides the weekly schedule.
+	calendar := ""
+	for _, fields := range dndLines(s.Calendar) {
+		start, _ := dndTimeInLocation(fields[1], loc)
+		end, _ := dndTimeInLocation(fields[2], loc)
+		if !now.Before(start) && now.Before(end) {
+			calendar = fields[0]
+		}
+	}
+	switch calendar {
+	case "ring":
+		return ""
+	case "quiet":
+		return "Calendar Do Not Disturb"
+	}
+	local := now.In(loc)
+	today := int(local.Weekday())
+	yesterday := (today + 6) % 7
+	clock := local.Format("15:04")
+	for _, fields := range dndLines(s.Weekly) {
+		days, start, end := strings.Split(fields[0], ","), fields[1], fields[2]
+		active := slices.Contains(days, dndDays[today]) && clock >= start
+		if start < end {
+			active = active && clock < end
+		} else {
+			active = active || (slices.Contains(days, dndDays[yesterday]) && clock < end)
+		}
+		if active {
+			return "Scheduled Do Not Disturb"
+		}
+	}
+	return ""
+}
+
+func (p *adminPasswords) saveDND(ctx context.Context, account string, schedule dndSchedule) error {
+	if account == "" {
+		return errors.New("Pair this WhatsApp account first.")
+	}
+	if err := schedule.validate(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := p.values
+	next.DND = maps.Clone(next.DND)
+	if next.DND == nil {
+		next.DND = make(map[string]dndSchedule)
+	}
+	next.DND[account] = schedule
+	if err := p.persist(ctx, next); err != nil {
+		return errors.New("Could not save Do Not Disturb settings.")
+	}
+	p.values = next
+	return nil
+}
+
+func (p *adminPasswords) noteDND(ctx context.Context, account string, at time.Time, reason string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := p.values
+	next.DNDHistory = maps.Clone(next.DNDHistory)
+	if next.DNDHistory == nil {
+		next.DNDHistory = make(map[string][]dndHistoryEntry)
+	}
+	history := next.DNDHistory[account]
+	if len(history) >= 25 {
+		history = history[:24]
+	}
+	next.DNDHistory[account] = append([]dndHistoryEntry{{At: at.UTC(), Reason: reason}}, history...)
+	if err := p.persist(ctx, next); err != nil {
+		return err
+	}
+	p.values = next
+	return nil
+}

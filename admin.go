@@ -13,22 +13,26 @@ import (
 )
 
 type pairing struct {
-	id        string
-	name      string
-	identity  string
-	client    *whatsmeow.Client
-	root      context.Context
-	mu        sync.Mutex
-	active    bool
-	cancelQR  context.CancelFunc
-	cancelled bool
-	status    string
-	paired    bool
-	revoked   bool
-	qr        []byte
-	qrVersion uint64
-	restart   func()
-	reset     func()
+	stop            context.CancelFunc
+	forgetLocal     func(context.Context) error
+	id              string
+	name            string
+	identity        string
+	pendingIdentity string
+	duplicatePair   bool
+	client          *whatsmeow.Client
+	root            context.Context
+	mu              sync.Mutex
+	active          bool
+	cancelQR        context.CancelFunc
+	cancelled       bool
+	status          string
+	paired          bool
+	revoked         bool
+	qr              []byte
+	qrVersion       uint64
+	restart         func()
+	reset           func()
 }
 
 func (p *pairing) sipIdentity() string {
@@ -56,6 +60,8 @@ func (p *pairing) begin() bool {
 	ctx, cancel := context.WithTimeout(p.root, 3*time.Minute)
 	p.cancelQR = cancel
 	p.cancelled = false
+	p.duplicatePair = false
+	p.pendingIdentity = ""
 	go p.pair(ctx, cancel)
 	return true
 }
@@ -102,6 +108,30 @@ func (p *pairing) unpair(ctx context.Context) error {
 	return nil
 }
 
+func (p *pairing) forgetDisconnected(ctx context.Context, fix bool) error {
+	p.mu.Lock()
+	if p.active || p.client.IsLoggedIn() || p.forgetLocal == nil || (fix && !p.paired && p.name == "") {
+		p.mu.Unlock()
+		return errors.New("This WhatsApp connection cannot be changed while it is connected or pairing.")
+	}
+	p.active = true
+	p.mu.Unlock()
+	if p.stop != nil {
+		p.stop()
+	}
+	p.client.Disconnect()
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	if err := p.forgetLocal(ctx); err != nil {
+		p.mu.Lock()
+		p.active = false
+		p.status = "The saved link could not be removed from this installation."
+		p.mu.Unlock()
+		return errors.New("Could not remove the saved link. Try again.")
+	}
+	return nil
+}
+
 func (p *pairing) resetAfterUnpair() {
 	if p.reset != nil {
 		p.reset()
@@ -137,6 +167,7 @@ func (p *pairing) phoneUnpaired(sessionRemoved func(context.Context) bool) {
 		select {
 		case <-ctx.Done():
 			p.mu.Lock()
+			p.active = false
 			p.status = "WhatsApp was unpaired, but removal of the saved session could not be confirmed."
 			p.mu.Unlock()
 			return
@@ -158,6 +189,9 @@ func (p *pairing) pair(qrContext context.Context, cancel context.CancelFunc) {
 		}
 		p.mu.Lock()
 		p.cancelQR = nil
+		if !paired || p.revoked {
+			p.pendingIdentity = ""
+		}
 		if p.revoked {
 			p.mu.Unlock()
 			return
@@ -165,9 +199,12 @@ func (p *pairing) pair(qrContext context.Context, cancel context.CancelFunc) {
 		p.paired = paired || p.name != ""
 		if p.paired {
 			status = "WhatsApp confirmed the link."
+		} else if p.duplicatePair {
+			status = duplicateWhatsAppAccount
 		} else if p.cancelled {
 			status = "Pairing cancelled."
 		}
+		p.duplicatePair = false
 		p.active = false
 		p.qr = nil
 		p.status = status

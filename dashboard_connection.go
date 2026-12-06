@@ -20,6 +20,7 @@ type dashboardConnection struct {
 	subnet       netip.Prefix
 	ports        servicePorts
 	sipProtocol  string
+	savedDevices *sipDevices
 	backup       *backupManager
 }
 

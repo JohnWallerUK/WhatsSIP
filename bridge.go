@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"io"
 	"log"
+	"net"
 	"net/netip"
 	"os"
 	"strings"
@@ -23,6 +25,8 @@ import (
 )
 
 type bridge struct {
+	dialogs  *sipDialogPeers
+	silence  func(caller) bool
 	phone    *diago.Diago
 	route    func() *registrar
 	allow    *allowedCallers
@@ -104,15 +108,18 @@ func (b *bridge) install(ctx context.Context, slot chan struct{}) {
 			b.note("Could not verify the group offer")
 			return false
 		}
-		if _, ready := b.route().target(); !ready {
-			b.note("No active FRITZ!Box registration")
-			return false
-		}
 		lookup, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 		identity, allowed := b.identify(lookup, offer.CallCreator, offer.CallCreatorAlt)
 		if !allowed {
 			b.note("Call rejected by the caller policy")
+			return false
+		}
+		if !identity.Important && b.silence != nil && b.silence(identity) {
+			return false
+		}
+		if _, ready := b.route().target(); !ready {
+			b.note("No active SIP device registration")
 			return false
 		}
 		entry := &admittedCall{caller: identity, group: group}
@@ -168,12 +175,17 @@ func (b *bridge) forward(parent context.Context, call *meowcaller.Call, identity
 	}
 	from := &sip.FromHeader{DisplayName: identity.Username, Address: sip.Uri{User: number, Host: "whatssip.local"}}
 	ring, stopRing := context.WithTimeout(ctx, 25*time.Second)
-	b.note("Sending SIP INVITE to the FRITZ!Box")
+	b.note("Sending SIP INVITE to the SIP device")
+	callID := sip.CallIDHeader(rand.Text() + "@whatssip.local")
+	if b.dialogs != nil {
+		b.dialogs.active.Store(callID.Value(), route.peer)
+		defer b.dialogs.active.Delete(callID.Value())
+	}
 	dialog, med, err := b.phone.Invite(ring, target, diago.InviteOptions{
-		Transport: route.protocol, Headers: []sip.Header{from},
+		Transport: route.protocol, Headers: []sip.Header{from, &callID},
 		OnResponse: func(response *sip.Response) error {
 			if os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1" {
-				log.Printf("Call: FRITZ!Box SIP response %d", response.StatusCode)
+				log.Printf("Call: SIP device SIP response %d", response.StatusCode)
 			}
 			return nil
 		},
@@ -243,6 +255,7 @@ func (b *bridge) pump(parent, sipContext context.Context, call pcmCall, med *dia
 	stop := context.AfterFunc(sipContext, cancel)
 	defer stop()
 	var props diago.MediaProps
+	expectedPeer, _ := netip.AddrFromSlice(med.MediaSession().Raddr.IP)
 	reader, err := med.AudioReader(diago.WithAudioReaderMediaProps(&props))
 	if err != nil {
 		return
@@ -281,6 +294,11 @@ func (b *bridge) pump(parent, sipContext context.Context, call pcmCall, med *dia
 			n, err := reader.Read(payload[:])
 			if err != nil {
 				return
+			}
+			session := med.MediaSession()
+			source, ok := session.ReadRTPFromAddr.(*net.UDPAddr)
+			if !ok || source.AddrPort().Addr().Unmap() != expectedPeer.Unmap() {
+				continue
 			}
 			n, err = dec.DecoderTo(pcm[:], payload[:n])
 			if err != nil {

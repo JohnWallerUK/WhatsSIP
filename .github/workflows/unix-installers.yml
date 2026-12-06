@@ -179,10 +179,10 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-4 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-5 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip_0.1.11-4_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-4
+          mv dist/whatssip_0.1.11-5_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-5
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
@@ -327,6 +327,35 @@ jobs:
           sudo systemctl restart whatssip.service
           sudo systemctl is-active whatssip.service
           test "$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')" = "$sip_port"
+          sudo ip address add 192.168.53.1/24 dev lo
+          sudo python3 - <<'PY'
+          import re
+          from http.cookiejar import CookieJar
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from urllib.request import HTTPCookieProcessor, build_opener
+
+          base = "http://127.0.0.1:8443"
+          browser = build_opener(HTTPCookieProcessor(CookieJar()))
+          password = "CI-only Debian LAN setup password"
+          page = browser.open(base + "/login").read()
+          token = re.search(rb'name="token" value="([^"]+)"', page).group(1).decode()
+          code = Path("/var/lib/whatssip/secrets/admin-setup-code").read_text().strip()
+          browser.open(base + "/login", urlencode({"token": token, "setup-code": code,
+                       "replacement": password, "confirmation": password}).encode()).close()
+          page = browser.open(base + "/login", urlencode({"token": token, "password": password}).encode()).read()
+          assert b"SIP device or PBX IP address" in page
+          fields = {"token": token, "default-peer": "192.168.53.2", "password": password}
+          with browser.open(base + "/sip-devices", urlencode(fields).encode()) as result:
+              assert result.status == 202
+          PY
+          for attempt in $(seq 1 30); do
+            if ss -Hltn | grep -Fq "192.168.53.1:$sip_port"; then break; fi
+            sleep 1
+          done
+          ss -Hltn | grep -Fq "192.168.53.1:$sip_port"
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8443/login -o /tmp/whatssip-lan.html
+          ! ss -Hltn | grep -Fq '192.168.53.1:8443'
       - name: Show startup logs on failure
         if: failure()
         run: |

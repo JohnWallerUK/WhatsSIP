@@ -27,6 +27,10 @@ func (p servicePorts) validate() error {
 }
 
 func (p servicePorts) checkAvailable(current servicePorts, address netip.Addr, sipProtocol string) error {
+	return p.checkAvailableAt(current, address, address, sipProtocol)
+}
+
+func (p servicePorts) checkAvailableAt(current servicePorts, webAddress, sipAddress netip.Addr, sipProtocol string) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
@@ -34,14 +38,14 @@ func (p servicePorts) checkAvailable(current servicePorts, address netip.Addr, s
 		return errors.New("Move one service to a free port before reusing its old port.")
 	}
 	if p.Web != current.Web {
-		listener, err := net.Listen("tcp4", net.JoinHostPort(address.String(), strconv.Itoa(p.Web)))
+		listener, err := net.Listen("tcp4", net.JoinHostPort(webAddress.String(), strconv.Itoa(p.Web)))
 		if err != nil {
 			return errors.New("The web port is unavailable.")
 		}
 		defer listener.Close()
 	}
 	if p.SIP != current.SIP {
-		target := net.JoinHostPort(address.String(), strconv.Itoa(p.SIP))
+		target := net.JoinHostPort(sipAddress.String(), strconv.Itoa(p.SIP))
 		if sipProtocol == "udp" {
 			listener, err := net.ListenPacket("udp4", target)
 			if err != nil {

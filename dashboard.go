@@ -176,7 +176,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			view.SIPLocalOnly = connection.address.IsLoopback()
 			view.SIPPeer = registry.peer.String()
 			view.AdditionalSIPPeers = registry.approvedPeers
-			view.ManagedSIPDevices = managedFirewallEnabled()
+			view.ManagedSIPDevices = connection.canConfigureSIP()
 			peers := make([]string, len(registry.approvedPeers))
 			for i, addr := range registry.approvedPeers {
 				peers[i] = addr.String()
@@ -499,7 +499,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			http.Redirect(w, r, "/#connection", http.StatusSeeOther)
 			return
 		}
-		if err := requested.checkAvailable(connection.ports, connection.address, connection.sipProtocol); err != nil {
+		if err := connection.checkPorts(requested, connection.address); err != nil {
 			render(w, r, 400, err.Error(), false)
 			return
 		}
@@ -591,7 +591,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			}
 			current := url.URL{Host: r.Host}
 			host := current.Hostname()
-			if restoredAddress.IsValid() && restoredAddress != connection.address {
+			if !connection.localAdmin && restoredAddress.IsValid() && restoredAddress != connection.address {
 				host = restoredAddress.String()
 			}
 			address := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(web)), Path: "/"}
@@ -624,7 +624,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		time.AfterFunc(400*time.Millisecond, p.restart)
 	})
 	mux.HandleFunc("POST /sip-devices", func(w http.ResponseWriter, r *http.Request) {
-		if !managedFirewallEnabled() || !connection.address.IsValid() || p.restart == nil {
+		if !connection.canConfigureSIP() || !connection.address.IsValid() || p.restart == nil {
 			http.NotFound(w, r)
 			return
 		}
@@ -643,8 +643,12 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		if r.TLS != nil {
 			scheme = "https"
 		}
-		destination := url.URL{Scheme: scheme, Host: net.JoinHostPort(bind.String(), strconv.Itoa(connection.ports.Web)), Path: "/"}
-		render(w, r, 202, "SIP devices saved. WhatsSIP is restarting and updating Windows Firewall.", false, destination.String())
+		destination := url.URL{Scheme: scheme, Host: net.JoinHostPort(connection.webAddress(bind).String(), strconv.Itoa(connection.ports.Web)), Path: "/"}
+		message := "SIP devices saved. WhatsSIP is restarting and updating Windows Firewall."
+		if connection.localAdmin {
+			message = "SIP devices saved. WhatsSIP is restarting and will update UFW rules if UFW is active."
+		}
+		render(w, r, 202, message, false, destination.String())
 		time.AfterFunc(400*time.Millisecond, p.restart)
 	})
 	mux.HandleFunc("POST /account-sip", func(w http.ResponseWriter, r *http.Request) {

@@ -17,11 +17,34 @@ type dashboardConnection struct {
 	mode         string
 	certificates string
 	address      netip.Addr
+	localAdmin   bool
 	subnet       netip.Prefix
 	ports        servicePorts
 	sipProtocol  string
 	savedDevices *sipDevices
 	backup       *backupManager
+}
+
+func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {
+	if c.localAdmin {
+		return netip.MustParseAddr("127.0.0.1")
+	}
+	return sipAddress
+}
+
+func (c dashboardConnection) canConfigureSIP() bool {
+	return c.localAdmin || managedFirewallEnabled()
+}
+
+func (c dashboardConnection) checkPorts(ports servicePorts, sipAddress netip.Addr) error {
+	current := c.ports
+	if sipAddress != c.address {
+		current.SIP = 0
+		if !c.localAdmin {
+			current.Web = 0
+		}
+	}
+	return ports.checkAvailableAt(current, c.webAddress(sipAddress), sipAddress, c.sipProtocol)
 }
 
 func (c dashboardConnection) tlsConfig() (*tls.Config, error) {

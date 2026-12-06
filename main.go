@@ -246,12 +246,14 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		saveLocalSIPPort = ports.SIP != original
 	}
 	sipPort, adminPort = ports.SIP, strconv.Itoa(ports.Web)
-	subnet, err := dashboardSubnet(bind)
+	connection := dashboardConnection{address: bind, localAdmin: linuxSetup}
+	webAddress := connection.webAddress(bind)
+	subnet, err := dashboardSubnet(webAddress)
 	if err != nil {
 		return err
 	}
 
-	connection := dashboardConnection{mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection = dashboardConnection{localAdmin: linuxSetup, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
@@ -295,7 +297,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if err != nil {
 		return err
 	}
-	if managedFirewallEnabled() {
+	if connection.canConfigureSIP() {
 		connection.backup.activeDevices = snapshotSIPDevices(bind, peer, approvedPeers)
 	}
 	registry := &registrar{approvedPeers: approvedPeers, listenAddress: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), peer: peer, user: user, protocol: protocol}
@@ -416,7 +418,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			account.client.Disconnect()
 		}
 	}()
-	admin := &http.Server{Addr: net.JoinHostPort(bind.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	admin := &http.Server{Addr: net.JoinHostPort(webAddress.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	listener, err := net.Listen("tcp", admin.Addr)
 	if err != nil {
 		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)

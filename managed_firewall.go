@@ -102,7 +102,7 @@ func (p *adminPasswords) saveSIPDevices(ctx context.Context, connection dashboar
 		}
 	}
 	if bind != connection.address {
-		if err := connection.ports.checkAvailable(servicePorts{}, bind, connection.sipProtocol); err != nil {
+		if err := connection.checkPorts(connection.ports, bind); err != nil {
 			return err
 		}
 	}

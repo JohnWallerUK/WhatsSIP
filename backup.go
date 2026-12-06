@@ -262,7 +262,7 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 	}
 	ports := values.Ports
 	if ports != (servicePorts{}) {
-		if err := ports.checkAvailable(connection.ports, connection.address, connection.sipProtocol); err != nil {
+		if err := connection.checkPorts(ports, connection.address); err != nil {
 			return servicePorts{}, netip.Addr{}, err
 		}
 	}
@@ -285,7 +285,10 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 			if sipPort == 0 {
 				sipPort = connection.ports.SIP
 			}
-			bind, err := selectSIPListeningAddress(values.SIPDevices.Default, sipPort)
+			bind, err := localIP(values.SIPDevices.Default)
+			if err == nil && !bind.IsLoopback() {
+				bind, err = selectSIPListeningAddress(values.SIPDevices.Default, sipPort)
+			}
 			if err != nil {
 				return servicePorts{}, netip.Addr{}, err
 			}
@@ -303,7 +306,7 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 		if err != nil {
 			return servicePorts{}, netip.Addr{}, err
 		}
-		if b.activeDevices != nil && peer.IsLoopback() && !keepLocalOnly {
+		if b.activeDevices != nil && peer.IsLoopback() && !keepLocalOnly && !(connection.localAdmin && connection.address.IsLoopback()) {
 			return servicePorts{}, netip.Addr{}, errors.New("No LAN SIP device is configured for this restore. Enter the phone or PBX IP address or select Keep SIP local to this PC.")
 		}
 	}
@@ -312,7 +315,7 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 		if targetPorts == (servicePorts{}) {
 			targetPorts = connection.ports
 		}
-		if err := targetPorts.checkAvailable(servicePorts{}, targetBind, connection.sipProtocol); err != nil {
+		if err := connection.checkPorts(targetPorts, targetBind); err != nil {
 			return servicePorts{}, netip.Addr{}, err
 		}
 	}

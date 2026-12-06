@@ -24,7 +24,7 @@
       {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
       <form action="/login" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
-        <input id="setup-code" name="setup-code" type="hidden">
+        {{if .LinuxSetup}}<label>Setup code<input id="setup-code" name="setup-code" type="password" autocomplete="off" minlength="64" maxlength="64" required></label><p class="detail">On the Linux PC, run <code>sudo cat /var/lib/whatssip/secrets/admin-setup-code</code> and enter the code above.</p>{{else}}<input id="setup-code" name="setup-code" type="hidden">{{end}}
         <label>Admin password<input name="replacement" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
         <label>Confirm admin password<input name="confirmation" type="password" autocomplete="new-password" minlength="24" maxlength="128" required></label>
         <button id="setup-submit" disabled>Create admin password</button>
@@ -39,7 +39,7 @@
         {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
         <form action="/restore?setup=restore" method="post" enctype="multipart/form-data">
           <input type="hidden" name="token" value="{{.FormToken}}">
-          <input id="restore-code" name="setup-code" type="hidden">
+          {{if .LinuxSetup}}<label>Setup code<input id="restore-code" name="setup-code" type="password" autocomplete="off" minlength="64" maxlength="64" required></label><p class="detail">On the Linux PC, run <code>sudo cat /var/lib/whatssip/secrets/admin-setup-code</code> and enter the code above.</p>{{else}}<input id="restore-code" name="setup-code" type="hidden">{{end}}
           <label>Backup file<input name="backup" type="file" accept=".wsbackup" required></label>
           <label>Backup passphrase<input name="passphrase" type="password" autocomplete="off" maxlength="256" required></label>
           {{if .ManagedSIPDevices}}

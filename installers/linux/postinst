@@ -10,7 +10,10 @@ if [ "$1" = configure ]; then
   fi
   install -d -o whatssip -g whatssip -m 0700 "$data" "$data/state" "$data/config" "$data/secrets" "$data/tls"
   if [ ! -s "$data/state/session.db" ]; then
-    for name in session-key admin-password sip-password; do
+    for name in session-key admin-setup-code; do
+      if [ "$name" = admin-setup-code ] && [ -e "$data/secrets/admin-password" ]; then
+        continue
+      fi
       target="$data/secrets/$name"
       if [ ! -e "$target" ]; then
         temporary=$(mktemp "$data/secrets/.$name.XXXXXX")
@@ -43,5 +46,8 @@ if [ "$1" = configure ]; then
       journalctl --no-pager -u whatssip.service -n 30 >&2 || true
       exit 1
     fi
+  fi
+  if [ -s "/secrets/admin-setup-code" ]; then
+    printf '%s\n' 'Open the WhatsSIP Dashboard to create your admin password.'
   fi
 fi

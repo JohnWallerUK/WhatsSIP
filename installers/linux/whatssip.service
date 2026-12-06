@@ -9,6 +9,7 @@ Group=whatssip
 Environment=WHATSSIP_DATA_DIR=/var/lib/whatssip
 Environment=WHATSSIP_RUNTIME_FILE=/run/whatssip/connection.json
 Environment=WHATSSIP_SYSTEMD_RESTART=1
+Environment=WHATSSIP_DEBIAN_SETUP=1
 EnvironmentFile=/etc/whatssip/whatssip.conf
 ExecStart=/usr/lib/whatssip/whatssip
 ExecStartPost=+/usr/lib/whatssip/firewall.py --startup ${MAINPID}

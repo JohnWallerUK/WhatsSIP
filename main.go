@@ -184,7 +184,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		log.Print("Invalid allow list; forwarding disabled until corrected.")
 	}
 
+	linuxSetup := runtime.GOOS == "linux" && os.Getenv("WHATSSIP_DEBIAN_SETUP") == "1"
 	sipPassword, _ := secret(secrets, "sip-password")
+	if linuxSetup && sipPassword == "" {
+		sipPassword = rand.Text()
+	}
 	adminPassword, _ := secret(secrets, "admin-password")
 	setupCode, _ := secret(secrets, "admin-setup-code")
 	if adminPassword == "" {
@@ -196,7 +200,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 
 	passwords.beginSetup(setupCode, filepath.Join(secrets, "admin-setup-code"))
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" || linuxSetup {
 		if setupCode != "" && !passwords.setupPending() {
 			if err := os.Remove(filepath.Join(secrets, "admin-setup-code")); err != nil && !os.IsNotExist(err) {
 				log.Print("Could not remove the used Dashboard setup credential.")

@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +62,7 @@ const appVersion = "0.1.11"
 
 type dashboardView struct {
 	SetupPending  bool
+	LinuxSetup    bool
 	Version       string
 	GlobalDND     dndSchedule
 	CanBackup     bool
@@ -201,7 +203,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	renderLogin := func(w http.ResponseWriter, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
+		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: runtime.GOOS == "linux" && os.Getenv("WHATSSIP_DEBIAN_SETUP") == "1", CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
 		}
@@ -247,7 +249,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				return
 			}
 			if !passwords.setupPending() || !localSetup(r) {
-				renderLogin(w, http.StatusForbidden, "Create the admin password on the Windows PC running WhatsSIP.")
+				renderLogin(w, http.StatusForbidden, "Create the admin password from the computer running WhatsSIP.")
 				return
 			}
 			if !mfaLoginLimit.Allow() {
@@ -534,11 +536,11 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				}
 				defer setupMu.Unlock()
 				if setupRestoring || !localSetup(r) || !passwords.setupPending() {
-					show(http.StatusForbidden, "Open Restore from backup in Windows Setup on this PC.")
+					show(http.StatusForbidden, "Open Restore from backup on the local WhatsSIP Dashboard.")
 					return
 				}
 				if !mfaLoginLimit.Allow() || !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code")) {
-					show(http.StatusUnauthorized, "Open Restore from backup in Windows Setup and try again.")
+					show(http.StatusUnauthorized, "Check the Dashboard setup code and try again.")
 					return
 				}
 			} else if !passwords.snapshot().matchesAdmin(r.PostForm.Get("password")) {

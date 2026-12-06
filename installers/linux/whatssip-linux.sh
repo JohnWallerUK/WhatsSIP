@@ -46,7 +46,10 @@ case "${1:-}" in
     esac
     run_as_root apt-get install -y -- "$package"
     printf '\nDashboard: http://127.0.0.1:8443/ (default settings)\n'
-    if run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
+    if run_as_root test -s /var/lib/whatssip/secrets/admin-setup-code; then
+      printf 'Create your admin password in the Dashboard. Read the one-time setup code on the server:\n'
+      printf '  sudo cat /var/lib/whatssip/secrets/admin-setup-code\n'
+    elif run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
       printf 'For a new installation, read the initial admin password on the server with:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-password\n'
     fi

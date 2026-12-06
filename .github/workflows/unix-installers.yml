@@ -179,10 +179,10 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-3 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-4 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip_0.1.11-3_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-3
+          mv dist/whatssip_0.1.11-4_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-4
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
@@ -202,13 +202,26 @@ jobs:
           test -f /var/lib/whatssip/migration-check
           test "$(sha256sum /var/lib/whatssip/secrets/session-key)" = "$key_before"
           grep -Fxq '# Migration check' /etc/whatssip/whatssip.conf
-          runuser -u whatssip -- env WHATSSIP_DATA_DIR=/var/lib/whatssip WHATSSIP_BIND=127.0.0.1 WHATSSIP_FRITZ_IP=127.0.0.1 WHATSSIP_SIP_USER=6001 WHATSSIP_SIP_PORT=5060 WHATSSIP_WEB_PORT=8443 WHATSSIP_SIP_MODE=tls WHATSSIP_ADMIN_MODE=http /usr/lib/whatssip/whatssip >/tmp/whatssip.log 2>&1 &
+          runuser -u whatssip -- env WHATSSIP_DEBIAN_SETUP=1 WHATSSIP_DATA_DIR=/var/lib/whatssip WHATSSIP_BIND=127.0.0.1 WHATSSIP_FRITZ_IP=127.0.0.1 WHATSSIP_SIP_USER=6001 WHATSSIP_SIP_PORT=5060 WHATSSIP_WEB_PORT=8443 WHATSSIP_SIP_MODE=tls WHATSSIP_ADMIN_MODE=http /usr/lib/whatssip/whatssip >/tmp/whatssip.log 2>&1 &
           curl --retry 12 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/ -o /tmp/whatssip.html || { cat /tmp/whatssip.log; exit 1; }
-          grep -qi 'sign in' /tmp/whatssip.html
+          grep -qi 'create the admin password' /tmp/whatssip.html
           python3 - <<'PY'
           from pathlib import Path
           from subprocess import run
-          password = Path("/var/lib/whatssip/secrets/admin-password").read_text().strip()
+          import re
+          from urllib.parse import urlencode
+          from urllib.request import urlopen
+          setup = Path("/var/lib/whatssip/secrets/admin-setup-code")
+          assert not setup.with_name("admin-password").exists()
+          assert not setup.with_name("sip-password").exists()
+          login = "http://127.0.0.1:8443/login"
+          page = urlopen(login).read()
+          token = re.search(rb'name="token" value="([^"]+)"', page).group(1).decode()
+          password = "CI-only disposable Dashboard password"
+          fields = {"token": token, "setup-code": setup.read_text().strip(),
+                    "replacement": password, "confirmation": password}
+          assert b"Admin password created" in urlopen(login, urlencode(fields).encode()).read()
+          assert not setup.exists()
           passphrase = "CI-only disposable backup passphrase"
           def command(action, inputs):
               run(["sh", "installers/linux/whatssip-linux.sh", action, "/tmp/ci.wsbackup"],
@@ -298,7 +311,7 @@ jobs:
           sudo systemctl is-enabled whatssip.service
           sudo systemctl is-active whatssip.service
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
-          grep -qi 'sign in' /tmp/whatssip-systemd.html
+          grep -qi 'create the admin password' /tmp/whatssip-systemd.html
           sudo systemctl restart whatssip.service
           sudo systemctl is-active whatssip.service
           test "$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')" = "$sip_port"

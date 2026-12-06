@@ -8,7 +8,7 @@ Build on Linux with the Go version in go.mod, an x86_64-w64-mingw32 GCC toolchai
     perl Configure mingw64 --cross-compile-prefix=x86_64-w64-mingw32- no-shared no-tests no-docs
     make build_sw
     cd ..
-    installers/windows/build-installer.sh sqlcipher-amalgamation openssl-build WhatSIP.exe
+    installers/windows/build-installer.sh sqlcipher-amalgamation openssl-build WhatsSIP.exe
 
 The SQLCipher archive is the pinned upstream source listed in the Dockerfile. The bundle also includes the generated amalgamation used to compile the Windows package.
 

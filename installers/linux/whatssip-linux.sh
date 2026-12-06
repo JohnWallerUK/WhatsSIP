@@ -18,10 +18,23 @@ case "${1:-}" in
   install)
     [ "$#" -le 2 ] || usage
     script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-    package=${2:-"$script_dir/whatssip-personal_0.1.11_amd64.deb"}
+    package=${2:-"$script_dir/WhatsSIP-0.1.11-linux-amd64.deb"}
     if [ ! -f "$package" ]; then
-      printf 'Package not found: %s\n' "$package" >&2
-      exit 1
+      if [ "$#" -eq 2 ]; then
+        printf 'Package not found: %s\n' "$package" >&2
+        exit 1
+      fi
+      command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
+      download_dir=$(mktemp -d)
+      trap 'rm -f -- "$download_dir/WhatsSIP-0.1.11-linux-amd64.deb"; rmdir -- "$download_dir"' EXIT
+      package="$download_dir/WhatsSIP-0.1.11-linux-amd64.deb"
+      release=https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview
+      curl --proto '=https' -fsSL --retry 3 -o "$package" "$release/WhatsSIP-0.1.11-linux-amd64.deb"
+      checksum=$(curl --proto '=https' -fsSL --retry 3 "$release/WhatsSIP-0.1.11-linux-amd64.deb.sha256")
+      printf '%s\n' "$checksum" | grep -Eq '^[0-9a-f]{64}$' || { printf 'Invalid package checksum.\n' >&2; exit 1; }
+      printf '%s  %s\n' "$checksum" "$package" | sha256sum -c -
+      chmod 0755 "$download_dir"
+      chmod 0644 "$package"
     fi
     package=$(realpath -- "$package")
     if [ "$(dpkg-deb -f "$package" Package)" != whatssip-personal ]; then
@@ -166,7 +179,6 @@ try:
         except (URLError, OSError):
             pass
 except HTTPError as error:
-    parser = HTMLParser()
     text = error.read().decode(errors="replace")
     from html import unescape
     import re

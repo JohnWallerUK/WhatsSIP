@@ -7,8 +7,12 @@ Wants=network-online.target
 User=whatssip
 Group=whatssip
 Environment=WHATSSIP_DATA_DIR=/var/lib/whatssip
+Environment=WHATSSIP_RUNTIME_FILE=/run/whatssip/connection.json
+Environment=WHATSSIP_SYSTEMD_RESTART=1
 EnvironmentFile=/etc/whatssip/whatssip.conf
 ExecStart=/usr/lib/whatssip/whatssip
+ExecStartPost=+/usr/lib/whatssip/firewall.py
+ExecStopPost=+/usr/lib/whatssip/firewall.py --remove
 Restart=on-failure
 RestartSec=4
 UMask=0077
@@ -16,6 +20,8 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
+RuntimeDirectory=whatssip
+RuntimeDirectoryMode=0700
 StateDirectory=whatssip
 StateDirectoryMode=0700
 

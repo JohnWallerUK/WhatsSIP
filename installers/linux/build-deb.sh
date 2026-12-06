@@ -25,6 +25,7 @@ cd "$project"
 go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags='-s -w' -o "$stage/usr/lib/whatssip/whatssip" .
 install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip/libsqlite3.so.0"
 ln -s libsqlite3.so.0 "$stage/usr/lib/whatssip/libsqlite3.so"
+install -m 0755 installers/linux/firewall.py "$stage/usr/lib/whatssip/"
 install -m 0644 installers/linux/whatssip.service "$stage/lib/systemd/system/"
 install -m 0644 installers/linux/whatssip.conf "$stage/etc/whatssip/"
 install -m 0755 installers/linux/postinst installers/linux/prerm "$stage/DEBIAN/"
@@ -52,7 +53,8 @@ Package: whatssip-personal
 Version: $version
 Architecture: $arch
 Maintainer: Waller.UK
-Depends: adduser, ca-certificates, init-system-helpers, libssl3 | libssl3t64, openssl
+Depends: adduser, ca-certificates, init-system-helpers, libssl3 | libssl3t64, openssl, python3
+Suggests: ufw
 Section: net
 Priority: optional
 Description: WhatsSIP Personal preview

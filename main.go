@@ -73,6 +73,9 @@ func main() {
 		if ctx.Err() != nil {
 			return
 		}
+		if runtime.GOOS == "linux" && os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" {
+			os.Exit(75)
+		}
 		executable, err := os.Executable()
 		if err != nil {
 			log.Fatal("could not locate WhatsSIP executable")

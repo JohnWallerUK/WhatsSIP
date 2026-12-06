@@ -2,7 +2,7 @@
 
 ## Downloads
 
-- [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatSIP.exe)
+- [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP.exe)
 - [macOS 15+ service beta for Apple Silicon](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-arm64-preview3.pkg)
 - [macOS 15+ service beta for Intel](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-amd64-preview3.pkg)
 - [Debian amd64 preview](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/whatssip-personal_0.1.0.preview4_amd64.deb)

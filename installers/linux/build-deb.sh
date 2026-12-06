@@ -33,7 +33,7 @@ install -Dm0644 installers/linux/whatssip-dashboard.conf "$stage/etc/fail2ban/fi
 install -Dm0644 installers/linux/uk.waller.WhatsSIP.desktop "$stage/usr/share/applications/uk.waller.WhatsSIP.desktop"
 install -Dm0644 installers/linux/uk.waller.WhatsSIP.metainfo.xml "$stage/usr/share/metainfo/uk.waller.WhatsSIP.metainfo.xml"
 install -Dm0644 installers/linux/uk.waller.WhatsSIP.png "$stage/usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png"
-install -m 0755 installers/linux/postinst installers/linux/prerm "$stage/DEBIAN/"
+install -m 0755 installers/linux/postinst installers/linux/prerm installers/linux/postrm "$stage/DEBIAN/"
 printf '/etc/whatssip/whatssip.conf\n' > "$stage/DEBIAN/conffiles"
 
 notices="$stage/usr/share/doc/whatssip/licenses"

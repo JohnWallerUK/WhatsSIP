@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+[ "$1" = purge ] || exit 0
+
+data=/var/lib/whatssip
+if [ -L "$data" ]; then
+  printf 'Refusing to purge a symbolic link at %s.\n' "$data" >&2
+  exit 1
+fi
+rm -rf --one-file-system -- "$data"
+rm -f -- /run/whatssip-ufw.lock /run/whatssip-admin-setup
+
+# Only remove a local service identity with the package's expected home and private group.
+account=$(getent -s files passwd whatssip || true)
+if [ -n "$account" ]; then
+  IFS=: read -r name password uid gid gecos home shell <<ACCOUNT
+$account
+ACCOUNT
+  group=$(getent -s files group whatssip || true)
+  if [ "$home" = "$data" ] && [ "$shell" = /usr/sbin/nologin ] &&
+    [ "$uid" -ge 100 ] && [ "$uid" -lt 1000 ] && [ "$group" = "whatssip:x:$gid:" ]; then
+    deluser --system whatssip
+    if getent -s files group whatssip >/dev/null; then
+      delgroup --system --only-if-empty whatssip
+    fi
+  fi
+fi

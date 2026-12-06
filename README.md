@@ -13,8 +13,8 @@ Use the web Dashboard to link your WhatsApp account, set up your SIP device, and
 - [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
-- [Debian amd64 installer (v0.1.12-2)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
-- [Debian arm64 installer for 64-bit Raspberry Pi OS (v0.1.12-2)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
+- [Debian amd64 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
+- [Debian arm64 installer for 64-bit Raspberry Pi OS](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Headless Debian setup
@@ -42,6 +42,8 @@ On supported Debian packages, interactive setup offers optional Fail2Ban protect
 On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. On a fresh install, open the regular Dashboard address to create the admin password. If you installed over SSH, open the Dashboard from that same computer within 15 minutes. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase.
 
 Interactive setup offers to install UFW if it is missing. When UFW is active, WhatsSIP adds a Dashboard rule for LAN access. Save the SIP phone or PBX’s LAN IP to add the SIP signalling and RTP audio rules for that device. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
+
+Full uninstall also purges WhatsSIP’s local settings, data, and dedicated system account. Saved backups, downloaded installers, and system logs remain on the machine.
 
 For non-Debian Linux distributions, see the [Docker Compose setup](#private-setup-after-approval). Manage the firewall on the host.
 

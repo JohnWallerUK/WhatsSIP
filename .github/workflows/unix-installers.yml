@@ -208,7 +208,7 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)-2
+          version=$(cat VERSION)-3
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
           package="dist/${{ matrix.package }}"
           mv "dist/whatssip_${version}_${{ matrix.arch }}.deb" "$package"
@@ -298,6 +298,7 @@ jobs:
           wait "$service_pid" || true
           printf 'yes\n' | sh install.sh uninstall --purge
           test ! -e /var/lib/whatssip
+          if getent passwd whatssip || getent group whatssip; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
@@ -486,6 +487,13 @@ jobs:
           test ! -e /etc/fail2ban/jail.d/whatssip-dashboard.local
           if sudo fail2ban-client status whatssip-dashboard; then exit 1; fi
           dpkg -s ufw fail2ban | grep -c '^Status: install ok installed$' | grep -x 2
+          getent passwd whatssip
+          sudo test -d /var/lib/whatssip
+          sudo apt-get purge -y whatssip
+          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock; do
+            sudo test ! -e "$path"
+          done
+          if getent passwd whatssip || getent group whatssip; then exit 1; fi
       - name: Show startup logs on failure
         if: failure()
         run: |

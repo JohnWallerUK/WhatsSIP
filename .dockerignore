@@ -2,6 +2,7 @@
 !*.go
 !go.mod
 !go.sum
+!VERSION
 !Dockerfile
 !admin_assets/
 !admin_assets/**

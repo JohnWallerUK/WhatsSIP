@@ -80,7 +80,7 @@ JAIL
   fi
   if run_as_root fail2ban-client -t &&
     run_as_root systemctl start fail2ban.service &&
-    run_as_root fail2ban-client reload whatssip-dashboard &&
+    run_as_root fail2ban-client reload &&
     run_as_root fail2ban-client status whatssip-dashboard >/dev/null 2>&1; then
     printf 'Fail2Ban is active for WhatsSIP Dashboard logins.\n'
   else

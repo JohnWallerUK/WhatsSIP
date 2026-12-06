@@ -439,13 +439,19 @@ jobs:
           fail2ban-regex "$log" /etc/fail2ban/filter.d/whatssip-dashboard.conf | tee /tmp/whatssip-fail2ban-result
           grep -Eq '1 matched' /tmp/whatssip-fail2ban-result
           sudo fail2ban-client set whatssip-dashboard banip 192.0.2.7
+          for attempt in $(seq 1 10); do
+            if sudo nft list table inet f2b-table 2>/dev/null | grep -F '192.0.2.7'; then break; fi
+            sleep 1
+          done
           sudo nft list table inet f2b-table | grep -F '192.0.2.7'
           sudo apt-get remove -y whatssip
           test ! -e /etc/fail2ban/jail.d/whatssip-dashboard.local
-          ! sudo fail2ban-client status whatssip-dashboard
+          if sudo fail2ban-client status whatssip-dashboard; then exit 1; fi
           dpkg -s ufw fail2ban | grep -c '^Status: install ok installed$' | grep -x 2
       - name: Show startup logs on failure
         if: failure()
         run: |
           sudo systemctl --no-pager --full status whatssip.service || true
           sudo journalctl --no-pager -u whatssip.service -n 50 || true
+          sudo journalctl --no-pager -u fail2ban.service -n 25 || true
+          sudo tail -n 40 /var/log/fail2ban.log || true

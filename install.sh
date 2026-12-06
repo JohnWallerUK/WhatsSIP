@@ -14,6 +14,30 @@ run_as_root() {
   fi
 }
 
+check_ufw() {
+  installed=$(dpkg-query -W -f='${db:Status-Status}' ufw 2>/dev/null || true)
+  if [ "$installed" != installed ]; then
+    printf '\nUFW is not installed. Install it now? [y/N] '
+    IFS= read -r choice || return 0
+    case "$choice" in
+      y|Y|yes|YES)
+        if ! run_as_root apt-get install -y -- ufw; then
+          printf 'UFW installation failed. Continuing with WhatsSIP setup.\n' >&2
+          return 0
+        fi
+        ;;
+      *) return 0 ;;
+    esac
+  fi
+
+  status=$(run_as_root env LC_ALL=C ufw status 2>/dev/null || true)
+  case "$status" in
+    'Status: active'*) printf 'UFW is active. WhatsSIP will manage its own firewall rules.\n' ;;
+    'Status: inactive'*) printf 'UFW is installed and inactive. WhatsSIP manages its rules when UFW is active.\n' ;;
+    *) printf 'UFW is installed. Its status could not be checked.\n' ;;
+  esac
+}
+
 backup_file() {
   default_file="whatssip-$(date +%Y%m%d-%H%M%S).wsbackup"
   printf 'Backup file [%s]: ' "$default_file" >&2
@@ -91,6 +115,7 @@ case "${1:-}" in
     package_id=$(dpkg-deb -f "$package" Package)
     package_version=$(dpkg-deb -f "$package" Version)
     installed_version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package_id" 2>/dev/null || true)
+    if [ -t 0 ]; then check_ufw; fi
     run_as_root apt-get install -y -- "$package"
     if [ "$installed_version" = "installed $package_version" ]; then
       printf 'WhatsSIP %s is already installed.\n' "$package_version"

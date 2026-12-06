@@ -179,10 +179,10 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-6 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-7 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip_0.1.11-6_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-6
+          mv dist/whatssip_0.1.11-7_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-7
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
@@ -276,17 +276,19 @@ jobs:
           {"bind":"192.168.50.10","peer":"192.168.50.20","additionalPeers":["192.168.50.21"],"sipPort":5060,"sipProtocol":"udp","adminLan":"192.168.50.10","adminLanSubnet":"192.168.50.0/24","webPort":8443}
           JSON
           sudo ufw allow in proto udp from 192.168.50.20 to 192.168.50.10 port 5060 comment 'Existing test rule'
+          sudo ufw allow in proto udp from 192.168.50.21 to 192.168.50.10 port 5060 comment 'WhatsSIP managed'
           sudo python3 installers/linux/firewall.py
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
-          test "$(grep -c 'WhatsSIP managed' <<< "$status")" -eq 4
-          grep -Eq '192\.168\.50\.10 8443/tcp +ALLOW IN +192\.168\.50\.0/24 +# WhatsSIP managed' <<< "$status"
+          test "$(grep -c '# WhatsSIP$' <<< "$status")" -eq 4
+          if grep -q '# WhatsSIP managed$' <<< "$status"; then exit 1; fi
+          grep -Eq '192\.168\.50\.10 8443/tcp +ALLOW IN +192\.168\.50\.0/24 +# WhatsSIP$' <<< "$status"
           sudo python3 installers/linux/firewall.py --remove
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
-          ! grep -q 'WhatsSIP managed' <<< "$status"
+          if grep -q '# WhatsSIP' <<< "$status"; then exit 1; fi
 
   linux-systemd:
     needs: linux

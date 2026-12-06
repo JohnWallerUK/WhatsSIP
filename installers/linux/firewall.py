@@ -10,7 +10,8 @@ import time
 
 UFW = "/usr/sbin/ufw"
 RUNTIME = "/run/whatssip/connection.json"
-TAG = "WhatsSIP managed"
+TAG = "WhatsSIP"
+MANAGED_TAGS = {TAG, "WhatsSIP managed"}
 PRIVATE_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
@@ -30,7 +31,7 @@ def status_rules(status):
 
 def remove_rules(status):
     for number, _, comment in reversed(status_rules(status)):
-        if comment == TAG:
+        if comment in MANAGED_TAGS:
             ufw("--force", "delete", number)
 
 
@@ -104,7 +105,7 @@ def main():
             remove_rules(status)
             return
         desired = list(rules(config if config is not None else connection()))
-        existing = {key for _, key, comment in status_rules(status) if comment != TAG}
+        existing = {key for _, key, comment in status_rules(status) if comment not in MANAGED_TAGS}
         remove_rules(status)
         try:
             for rule in desired:

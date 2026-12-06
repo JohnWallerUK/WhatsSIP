@@ -183,6 +183,7 @@ jobs:
           package=dist/WhatsSIP.deb
           mv dist/whatssip-personal_0.1.11_amd64.deb "$package"
           test "$(dpkg-deb -f "$package" Version)" = 0.1.11
+          test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           python3 -m py_compile installers/linux/firewall.py
           sh -n installers/linux/whatssip-linux.sh
           sh installers/linux/whatssip-linux.sh install "$package"

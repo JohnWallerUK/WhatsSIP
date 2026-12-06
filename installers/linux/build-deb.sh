@@ -57,8 +57,8 @@ Depends: adduser, ca-certificates, init-system-helpers, libssl3 | libssl3t64, op
 Suggests: ufw
 Section: net
 Priority: optional
-Description: WhatsSIP Personal preview
- Runs a local dashboard and SIP bridge for personal testing.
+Description: WhatsSIP
+ Runs a local dashboard and bridges incoming WhatsApp voice calls to SIP devices.
 CONTROL
 mkdir -p "$output"
 dpkg-deb --root-owner-group --build "$stage" "$output/whatssip-personal_${version}_${arch}.deb"

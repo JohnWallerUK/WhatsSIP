@@ -179,17 +179,29 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-1 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-2 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip-personal_0.1.11-1_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-1
+          mv dist/whatssip_0.1.11-2_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-2
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
           grep -Fq "./usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png" /tmp/whatssip-files
           python3 -m py_compile installers/linux/firewall.py
           sh -n installers/linux/whatssip-linux.sh
+          dpkg-deb --raw-extract "$package" /tmp/whatssip-legacy
+          sed -i -e 's/^Package: whatssip$/Package: whatssip-personal/' -e '/^Conflicts:/d' -e '/^Replaces:/d' -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-legacy/DEBIAN/control
+          dpkg-deb --root-owner-group --build /tmp/whatssip-legacy /tmp/whatssip-legacy.deb
+          sh installers/linux/whatssip-linux.sh install /tmp/whatssip-legacy.deb
+          printf '\n# Migration check\n' >> /etc/whatssip/whatssip.conf
+          touch /var/lib/whatssip/migration-check
+          key_before=$(sha256sum /var/lib/whatssip/secrets/session-key)
           sh installers/linux/whatssip-linux.sh install "$package"
+          test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
+          test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
+          test -f /var/lib/whatssip/migration-check
+          test "$(sha256sum /var/lib/whatssip/secrets/session-key)" = "$key_before"
+          grep -Fxq '# Migration check' /etc/whatssip/whatssip.conf
           runuser -u whatssip -- env WHATSSIP_DATA_DIR=/var/lib/whatssip WHATSSIP_BIND=127.0.0.1 WHATSSIP_FRITZ_IP=127.0.0.1 WHATSSIP_SIP_USER=6001 WHATSSIP_SIP_PORT=5060 WHATSSIP_WEB_PORT=8443 WHATSSIP_SIP_MODE=tls WHATSSIP_ADMIN_MODE=http /usr/lib/whatssip/whatssip >/tmp/whatssip.log 2>&1 &
           curl --retry 12 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/ -o /tmp/whatssip.html || { cat /tmp/whatssip.log; exit 1; }
           grep -qi 'sign in' /tmp/whatssip.html

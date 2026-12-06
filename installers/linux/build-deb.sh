@@ -20,7 +20,7 @@ export CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib -Wl,-rpath,\$ORIGIN"
 export LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 install -d "$stage/DEBIAN" "$stage/usr/lib/whatssip" "$stage/lib/systemd/system" \
-  "$stage/etc/whatssip" "$stage/usr/share/doc/whatssip-personal/licenses"
+  "$stage/etc/whatssip" "$stage/usr/share/doc/whatssip/licenses"
 cd "$project"
 go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags='-s -w' -o "$stage/usr/lib/whatssip/whatssip" .
 install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip/libsqlite3.so.0"
@@ -34,7 +34,7 @@ install -Dm0644 installers/linux/uk.waller.WhatsSIP.png "$stage/usr/share/icons/
 install -m 0755 installers/linux/postinst installers/linux/prerm "$stage/DEBIAN/"
 printf '/etc/whatssip/whatssip.conf\n' > "$stage/DEBIAN/conffiles"
 
-notices="$stage/usr/share/doc/whatssip-personal/licenses"
+notices="$stage/usr/share/doc/whatssip/licenses"
 install -m 0644 LICENSE "$notices/whatssip-gpl-3.0"
 install -m 0644 "$sqlcipher_source/LICENSE.md" "$notices/sqlcipher.md"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$notices/go"
@@ -52,7 +52,9 @@ awk 'NF && !seen[$1]++ { print $1, $2 }' "$stage/modules" > "$notices/linked-mod
 rm "$stage/modules"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
-Package: whatssip-personal
+Package: whatssip
+Conflicts: whatssip-personal
+Replaces: whatssip-personal
 Version: $version
 Architecture: $arch
 Maintainer: Waller.UK
@@ -64,4 +66,4 @@ Description: WhatsSIP
  Runs a local dashboard and bridges incoming WhatsApp voice calls to SIP devices.
 CONTROL
 mkdir -p "$output"
-dpkg-deb --root-owner-group --build "$stage" "$output/whatssip-personal_${version}_${arch}.deb"
+dpkg-deb --root-owner-group --build "$stage" "$output/whatssip_${version}_${arch}.deb"

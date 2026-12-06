@@ -37,10 +37,13 @@ case "${1:-}" in
       chmod 0644 "$package"
     fi
     package=$(realpath -- "$package")
-    if [ "$(dpkg-deb -f "$package" Package)" != whatssip-personal ]; then
-      printf 'Expected a WhatsSIP Debian package.\n' >&2
-      exit 1
-    fi
+    case "$(dpkg-deb -f "$package" Package)" in
+      whatssip|whatssip-personal) ;;
+      *)
+        printf 'Expected a WhatsSIP Debian package.\n' >&2
+        exit 1
+        ;;
+    esac
     run_as_root apt-get install -y -- "$package"
     printf '\nDashboard: http://127.0.0.1:8443/ (default settings)\n'
     if run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
@@ -52,7 +55,11 @@ case "${1:-}" in
     ;;
   uninstall)
     [ "$#" -eq 1 ] || usage
-    run_as_root apt-get remove -y -- whatssip-personal
+    for package in whatssip whatssip-personal; do
+      if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" = installed ]; then
+        run_as_root apt-get remove -y -- "$package"
+      fi
+    done
     printf 'WhatsSIP data is kept in /var/lib/whatssip.\n'
     ;;
   backup|restore)

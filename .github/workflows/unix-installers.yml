@@ -180,7 +180,7 @@ jobs:
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
           bash installers/linux/build-deb.sh 0.1.11 /tmp/sqlcipher dist
-          package=dist/WhatsSIP-0.1.11-linux-amd64.deb
+          package=dist/WhatsSIP.deb
           mv dist/whatssip-personal_0.1.11_amd64.deb "$package"
           test "$(dpkg-deb -f "$package" Version)" = 0.1.11
           python3 -m py_compile installers/linux/firewall.py

@@ -2,6 +2,8 @@
 
 ## Downloads
 
+[Browse installer files](downloads/)
+
 - [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
 - [macOS 15+ Apple Silicon installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.11-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.11-macos-amd64.pkg)
@@ -13,23 +15,23 @@
 Open a terminal on the Debian amd64 machine and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo WhatsSIP-Linux.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh && sh ./WhatsSIP-Linux.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/main/install.sh && sh ./install.sh
 ```
 
 Run these commands from the folder where you downloaded the script.
 
 | Task | Command |
 | --- | --- |
-| Install a local package | `sh ./WhatsSIP-Linux.sh install ./WhatsSIP.deb` |
-| Back up | `sh ./WhatsSIP-Linux.sh backup whatssip.wsbackup` |
-| Restore | `sh ./WhatsSIP-Linux.sh restore whatssip.wsbackup` |
-| Uninstall and keep your data | `sh ./WhatsSIP-Linux.sh uninstall` |
-| Back up, then uninstall | `sh ./WhatsSIP-Linux.sh uninstall --backup whatssip.wsbackup` |
-| Uninstall and delete local data after confirmation | `sh ./WhatsSIP-Linux.sh uninstall --purge` |
+| Install a local package | `sh ./install.sh install ./WhatsSIP.deb` |
+| Back up | `sh ./install.sh backup whatssip.wsbackup` |
+| Restore | `sh ./install.sh restore whatssip.wsbackup` |
+| Uninstall and keep your data | `sh ./install.sh uninstall` |
+| Back up, then uninstall | `sh ./install.sh uninstall --backup whatssip.wsbackup` |
+| Uninstall and delete local data after confirmation | `sh ./install.sh uninstall --purge` |
 
-On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. WhatsSIP manages device-scoped SIP and audio rules when UFW is active.
+On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. On a fresh install, open the private setup link printed by the script to create your admin password. If you installed the .deb directly, run `sudo whatssip-setup-url` to show that link. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. WhatsSIP manages device-scoped SIP and audio rules when UFW is active.
 
-[Download the Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download the script](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh)
+[Download the Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download the script](https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/main/install.sh)
 
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
 

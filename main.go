@@ -224,11 +224,22 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return errors.New("invalid WHATSSIP_WEB_PORT")
 	}
 	ports := servicePorts{Web: webPort, SIP: sipPort}
-	if saved := passwords.snapshot().Ports; saved != (servicePorts{}) {
-		ports = saved
+	savedPorts := passwords.snapshot().Ports
+	if savedPorts != (servicePorts{}) {
+		ports = savedPorts
 	}
 	if err := ports.validate(); err != nil {
 		return err
+	}
+	saveLocalSIPPort := false
+	if runtime.GOOS == "linux" && os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" &&
+		savedPorts == (servicePorts{}) && ports.SIP == 5060 && bind.IsLoopback() && protocol == "tls" {
+		original := ports.SIP
+		ports, err = ports.chooseLocalSIPPort(bind)
+		if err != nil {
+			return err
+		}
+		saveLocalSIPPort = ports.SIP != original
 	}
 	sipPort, adminPort = ports.SIP, strconv.Itoa(ports.Web)
 	subnet, err := dashboardSubnet(bind)
@@ -412,6 +423,12 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
 		return fmt.Errorf("SIP listener failed on %s (%s): %w", net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol, err)
+	}
+	if saveLocalSIPPort {
+		if err := passwords.saveInitialPorts(ctx, ports); err != nil {
+			return err
+		}
+		log.Printf("Default SIP port 5060 is in use. WhatsSIP will use %d.", sipPort)
 	}
 	if runtimeFile := os.Getenv("WHATSSIP_RUNTIME_FILE"); runtimeFile != "" {
 		status := struct {

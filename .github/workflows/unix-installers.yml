@@ -179,10 +179,10 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-2 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-3 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip_0.1.11-2_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-2
+          mv dist/whatssip_0.1.11-3_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-3
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
@@ -275,13 +275,33 @@ jobs:
         run: |
           set -euo pipefail
           package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
+          python3 - <<'PY' &
+          import signal
+          import socket
+          listener = socket.socket()
+          listener.bind(("0.0.0.0", 5060))
+          listener.listen()
+          signal.pause()
+          PY
+          blocker=$!
+          trap 'kill "$blocker" 2>/dev/null || true' EXIT
+          for i in $(seq 1 10); do
+            if ss -Hltn 'sport = :5060' | grep -q ':5060'; then break; fi
+            sleep 1
+          done
+          ss -Hltn 'sport = :5060' | grep -q ':5060'
           sudo apt-get install -y "$package"
+          sip_port=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')
+          test "$sip_port" = 15061
+          kill "$blocker"
+          wait "$blocker" || true
           sudo systemctl is-enabled whatssip.service
           sudo systemctl is-active whatssip.service
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
           grep -qi 'sign in' /tmp/whatssip-systemd.html
           sudo systemctl restart whatssip.service
           sudo systemctl is-active whatssip.service
+          test "$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')" = "$sip_port"
       - name: Show startup logs on failure
         if: failure()
         run: |

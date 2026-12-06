@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"syscall"
 )
 
 type servicePorts struct {
@@ -55,6 +56,36 @@ func (p servicePorts) checkAvailable(current servicePorts, address netip.Addr, s
 			defer listener.Close()
 		}
 	}
+	return nil
+}
+
+func (p servicePorts) chooseLocalSIPPort(bind netip.Addr) (servicePorts, error) {
+	listener, err := net.Listen("tcp4", net.JoinHostPort(bind.String(), strconv.Itoa(p.SIP)))
+	if err == nil {
+		listener.Close()
+		return p, nil
+	}
+	if !errors.Is(err, syscall.EADDRINUSE) {
+		return p, err
+	}
+	for port := 15061; port <= 15100; port++ {
+		candidate := servicePorts{Web: p.Web, SIP: port}
+		if err := candidate.checkAvailable(servicePorts{Web: p.Web}, bind, "tls"); err == nil {
+			return candidate, nil
+		}
+	}
+	return p, errors.New("SIP port 5060 is in use and no alternate SIP port between 15061 and 15100 is available")
+}
+
+func (p *adminPasswords) saveInitialPorts(ctx context.Context, ports servicePorts) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := p.values
+	next.Ports = ports
+	if err := p.persist(ctx, next); err != nil {
+		return errors.New("could not save the alternate SIP port")
+	}
+	p.values = next
 	return nil
 }
 

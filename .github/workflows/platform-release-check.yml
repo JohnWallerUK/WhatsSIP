@@ -1,0 +1,98 @@
+name: Check published installers and Docker
+on:
+  push:
+    branches: [checks/published-platforms-20261206]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - name: Verify the published installer service, firewall, upgrade and purge
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = 'https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-2'
+          $installer = Join-Path $env:RUNNER_TEMP 'WhatsSIP.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri "$release/WhatsSIP.exe" -OutFile $installer
+          $directory = Join-Path $env:SystemDrive 'WhatsSIP-CI'
+          & "$env:ProgramFiles\7-Zip\7z.exe" x $installer "-o$directory" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot extract the released installer.' }
+          $payload = Join-Path $directory '$PLUGINSDIR'
+          $setup = Join-Path $payload 'service.ps1'
+          $settings = Join-Path $env:RUNNER_TEMP 'whatssip-network.txt'
+          $result = Join-Path $env:RUNNER_TEMP 'whatssip-dashboard.ini'
+          [IO.File]::WriteAllText($settings, '192.168.99.42', [Text.Encoding]::Unicode)
+          $data = Join-Path $env:ProgramData 'WhatsSIP'
+          try {
+            & $setup -Action Install -InstallDirectory $directory -NetworkSettingsFile $settings -SetupResultFile $result
+            $services = @(Get-Service -Name WhatsSIP,WhatsSIPFirewall | Where-Object Status -eq 'Running')
+            if ($services.Count -ne 2) { throw 'Both services must be running.' }
+            $rules = @(Get-NetFirewallRule -Name 'WhatsSIP Web','WhatsSIP SIP','WhatsSIP Audio')
+            if ($rules.Count -ne 3) { throw 'Expected three Windows Firewall rules.' }
+            $sipPeer = (Get-NetFirewallRule -Name 'WhatsSIP SIP' | Get-NetFirewallAddressFilter).RemoteAddress
+            if ($sipPeer -notcontains '192.168.99.42') { throw 'The SIP rule is not scoped to the configured device.' }
+            $dashboard = (Get-Content -LiteralPath $result | Where-Object { $_ -like 'URL=*' }).Substring(4).TrimEnd('/')
+            curl.exe -kfsS "$dashboard/login" -o "$env:RUNNER_TEMP\whatssip-login.html"
+            if ($LASTEXITCODE -ne 0) { throw 'Dashboard did not respond.' }
+            $upgrade = Start-Process -FilePath $installer -ArgumentList '/S',"/D=$directory" -Wait -PassThru
+            if ($upgrade.ExitCode -ne 0) { throw "Silent upgrade failed: $($upgrade.ExitCode)" }
+            $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\WhatsSIP\WhatsSIP Dashboard.lnk'
+            Get-ChildItem (Split-Path $shortcut) -Filter '*.lnk' -ErrorAction Stop | Select-Object -ExpandProperty Name
+            $uninstall = Start-Process -FilePath (Join-Path $directory 'Uninstall.exe') -ArgumentList '/S','/PURGE' -Wait -PassThru
+            if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed: $($uninstall.ExitCode)" }
+            if (Test-Path $data) { throw 'Uninstall did not purge the data.' }
+            if (Get-Service -Name WhatsSIP,WhatsSIPFirewall -ErrorAction SilentlyContinue) { throw 'Uninstall left service registrations.' }
+            if (Get-NetFirewallRule -Name 'WhatsSIP Web','WhatsSIP SIP','WhatsSIP Audio' -ErrorAction SilentlyContinue) { throw 'Uninstall left WhatsSIP rules.' }
+          } catch {
+            if (Test-Path "$data\whatssip.log") { Get-Content "$data\whatssip.log" -Tail 40 }
+            throw
+          }
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: amd64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 6
+    steps:
+      - name: Install the published package and check the Dashboard
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="WhatsSIP-0.1.12-macos-${{ matrix.arch }}.pkg"
+          curl -fsSLo "$pkg" "https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-2/$pkg"
+          sudo installer -pkg "$pkg" -target /
+          pkgutil --pkg-info uk.waller.whatssip.personal | grep -Fx 'version: 0.1.12'
+          sudo launchctl print system/uk.waller.whatssip.personal >/dev/null
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8443/login -o /tmp/whatssip-login.html
+          grep -qi 'sign in' /tmp/whatssip-login.html
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start Docker Compose on Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WHATSSIP_PRIVATE_DIR="$(mktemp -d)"
+          export WHATSSIP_ADMIN_MODE=http WHATSSIP_WEB_PORT=28543 WHATSSIP_SIP_PORT=25060
+          mkdir "$WHATSSIP_PRIVATE_DIR/"{state,secrets,tls,config}
+          for secret in session-key sip-password admin-password; do
+            openssl rand -hex 32 > "$WHATSSIP_PRIVATE_DIR/secrets/$secret"
+          done
+          sudo chmod 0700 "$WHATSSIP_PRIVATE_DIR" "$WHATSSIP_PRIVATE_DIR/"{state,secrets,tls,config}
+          sudo chmod 0600 "$WHATSSIP_PRIVATE_DIR/secrets/"*
+          sudo chown -R 10001:10001 "$WHATSSIP_PRIVATE_DIR"
+          trap 'docker compose logs --tail 30; docker compose down' EXIT
+          docker compose build
+          docker compose up -d
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:28543/login -o /tmp/whatssip-login.html
+          grep -qi 'sign in' /tmp/whatssip-login.html
+          sudo test -s "$WHATSSIP_PRIVATE_DIR/state/session.db"

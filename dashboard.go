@@ -196,9 +196,12 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	}
 	var setupMu sync.Mutex
 	setupRestoring := false
+	lanAdmin := func(r *http.Request, remote netip.Addr) bool {
+		return r.TLS != nil && connection.lanSubnet.Contains(remote)
+	}
 	localSetup := func(r *http.Request) bool {
 		remote, err := netip.ParseAddrPort(r.RemoteAddr)
-		return err == nil && (remote.Addr().Unmap().IsLoopback() || remote.Addr().Unmap() == connection.address)
+		return err == nil && (remote.Addr().Unmap().IsLoopback() || remote.Addr().Unmap() == connection.address || lanAdmin(r, remote.Addr().Unmap()))
 	}
 	renderLogin := func(w http.ResponseWriter, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -249,7 +252,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				return
 			}
 			if !passwords.setupPending() || !localSetup(r) {
-				renderLogin(w, http.StatusForbidden, "Create the admin password from the computer running WhatsSIP.")
+				renderLogin(w, http.StatusForbidden, "Open the local Dashboard or the HTTPS Dashboard on the same LAN to create the admin password.")
 				return
 			}
 			if !mfaLoginLimit.Allow() {
@@ -644,6 +647,9 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			scheme = "https"
 		}
 		destination := url.URL{Scheme: scheme, Host: net.JoinHostPort(connection.webAddress(bind).String(), strconv.Itoa(connection.ports.Web)), Path: "/"}
+		if connection.localAdmin {
+			destination.Host = r.Host
+		}
 		message := "SIP devices saved. WhatsSIP is restarting and updating Windows Firewall."
 		if connection.localAdmin {
 			message = "SIP devices saved. WhatsSIP is restarting and will update UFW rules if UFW is active."
@@ -706,7 +712,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if connection.subnet.IsValid() {
 			remote, err := netip.ParseAddrPort(r.RemoteAddr)
-			if err != nil || !connection.subnet.Contains(remote.Addr().Unmap()) {
+			if err != nil || (!connection.subnet.Contains(remote.Addr().Unmap()) && !lanAdmin(r, remote.Addr().Unmap())) {
 				http.Error(w, "Dashboard access is limited to the local network.", http.StatusForbidden)
 				return
 			}

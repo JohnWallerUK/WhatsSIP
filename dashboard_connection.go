@@ -18,6 +18,8 @@ type dashboardConnection struct {
 	certificates string
 	address      netip.Addr
 	localAdmin   bool
+	lanSubnet    netip.Prefix
+	lanAddress   netip.Addr
 	subnet       netip.Prefix
 	ports        servicePorts
 	sipProtocol  string
@@ -42,6 +44,11 @@ func (c dashboardConnection) checkPorts(ports servicePorts, sipAddress netip.Add
 		current.SIP = 0
 		if !c.localAdmin {
 			current.Web = 0
+		}
+	}
+	if c.lanAddress.IsValid() && ports.Web != c.ports.Web {
+		if err := ports.checkAvailableAt(servicePorts{SIP: ports.SIP}, c.lanAddress, sipAddress, c.sipProtocol); err != nil {
+			return err
 		}
 	}
 	return ports.checkAvailableAt(current, c.webAddress(sipAddress), sipAddress, c.sipProtocol)

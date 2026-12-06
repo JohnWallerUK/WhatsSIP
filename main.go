@@ -253,7 +253,26 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return err
 	}
 
-	connection = dashboardConnection{localAdmin: linuxSetup, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	var lanAddress netip.Addr
+	var lanSubnet netip.Prefix
+	var lanTLS *tls.Config
+	if linuxSetup {
+		lanAddress = defaultAdminLANAddress()
+		if !lanAddress.IsValid() && bind.IsPrivate() {
+			lanAddress = bind
+		}
+		if lanAddress.IsValid() {
+			lanSubnet, err = dashboardSubnet(lanAddress)
+			if err != nil {
+				return err
+			}
+			lanTLS, err = lanDashboardTLS(certificates, lanAddress)
+			if err != nil {
+				return fmt.Errorf("could not prepare the LAN Dashboard certificate: %w", err)
+			}
+		}
+	}
+	connection = dashboardConnection{localAdmin: linuxSetup, lanAddress: lanAddress, lanSubnet: lanSubnet, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
@@ -424,6 +443,16 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
 	}
 	defer listener.Close()
+	var lanListener net.Listener
+	if lanTLS != nil {
+		address := net.JoinHostPort(lanAddress.String(), adminPort)
+		socket, err := net.Listen("tcp4", address)
+		if err != nil {
+			return fmt.Errorf("LAN Dashboard listener failed on %s: %w", address, err)
+		}
+		lanListener = tls.NewListener(socket, lanTLS)
+		defer lanListener.Close()
+	}
 	if err := applyManagedFirewall(ctx, firewallSettings{Bind: bind, Peer: peer, Peers: approvedPeers, Ports: ports, Protocol: protocol, AdminMode: connection.mode}); err != nil {
 		return err
 	}
@@ -446,13 +475,23 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			SIPPort         int          `json:"sipPort"`
 			SIPProtocol     string       `json:"sipProtocol"`
 			AdminMode       string       `json:"adminMode"`
-		}{os.Getpid(), bind.String(), peer.String(), approvedPeers, ports.Web, ports.SIP, protocol, connection.mode}
+			AdminLAN        string       `json:"adminLan,omitempty"`
+			AdminLANSubnet  string       `json:"adminLanSubnet,omitempty"`
+		}{os.Getpid(), bind.String(), peer.String(), approvedPeers, ports.Web, ports.SIP, protocol, connection.mode, "", ""}
+		if lanListener != nil {
+			status.AdminLAN = lanAddress.String()
+			status.AdminLANSubnet = lanSubnet.Masked().String()
+		}
 		if err := saveAdminFile(runtimeFile, status); err != nil {
 			return fmt.Errorf("could not record service readiness: %w", err)
 		}
 		defer os.Remove(runtimeFile)
 	}
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
+	if lanListener != nil {
+		go func() { errc <- admin.Serve(lanListener) }()
+		log.Printf("LAN Dashboard: https://%s", lanListener.Addr())
+	}
 	switch {
 	case connection.mode == "both":
 		go func() { errc <- admin.Serve(newDashboardListener(listener, adminTLS)) }()

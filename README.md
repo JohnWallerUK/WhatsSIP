@@ -5,7 +5,7 @@
 - [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP.exe)
 - [macOS 15+ service beta for Apple Silicon](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-arm64-preview3.pkg)
 - [macOS 15+ service beta for Intel](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-amd64-preview3.pkg)
-- [Debian amd64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP.deb) · [Headless install script](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP-Linux.sh)
+- [Debian amd64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP.deb) · [Headless install script](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
 
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
@@ -23,12 +23,12 @@ The planned Business edition depends on an official WhatsApp Business Calling in
 
 ## Headless Debian setup
 
-[Download WhatsSIP Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP.deb) · [Headless install script](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP-Linux.sh)
+[Download WhatsSIP Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP.deb) · [Headless install script](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh)
 
 Download and run the script from a shell on the Linux PC.
 
 ```sh
-curl -fsSLo WhatsSIP-Linux.sh https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/main/installers/linux/whatssip-linux.sh && sh ./WhatsSIP-Linux.sh install
+curl -fsSLo WhatsSIP-Linux.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh && sh ./WhatsSIP-Linux.sh install
 ```
 
 The script also supports `backup FILE.wsbackup`, `restore FILE.wsbackup` and `uninstall`. These commands use the local Dashboard for encrypted backups and preserve application data on uninstall. On systems with active UFW, WhatsSIP manages SIP and audio rules for the configured private device addresses.

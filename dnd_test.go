@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -81,5 +82,56 @@ func TestDNDAllAccounts(t *testing.T) {
 	}
 	if got := values.silenceReason("second", at); got != "" {
 		t.Errorf("second account should ring: %q", got)
+	}
+}
+
+func TestDNDTimeZoneSelection(t *testing.T) {
+	for _, tc := range []struct{ configured, selected string }{
+		{"", "Europe/London"},
+		{"America/Toronto", "America/Toronto"},
+		{"UTC", "UTC"},
+	} {
+		options := (dndSchedule{Zone: tc.configured}).TimeZones()
+		var selected []string
+		for _, option := range options {
+			if option.Selected {
+				selected = append(selected, option.Name)
+			}
+		}
+		if len(selected) != 1 || selected[0] != tc.selected {
+			t.Errorf("configured %q: selected %v, want %q", tc.configured, selected, tc.selected)
+		}
+	}
+}
+
+func TestDNDHistoryDisplaysScheduleZone(t *testing.T) {
+	at := time.Date(2026, time.July, 1, 22, 0, 0, 0, time.UTC)
+	account := dndSchedule{Zone: "Europe/London"}
+	global := dndSchedule{Zone: "America/Toronto"}
+	entry := dndHistoryEntry{At: at, Reason: "Scheduled Do Not Disturb"}
+	if got := entry.DisplayTime(account, global); got != "2026-07-01 23:00 BST" {
+		t.Errorf("account history time = %q", got)
+	}
+	entry.Reason = "All accounts · Scheduled Do Not Disturb"
+	if got := entry.DisplayTime(account, global); got != "2026-07-01 18:00 EDT" {
+		t.Errorf("global history time = %q", got)
+	}
+}
+
+func TestDNDDashboardShowsSavedZoneAndManualOverride(t *testing.T) {
+	var body strings.Builder
+	err := dashboardTemplate.ExecuteTemplate(&body, "dndFields", dndSchedule{Zone: "Europe/London"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		`<select name="zone" required>`,
+		`<option value="Europe/London" selected>`,
+		"Silence calls now (until turned off)",
+		"Weekly quiet hours run automatically",
+	} {
+		if !strings.Contains(body.String(), expected) {
+			t.Errorf("DND form missing %q", expected)
+		}
 	}
 }

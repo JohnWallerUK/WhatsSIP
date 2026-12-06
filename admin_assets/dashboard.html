@@ -123,7 +123,7 @@
         </form>{{end}}
       </div>
       <p class="detail pairing-notice"><strong>Unofficial integration.</strong> WhatsSIP is an independent project unaffiliated with WhatsApp or Meta. Review the <a href="https://www.whatsapp.com/legal/terms-of-service-uk/revisions/20250317/" target="_blank" rel="noopener noreferrer">WhatsApp terms</a> before pairing. WhatsApp can suspend accounts for terms violations. Pair only an account you own or are authorised to link. Calls and caller ID are forwarded to your configured SIP device.</p>
-      {{range .Accounts}}
+      {{range $account := .Accounts}}
       <article class="account" data-account="{{.Number}}"{{if .Hidden}} hidden{{end}}>
         <div class="section-head">
           <div><h3>Account {{.Number}} <span class="account-name">{{.Name}}</span></h3><p class="account-state state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</p></div>
@@ -187,7 +187,7 @@
             {{template "dndFields" .DND}}
           </form>
           <h4>Silenced call history</h4>
-          {{if .DNDHistory}}<ul>{{range .DNDHistory}}<li>{{.At.Format "2006-01-02 15:04 UTC"}} · {{.Reason}}</li>{{end}}</ul>{{else}}<p class="detail">No calls silenced by Do Not Disturb.</p>{{end}}
+          {{if .DNDHistory}}<ul>{{range .DNDHistory}}<li>{{.DisplayTime $account.DND $.GlobalDND}} · {{.Reason}}</li>{{end}}</ul>{{else}}<p class="detail">No calls silenced by Do Not Disturb.</p>{{end}}
         </details>{{end}}
         <p class="pair-status detail" aria-live="polite">{{.Pairing}}</p>
         <div class="qr-box" {{if not .QR}}hidden{{end}}><img {{if .QR}}src="/qr?id={{.ID}}&amp;v={{.QRVersion}}"{{end}} width="240" height="240" alt="WhatsApp linked-device pairing QR code"></div>
@@ -314,8 +314,9 @@
 </html>
 
 {{define "dndFields"}}
-            <label class="inline-choice"><input type="checkbox" name="manual" value="yes" {{if .Manual}}checked{{end}}> Turn on Do Not Disturb</label>
-            <label>Time zone<input name="zone" maxlength="100" value="{{if .Zone}}{{.Zone}}{{else}}Europe/London{{end}}" required></label>
+            <label class="inline-choice"><input type="checkbox" name="manual" value="yes" {{if .Manual}}checked{{end}}> Silence calls now (until turned off)</label>
+            <p class="detail">Weekly quiet hours run automatically from the schedule below.</p>
+            <label>Time zone<select name="zone" required>{{range .TimeZones}}<option value="{{.Name}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
             <label>Temporary Do Not Disturb until<input name="until" type="datetime-local" value="{{.Deadline}}"></label>
             <div class="dnd-controls" hidden>
               <fieldset><legend>Weekly quiet hours</legend>

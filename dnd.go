@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"maps"
 	"slices"
@@ -32,6 +33,44 @@ type dndSchedule struct {
 type dndHistoryEntry struct {
 	At     time.Time
 	Reason string
+}
+
+//go:embed admin_assets/timezones.txt
+var dndTimeZoneNames string
+
+var dndTimeZones = strings.Fields(dndTimeZoneNames)
+
+type dndTimeZoneOption struct {
+	Name     string
+	Selected bool
+}
+
+func (s dndSchedule) TimeZones() []dndTimeZoneOption {
+	selected := s.Zone
+	if selected == "" {
+		selected = "Europe/London"
+	}
+	options := make([]dndTimeZoneOption, 0, len(dndTimeZones)+1)
+	if !slices.Contains(dndTimeZones, selected) {
+		// Preserve any valid zone from an existing schedule or backup.
+		options = append(options, dndTimeZoneOption{Name: selected, Selected: true})
+	}
+	for _, zone := range dndTimeZones {
+		options = append(options, dndTimeZoneOption{Name: zone, Selected: zone == selected})
+	}
+	return options
+}
+
+func (e dndHistoryEntry) DisplayTime(account, global dndSchedule) string {
+	schedule := account
+	if strings.HasPrefix(e.Reason, "All accounts · ") {
+		schedule = global
+	}
+	zone, err := schedule.location()
+	if err != nil {
+		zone = time.UTC
+	}
+	return e.At.In(zone).Format("2006-01-02 15:04 MST")
 }
 
 func (s dndSchedule) location() (*time.Location, error) {

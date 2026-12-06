@@ -179,10 +179,10 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-10 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-11 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip_0.1.11-10_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-10
+          mv dist/whatssip_0.1.11-11_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-11
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files

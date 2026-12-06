@@ -94,6 +94,10 @@ jobs:
           for secret in session-key sip-password admin-password; do
             openssl rand -hex 32 > "$WHATSSIP_PRIVATE_DIR/secrets/$secret"
           done
+          openssl req -new -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -subj /CN=localhost \
+            -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+            -keyout "$WHATSSIP_PRIVATE_DIR/tls/server.key" -out "$WHATSSIP_PRIVATE_DIR/tls/server.crt"
+          sudo chmod 0600 "$WHATSSIP_PRIVATE_DIR/tls/server.key"
           sudo chmod 0700 "$WHATSSIP_PRIVATE_DIR" "$WHATSSIP_PRIVATE_DIR/"{state,secrets,tls,config}
           sudo chmod 0600 "$WHATSSIP_PRIVATE_DIR/secrets/"*
           sudo chown -R 10001:10001 "$WHATSSIP_PRIVATE_DIR"

@@ -412,13 +412,27 @@ jobs:
           grep -qi 'sign in' /tmp/whatssip-https.html
       - name: Enable Fail2Ban through interactive setup and verify cleanup
         shell: bash
+        timeout-minutes: 4
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y ufw
+          sudo apt-get install -y expect ufw
           package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
           setup=$(find /tmp/whatssip-package -type f -name install.sh)
-          printf 'y\n' | script --quiet --return --command "sh '$setup' install '$package'" /dev/null
+          expect -f - "$setup" "$package" <<'EXPECT'
+          set timeout 90
+          lassign $argv setup package
+          spawn sh $setup install $package
+          expect {
+              -exact "Enable this protection for direct Dashboard connections?" { send -- "y\r" }
+              timeout { exit 1 }
+              eof { exit 1 }
+          }
+          expect {
+              eof { exit [lindex [wait] 3] }
+              timeout { exit 1 }
+          }
+          EXPECT
           sudo fail2ban-client status whatssip-dashboard
           lan_address=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["adminLan"])')
           log=$(sudo journalctl -u whatssip.service -o cat --no-pager | grep -Fx "WhatsSIP Dashboard authentication failed from $lan_address" | tail -n 1)

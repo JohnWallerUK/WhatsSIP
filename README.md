@@ -10,10 +10,10 @@
 
 ## Headless Debian setup
 
-Install or upgrade WhatsSIP by opening a terminal on the Debian amd64 machine and pasting this command.
+Open a terminal on the Debian amd64 machine and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo WhatsSIP-Linux.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh && sh ./WhatsSIP-Linux.sh install
+curl -fsSLo WhatsSIP-Linux.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh && sh ./WhatsSIP-Linux.sh
 ```
 
 Run these commands from the folder where you downloaded the script.

@@ -14,6 +14,50 @@ run_as_root() {
   fi
 }
 
+backup_file() {
+  default_file="whatssip-$(date +%Y%m%d-%H%M%S).wsbackup"
+  printf 'Backup file [%s]: ' "$default_file" >&2
+  IFS= read -r file || return 1
+  printf '%s\n' "${file:-$default_file}"
+}
+
+while [ "$#" -eq 0 ]; do
+  printf '\nWhatsSIP Setup\n\n'
+  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
+  printf 'Choose an option: '
+  IFS= read -r choice || exit 0
+  case "$choice" in
+    1) set -- install ;;
+    2)
+      file=$(backup_file) || exit 0
+      set -- backup "$file"
+      ;;
+    3)
+      printf 'Backup file to restore: '
+      IFS= read -r file || exit 0
+      if [ -n "$file" ]; then set -- restore "$file"; fi
+      ;;
+    4)
+      printf '\nUninstall WhatsSIP\n\n'
+      printf '  1) Keep settings and data\n  2) Back up, then uninstall\n  3) Delete settings and data\n  0) Back\n\n'
+      printf 'Choose an option: '
+      IFS= read -r choice || exit 0
+      case "$choice" in
+        1) set -- uninstall ;;
+        2)
+          file=$(backup_file) || exit 0
+          set -- uninstall --backup "$file"
+          ;;
+        3) set -- uninstall --purge ;;
+        0|'') ;;
+        *) printf 'Choose 0, 1, 2, or 3.\n' ;;
+      esac
+      ;;
+    0|'') exit 0 ;;
+    *) printf 'Choose 0, 1, 2, 3, or 4.\n' ;;
+  esac
+done
+
 case "${1:-}" in
   install)
     [ "$#" -le 2 ] || usage

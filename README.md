@@ -1,5 +1,7 @@
 # WhatsSIP
 
+<img src="installers/linux/uk.waller.WhatsSIP.png" alt="WhatsSIP logo" width="96" height="96">
+
 ## Downloads
 
 [Browse installer files](https://github.com/JohnWallerUK/WhatsSIP/tree/main/downloads)

@@ -114,8 +114,12 @@ case "${1:-}" in
         ;;
     esac
     if run_as_root test -s /var/lib/whatssip/secrets/admin-setup-code; then
-      printf 'Create your admin password in the Dashboard. Read the one-time setup code on the server:\n'
-      printf '  sudo cat /var/lib/whatssip/secrets/admin-setup-code\n'
+      if setup_url=$(run_as_root whatssip-setup-url 2>/dev/null); then
+        printf '\nOpen this private setup link in your browser to create your admin password.\n'
+        printf '  %s\n' "$setup_url"
+      else
+        printf '\nTo open Dashboard setup, run: sudo whatssip-setup-url\n'
+      fi
     elif run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
       printf 'For a new installation, read the initial admin password on the server with:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-password\n'

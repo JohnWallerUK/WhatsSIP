@@ -25,8 +25,6 @@
     if (code && /^[0-9a-f]{64}$/.test(code)) {
       input.value = code;
       document.getElementById(flow + "-submit").disabled = false;
-    } else if (input.type === "password") {
-      document.getElementById(flow + "-submit").disabled = false;
     } else {
       document.getElementById(flow + "-unavailable").hidden = false;
     }

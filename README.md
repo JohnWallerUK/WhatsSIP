@@ -15,7 +15,7 @@
 Open a terminal on the Debian amd64 machine and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo install.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/install.sh && sh ./install.sh
+curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```
 
 Run these commands from the folder where you downloaded the script.
@@ -32,7 +32,7 @@ Run these commands from the folder where you downloaded the script.
 
 On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. On a fresh install, open the regular Dashboard address to create the admin password. If you installed over SSH, open the Dashboard from that same computer within 15 minutes. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. During interactive installation, the script checks UFW and offers to install it if it is missing. WhatsSIP manages SIP, audio, and Dashboard rules when UFW is active.
 
-[Download the Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download the script](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/install.sh)
+[Download the Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download the script](https://whatssip.waller.uk/install.sh)
 
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
 

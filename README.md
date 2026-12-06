@@ -2,7 +2,7 @@
 
 ## Downloads
 
-[Browse installer files](downloads/)
+[Browse installer files](https://github.com/JohnWallerUK/WhatsSIP/tree/main/downloads)
 
 - [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)

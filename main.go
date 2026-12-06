@@ -411,7 +411,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return err
 	}
 	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
-		return errors.New("SIP listener failed")
+		return fmt.Errorf("SIP listener failed on %s (%s): %w", net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol, err)
 	}
 	if runtimeFile := os.Getenv("WHATSSIP_RUNTIME_FILE"); runtimeFile != "" {
 		status := struct {

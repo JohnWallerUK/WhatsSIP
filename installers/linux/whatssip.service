@@ -11,7 +11,7 @@ Environment=WHATSSIP_RUNTIME_FILE=/run/whatssip/connection.json
 Environment=WHATSSIP_SYSTEMD_RESTART=1
 EnvironmentFile=/etc/whatssip/whatssip.conf
 ExecStart=/usr/lib/whatssip/whatssip
-ExecStartPost=+/usr/lib/whatssip/firewall.py
+ExecStartPost=+/usr/lib/whatssip/firewall.py --startup ${MAINPID}
 ExecStopPost=+/usr/lib/whatssip/firewall.py --remove
 Restart=on-failure
 RestartSec=4

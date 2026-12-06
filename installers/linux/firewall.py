@@ -34,8 +34,13 @@ def remove_rules(status):
             ufw("--force", "delete", number)
 
 
-def connection():
+def connection(pid=None):
     for _ in range(100):
+        if pid is not None:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                raise ValueError("WhatsSIP exited before the SIP listener was ready.") from None
         try:
             fd = os.open(RUNTIME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
@@ -71,6 +76,12 @@ def rules(config):
 
 
 def main():
+    args = sys.argv[1:]
+    config = None
+    if args[:1] == ["--startup"]:
+        if len(args) != 2 or not args[1].isdigit() or int(args[1]) < 2:
+            raise ValueError("WhatsSIP exited before startup could be checked.")
+        config = connection(int(args[1]))
     if not os.path.isfile(UFW):
         return
     with open("/run/whatssip-ufw.lock", "a") as lock:
@@ -82,7 +93,7 @@ def main():
         if sys.argv[1:] == ["--remove"]:
             remove_rules(status)
             return
-        desired = list(rules(connection()))
+        desired = list(rules(config if config is not None else connection()))
         existing = {key for _, key, comment in status_rules(status) if comment != TAG}
         remove_rules(status)
         try:

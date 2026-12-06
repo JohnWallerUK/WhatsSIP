@@ -123,7 +123,7 @@ func TestDashboardFirstRunRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if devices := restored.snapshot().SIPDevices; devices == nil || devices.Default != "127.0.0.2" {
+	if devices := restored.snapshot().SIPDevices; devices == nil || devices.Default != "127.0.0.2" || devices.Bind != "127.0.0.1" {
 		t.Fatalf("an older backup ignored the supplied fallback SIP device: %+v", devices)
 	}
 	if !restored.snapshot().matchesAdmin(previousPassword) {

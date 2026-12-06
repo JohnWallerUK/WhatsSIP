@@ -280,9 +280,12 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 			if sipPort == 0 {
 				sipPort = connection.ports.SIP
 			}
-			bind, err := localIP(values.SIPDevices.Default)
-			if err == nil && !bind.IsLoopback() {
+			peer, err := localIP(values.SIPDevices.Default)
+			bind := netip.MustParseAddr("127.0.0.1")
+			if err == nil && !peer.IsLoopback() {
 				bind, err = selectSIPListeningAddress(values.SIPDevices.Default, sipPort)
+			} else if connection.address.IsLoopback() {
+				bind = connection.address
 			}
 			if err != nil {
 				return servicePorts{}, netip.Addr{}, err

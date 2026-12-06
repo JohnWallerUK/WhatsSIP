@@ -17,9 +17,12 @@ jobs:
           $installer = Join-Path $env:RUNNER_TEMP 'WhatsSIP.exe'
           Invoke-WebRequest -UseBasicParsing -Uri "$release/WhatsSIP.exe" -OutFile $installer
           $directory = Join-Path $env:SystemDrive 'WhatsSIP-CI'
-          & "$env:ProgramFiles\7-Zip\7z.exe" x $installer "-o$directory" -y | Out-Null
+          $extracted = Join-Path $env:RUNNER_TEMP 'whatssip-payload'
+          & "$env:ProgramFiles\7-Zip\7z.exe" x $installer "-o$extracted" -y | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'Cannot extract the released installer.' }
-          $payload = Join-Path $directory '$PLUGINSDIR'
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          Copy-Item -LiteralPath (Join-Path $extracted 'whatssip.exe') -Destination $directory
+          $payload = Join-Path $extracted '$PLUGINSDIR'
           $setup = Join-Path $payload 'service.ps1'
           $settings = Join-Path $env:RUNNER_TEMP 'whatssip-network.txt'
           $result = Join-Path $env:RUNNER_TEMP 'whatssip-dashboard.ini'
@@ -41,10 +44,12 @@ jobs:
             $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\WhatsSIP\WhatsSIP Dashboard.lnk'
             Get-ChildItem (Split-Path $shortcut) -Filter '*.lnk' -ErrorAction Stop | Select-Object -ExpandProperty Name
             $uninstall = Start-Process -FilePath $installer -ArgumentList '/S','/PURGE',"/D=$directory" -Wait -PassThru
-            if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed: $($uninstall.ExitCode)" }
+            if ($uninstall.ExitCode -notin @(0, 3010)) { throw "Uninstall failed: $($uninstall.ExitCode)" }
+          Write-Output "Uninstall exit code: $($uninstall.ExitCode)"
             if (Test-Path $data) { throw 'Uninstall did not purge the data.' }
             if (Get-Service -Name WhatsSIP,WhatsSIPFirewall -ErrorAction SilentlyContinue) { throw 'Uninstall left service registrations.' }
             if (Get-NetFirewallRule -Name 'WhatsSIP Web','WhatsSIP SIP','WhatsSIP Audio' -ErrorAction SilentlyContinue) { throw 'Uninstall left WhatsSIP rules.' }
+          if ($uninstall.ExitCode -eq 0 -and (Test-Path $directory)) { throw 'Uninstall left the program directory.' }
           } catch {
             if (Test-Path "$data\whatssip.log") { Get-Content "$data\whatssip.log" -Tail 40 }
             throw

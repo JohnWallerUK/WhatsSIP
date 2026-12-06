@@ -2,7 +2,7 @@
 import ipaddress
 import json
 import os
-import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -21,10 +21,28 @@ def ufw(*args):
     ).stdout
 
 
-def remove_rules(status):
-    pattern = r"^\[\s*(\d+)\].*\s# " + re.escape(TAG) + r"\s*$"
-    for number in reversed(re.findall(pattern, status, re.MULTILINE)):
-        ufw("--force", "delete", number)
+def configured_rules():
+    return [shlex.split(line)[1:] for line in ufw("show", "added").splitlines()
+            if line.startswith("ufw ")]
+
+
+def rule_key(rule):
+    if not rule or rule[0] != "allow":
+        return None
+    end = rule.index("comment") if "comment" in rule else len(rule)
+    start = 2 if rule[1:2] == ["in"] else 1
+    arguments = rule[start:end]
+    fields = dict(zip(arguments[::2], arguments[1::2]))
+    if len(arguments) == 8 and fields.keys() == {"from", "to", "port", "proto"}:
+        return (fields["from"].removesuffix("/32"), fields["to"].removesuffix("/32"),
+                fields["port"], fields["proto"])
+    return None
+
+
+def remove_rules(configured):
+    for rule in configured:
+        if rule[-2:] == ["comment", TAG]:
+            ufw("--force", "delete", *rule)
 
 
 def connection():
@@ -69,26 +87,21 @@ def main():
     with open("/run/whatssip-ufw.lock", "a") as lock:
         import fcntl
         fcntl.flock(lock, fcntl.LOCK_EX)
-        status = ufw("status", "numbered")
-        if not status.startswith("Status: active"):
-            return
+        configured = configured_rules()
         if sys.argv[1:] == ["--remove"]:
-            remove_rules(status)
+            remove_rules(configured)
+            return
+        if not ufw("status").startswith("Status: active"):
             return
         desired = list(rules(connection()))
-        remove_rules(status)
+        remove_rules(configured)
+        existing = {rule_key(rule) for rule in configured if rule[-2:] != ["comment", TAG]}
         try:
             for rule in desired:
-                # UFW can update a duplicate rule's comment. Leave an existing identical
-                # operator rule alone instead of taking ownership of it.
-                existing = subprocess.run(
-                    [UFW, "--dry-run", *rule[:-2]], env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
-                    stdout=subprocess.PIPE, text=True, check=True, timeout=15,
-                ).stdout
-                if "Skipping adding existing rule" not in existing:
+                if rule_key(rule) not in existing:
                     ufw(*rule)
         except (OSError, subprocess.SubprocessError):
-            remove_rules(ufw("status", "numbered"))
+            remove_rules(configured_rules())
             raise
 
 

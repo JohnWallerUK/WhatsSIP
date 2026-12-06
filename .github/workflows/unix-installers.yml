@@ -229,9 +229,11 @@ jobs:
           sudo ufw allow in proto udp from 192.168.50.20 to 192.168.50.10 port 5060 comment 'Existing test rule'
           sudo python3 installers/linux/firewall.py
           status=$(sudo ufw status numbered)
+          printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
           test "$(grep -c 'WhatsSIP managed' <<< "$status")" -eq 3
           sudo python3 installers/linux/firewall.py --remove
           status=$(sudo ufw status numbered)
+          printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
           ! grep -q 'WhatsSIP managed' <<< "$status"

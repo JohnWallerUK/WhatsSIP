@@ -22,7 +22,7 @@ export LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PAT
 install -d "$stage/DEBIAN" "$stage/usr/lib/whatssip" "$stage/lib/systemd/system" \
   "$stage/etc/whatssip" "$stage/usr/share/doc/whatssip-personal/licenses"
 cd "$project"
-go build -tags libsqlite3 -mod=readonly -trimpath -ldflags='-s -w' -o "$stage/usr/lib/whatssip/whatssip" .
+go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags='-s -w' -o "$stage/usr/lib/whatssip/whatssip" .
 install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip/libsqlite3.so.0"
 ln -s libsqlite3.so.0 "$stage/usr/lib/whatssip/libsqlite3.so"
 install -m 0644 installers/linux/whatssip.service "$stage/lib/systemd/system/"
@@ -34,7 +34,7 @@ notices="$stage/usr/share/doc/whatssip-personal/licenses"
 install -m 0644 LICENSE "$notices/whatssip-gpl-3.0"
 install -m 0644 "$sqlcipher_source/LICENSE.md" "$notices/sqlcipher.md"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$notices/go"
-go list -tags libsqlite3 -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . |
+go list -buildvcs=false -tags libsqlite3 -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . |
   sort -u > "$stage/modules"
 while read -r module revision source; do
   [ -n "$module" ] || continue

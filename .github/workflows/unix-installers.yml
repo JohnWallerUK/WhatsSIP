@@ -173,7 +173,17 @@ jobs:
           if-no-files-found: error
 
   linux:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            package: WhatsSIP.deb
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            package: WhatsSIP-arm64.deb
+    runs-on: ${{ matrix.runner }}
     container: debian:12
     steps:
       - name: Install build dependencies
@@ -198,10 +208,11 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)-1
+          version=$(cat VERSION)-2
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
-          package=dist/WhatsSIP.deb
-          mv "dist/whatssip_${version}_amd64.deb" "$package"
+          package="dist/${{ matrix.package }}"
+          mv "dist/whatssip_${version}_${{ matrix.arch }}.deb" "$package"
+          test "$(dpkg-deb -f "$package" Architecture)" = "${{ matrix.arch }}"
           test "$(dpkg-deb -f "$package" Version)" = "$version"
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
@@ -216,7 +227,22 @@ jobs:
           printf '\n# Migration check\n' >> /etc/whatssip/whatssip.conf
           touch /var/lib/whatssip/migration-check
           key_before=$(sha256sum /var/lib/whatssip/secrets/session-key)
-          sh install.sh install "$package"
+          mkdir /tmp/whatssip-test-bin
+          cat > /tmp/whatssip-test-bin/curl <<'CURL'
+          #!/bin/sh
+          set -eu
+          case "$*" in
+            *"/$WHATSSIP_TEST_ASSET.sha256")
+              sha256sum "$WHATSSIP_TEST_PACKAGE" | cut -d ' ' -f 1 ;;
+            *"/$WHATSSIP_TEST_ASSET")
+              while [ "$1" != -o ]; do shift; done
+              cp "$WHATSSIP_TEST_PACKAGE" "$2" ;;
+            *) printf 'Unexpected asset URL: %s\n' "$*" >&2; exit 1 ;;
+          esac
+          CURL
+          chmod +x /tmp/whatssip-test-bin/curl
+          PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET="${{ matrix.package }}" \
+            WHATSSIP_TEST_PACKAGE="$(realpath "$package")" sh install.sh install
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
           test -f /var/lib/whatssip/migration-check
@@ -274,14 +300,18 @@ jobs:
           test ! -e /var/lib/whatssip
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-amd64
+          name: linux-${{ matrix.arch }}
           path: |
             dist/*.deb
             install.sh
           if-no-files-found: error
 
   linux-firewall:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify scoped UFW rules and cleanup
@@ -313,17 +343,25 @@ jobs:
 
   linux-systemd:
     needs: linux
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: linux-amd64
+          name: linux-${{ matrix.arch }}
           path: /tmp/whatssip-package
       - name: Install and verify the real systemd service
         shell: bash
         run: |
           set -euo pipefail
-          package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
+          package=$(find /tmp/whatssip-package -type f -name 'WhatsSIP*.deb')
           python3 - <<'PY' &
           import signal
           import socket
@@ -417,7 +455,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y expect ufw
-          package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
+          package=$(find /tmp/whatssip-package -type f -name 'WhatsSIP*.deb')
           setup=$(find /tmp/whatssip-package -type f -name install.sh)
           expect -f - "$setup" "$package" <<'EXPECT'
           set timeout 90

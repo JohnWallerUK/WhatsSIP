@@ -8,17 +8,18 @@
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
 - [Debian amd64 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
+- [Debian arm64 installer for 64-bit Raspberry Pi OS](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Headless Debian setup
 
-Open a terminal on the Debian amd64 machine and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
+Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. Setup picks the package for your architecture. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
 curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```
 
-Run these commands from the folder where you downloaded the script.
+Run these commands from the folder where you downloaded the script. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.
 
 | Task | Command |
 | --- | --- |
@@ -34,7 +35,7 @@ On supported Debian packages, interactive setup offers optional Fail2Ban protect
 
 On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. On a fresh install, open the regular Dashboard address to create the admin password. If you installed over SSH, open the Dashboard from that same computer within 15 minutes. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. During interactive installation, the script checks UFW and offers to install it if it is missing. WhatsSIP manages SIP, audio, and Dashboard rules when UFW is active.
 
-[Download the Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download the script](https://whatssip.waller.uk/install.sh)
+[Download for amd64](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download for arm64](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb) · [Download the script](https://whatssip.waller.uk/install.sh)
 
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
 
@@ -43,7 +44,7 @@ An open-source, experimental bridge for incoming WhatsApp voice calls. One Go pr
 | Platform | Personal prototype |
 | --- | --- |
 | Umbrel | Docker Compose deployment used for live call tests |
-| Debian Linux (amd64) | Native v0.1.12 package. Install, Dashboard startup, encrypted backup and restore, and uninstall were exercised in CI. |
+| Debian Linux (amd64 and arm64) | Native packages. CI covers installation, Dashboard startup, encrypted backup and restore, firewall setup, and uninstall. Raspberry Pi hardware testing is pending. |
 | Windows (x64) | Unsigned v0.1.12 installer. Clean install, upgrade, encrypted backup restore, firewall updates, and uninstall were tested on Windows. |
 | macOS 15+ | Apple Silicon and Intel service installers passed installation and dashboard startup on GitHub runners. Live calls still need testing. |
 

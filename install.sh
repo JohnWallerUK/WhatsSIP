@@ -149,6 +149,21 @@ done
 case "${1:-}" in
   install)
     [ "$#" -le 2 ] || usage
+    if ! architecture=$(dpkg --print-architecture 2>/dev/null); then
+      printf 'This installer requires a Debian-based Linux system.\n' >&2
+      exit 1
+    fi
+    case "$architecture" in
+      amd64) asset=WhatsSIP.deb ;;
+      arm64) asset=WhatsSIP-arm64.deb ;;
+      *)
+        printf 'WhatsSIP supports amd64 and arm64 Debian-based Linux. This system reports %s.\n' "$architecture" >&2
+        if [ "$architecture" = armhf ]; then
+          printf 'On a compatible Raspberry Pi, use 64-bit Raspberry Pi OS.\n' >&2
+        fi
+        exit 1
+        ;;
+    esac
     if [ "$#" -eq 2 ]; then
       package=$2
       if [ ! -f "$package" ]; then
@@ -161,8 +176,8 @@ case "${1:-}" in
       trap 'rm -f -- "$download_dir/WhatsSIP.deb"; rmdir -- "$download_dir"' EXIT
       package="$download_dir/WhatsSIP.deb"
       release=https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download
-      curl --proto '=https' -fsSL --retry 3 -o "$package" "$release/WhatsSIP.deb"
-      checksum=$(curl --proto '=https' -fsSL --retry 3 "$release/WhatsSIP.deb.sha256")
+      curl --proto '=https' -fsSL --retry 3 -o "$package" "$release/$asset"
+      checksum=$(curl --proto '=https' -fsSL --retry 3 "$release/$asset.sha256")
       printf '%s\n' "$checksum" | grep -Eq '^[0-9a-f]{64}$' || { printf 'Invalid package checksum.\n' >&2; exit 1; }
       printf '%s  %s\n' "$checksum" "$package" | sha256sum -c -
       chmod 0755 "$download_dir"
@@ -177,6 +192,11 @@ case "${1:-}" in
         ;;
     esac
     package_id=$(dpkg-deb -f "$package" Package)
+    package_architecture=$(dpkg-deb -f "$package" Architecture)
+    if [ "$package_architecture" != "$architecture" ]; then
+      printf 'This package is for %s. Download the WhatsSIP package for %s.\n' "$package_architecture" "$architecture" >&2
+      exit 1
+    fi
     package_version=$(dpkg-deb -f "$package" Version)
     installed_version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package_id" 2>/dev/null || true)
     if [ -t 0 ]; then check_ufw; fi

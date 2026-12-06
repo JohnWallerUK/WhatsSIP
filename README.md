@@ -2,11 +2,11 @@
 
 ## Downloads
 
-- [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP.exe)
-- [macOS 15+ service beta for Apple Silicon](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-arm64-preview3.pkg)
-- [macOS 15+ service beta for Intel](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-amd64-preview3.pkg)
+- [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
+- [macOS 15+ Apple Silicon installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.11-macos-arm64.pkg)
+- [macOS 15+ Intel installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.11-macos-amd64.pkg)
 - [Debian amd64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
-- [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
+- [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Headless Debian setup
 

@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-  printf 'Usage: %s install [PACKAGE.deb] | uninstall [--backup FILE | --purge] | backup FILE | restore FILE [SIP_IP|--local-only]\n' "$0" >&2
+  printf 'Usage: %s install [PACKAGE.deb] | uninstall [--backup FILE | --purge] | backup FILE | restore FILE [SIP_IP|--local-only] [--available-ports]\n' "$0" >&2
   exit 2
 }
 
@@ -59,7 +59,12 @@ while [ "$#" -eq 0 ]; do
     3)
       printf 'Backup file to restore: '
       IFS= read -r file || exit 0
-      if [ -n "$file" ]; then set -- restore "$file"; fi
+      if [ -n "$file" ]; then
+        printf 'Use a free port if a port from the backup is busy? [y/N] '
+        IFS= read -r free_ports || exit 0
+        set -- restore "$file"
+        case "$free_ports" in y|Y|yes|YES) set -- "$@" --available-ports ;; esac
+      fi
       ;;
     4)
       printf '\nUninstall WhatsSIP\n\n'
@@ -194,7 +199,7 @@ case "${1:-}" in
     if [ "$1" = backup ]; then
       [ "$#" -eq 2 ] || usage
     else
-      [ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage
+      [ "$#" -ge 2 ] && [ "$#" -le 4 ] || usage
     fi
     command -v python3 >/dev/null || { printf 'Install Python 3 to use backup and restore.\n' >&2; exit 1; }
     python3 -c "$(cat <<'PYTHON'
@@ -297,9 +302,10 @@ try:
             print(f"Encrypted backup written to {path}")
         else:
             fields["replace"] = "yes"
-            if sip_options:
-                option = sip_options[0]
-                if option == "--local-only":
+            for option in sip_options:
+                if option == "--available-ports":
+                    fields["restore-free-ports"] = "yes"
+                elif option == "--local-only":
                     fields["restore-local-only"] = "yes"
                 else:
                     fields["restore-sip-device"] = option

@@ -197,7 +197,7 @@ func (b *backupManager) download(ctx context.Context, lists backupLists, ports s
 	return sealBackup(backupPayload{Database: data, Key: key, Lists: lists, Installation: b.backupInstallationID()}, passphrase)
 }
 
-func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphrase string, connection dashboardConnection, fallbackDevice string, keepLocalOnly bool) (servicePorts, netip.Addr, error) {
+func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphrase string, connection dashboardConnection, fallbackDevice string, keepLocalOnly, useFreePorts bool) (servicePorts, netip.Addr, error) {
 	data, err := unsealBackup(blob, passphrase)
 	if err != nil {
 		return servicePorts{}, netip.Addr{}, err
@@ -261,11 +261,6 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 		}
 	}
 	ports := values.Ports
-	if ports != (servicePorts{}) {
-		if err := connection.checkPorts(ports, connection.address); err != nil {
-			return servicePorts{}, netip.Addr{}, err
-		}
-	}
 
 	targetBind := connection.address
 	if b.activeDevices != nil {
@@ -310,13 +305,17 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 			return servicePorts{}, netip.Addr{}, errors.New("No LAN SIP device is configured for this restore. Enter the phone or PBX IP address or select Keep SIP local to this PC.")
 		}
 	}
-	if targetBind != connection.address {
-		targetPorts := ports
-		if targetPorts == (servicePorts{}) {
-			targetPorts = connection.ports
-		}
-		if err := connection.checkPorts(targetPorts, targetBind); err != nil {
+	targetPorts := ports
+	if targetPorts == (servicePorts{}) {
+		targetPorts = connection.ports
+	}
+	if targetPorts != (servicePorts{}) {
+		selected, err := connection.restorePorts(targetPorts, targetBind, useFreePorts)
+		if err != nil {
 			return servicePorts{}, netip.Addr{}, err
+		}
+		if selected != targetPorts || ports != (servicePorts{}) {
+			ports, values.Ports = selected, selected
 		}
 	}
 	if err := checkManagedFirewall(ctx); err != nil {

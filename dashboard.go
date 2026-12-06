@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
@@ -607,7 +608,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			}
 			data, _ := r.Context().Value(restoreDataKey{}).([]byte)
 			ports, restoredAddress, err := backup.prepareRestore(r.Context(), data, passphrase, connection,
-				strings.TrimSpace(r.PostForm.Get("restore-sip-device")), r.PostForm.Get("restore-local-only") == "yes")
+				strings.TrimSpace(r.PostForm.Get("restore-sip-device")), r.PostForm.Get("restore-local-only") == "yes", r.PostForm.Get("restore-free-ports") == "yes")
 			if err != nil {
 				show(400, "Restore could not be prepared. "+err.Error())
 				return
@@ -629,6 +630,9 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				setupRestoring = true
 			}
 			message := "The backup is ready. WhatsSIP is restarting to apply it. Sign in with the credentials from the backup."
+			if ports.SIP != 0 && ports.SIP != connection.ports.SIP {
+				message += fmt.Sprintf(" The SIP port after restart will be %d.", ports.SIP)
+			}
 			if restoredAddress.IsLoopback() && managedFirewallEnabled() {
 				message += " SIP is local to this PC. Add a network SIP device in the Dashboard to create inbound firewall rules."
 			}

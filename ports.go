@@ -9,6 +9,9 @@ import (
 	"syscall"
 )
 
+var errWebPortBusy = errors.New("The web port is unavailable.")
+var errSIPPortBusy = errors.New("The SIP port is unavailable.")
+
 type servicePorts struct {
 	Web int
 	SIP int
@@ -34,13 +37,16 @@ func (p servicePorts) checkAvailableAt(current servicePorts, webAddress, sipAddr
 	if err := p.validate(); err != nil {
 		return err
 	}
-	if (p.Web != current.Web && p.Web == current.SIP) || (p.SIP != current.SIP && p.SIP == current.Web) {
-		return errors.New("Move one service to a free port before reusing its old port.")
+	if p.Web != current.Web && p.Web == current.SIP {
+		return errWebPortBusy
+	}
+	if p.SIP != current.SIP && p.SIP == current.Web {
+		return errSIPPortBusy
 	}
 	if p.Web != current.Web {
 		listener, err := net.Listen("tcp4", net.JoinHostPort(webAddress.String(), strconv.Itoa(p.Web)))
 		if err != nil {
-			return errors.New("The web port is unavailable.")
+			return errWebPortBusy
 		}
 		defer listener.Close()
 	}
@@ -49,13 +55,13 @@ func (p servicePorts) checkAvailableAt(current servicePorts, webAddress, sipAddr
 		if sipProtocol == "udp" {
 			listener, err := net.ListenPacket("udp4", target)
 			if err != nil {
-				return errors.New("The SIP port is unavailable.")
+				return errSIPPortBusy
 			}
 			defer listener.Close()
 		} else {
 			listener, err := net.Listen("tcp4", target)
 			if err != nil {
-				return errors.New("The SIP port is unavailable.")
+				return errSIPPortBusy
 			}
 			defer listener.Close()
 		}

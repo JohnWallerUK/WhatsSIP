@@ -46,6 +46,7 @@
           <label>Phone or PBX IP if missing from backup<input name="restore-sip-device" inputmode="decimal" maxlength="15"><small>Used if the backup has no LAN SIP device. A LAN device saved in the backup takes precedence.</small></label>
           <label class="inline-choice"><input name="restore-local-only" type="checkbox" value="yes"> Keep SIP local to this PC if there is no LAN device</label>
           {{end}}
+          <label class="inline-choice"><input type="checkbox" name="restore-free-ports" value="yes"> Use a free port if a saved port is busy</label>
           <label class="inline-choice"><input name="replace" type="checkbox" value="yes" required> Replace current WhatsSIP data</label>
           <button id="restore-submit"{{if not .SetupAuthorized}} disabled{{end}}>Restore and restart</button>
         </form>

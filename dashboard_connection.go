@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -52,6 +53,39 @@ func (c dashboardConnection) checkPorts(ports servicePorts, sipAddress netip.Add
 		}
 	}
 	return ports.checkAvailableAt(current, c.webAddress(sipAddress), sipAddress, c.sipProtocol)
+}
+
+func (c dashboardConnection) restorePorts(ports servicePorts, sipAddress netip.Addr, useFreePorts bool) (servicePorts, error) {
+	nextWeb, nextSIP := 18443, 15061
+	for {
+		err := c.checkPorts(ports, sipAddress)
+		if err == nil {
+			return ports, nil
+		}
+		if !errors.Is(err, errWebPortBusy) && !errors.Is(err, errSIPPortBusy) {
+			return servicePorts{}, err
+		}
+		if !useFreePorts {
+			return servicePorts{}, fmt.Errorf("%w Select Use a free port if a saved port is busy, then choose the backup again and retry.", err)
+		}
+		if errors.Is(err, errWebPortBusy) {
+			if nextWeb == ports.SIP {
+				nextWeb++
+			}
+			if nextWeb > 18482 {
+				return servicePorts{}, errors.New("No alternate Dashboard port is available between 18443 and 18482.")
+			}
+			ports.Web, nextWeb = nextWeb, nextWeb+1
+		} else {
+			if nextSIP == ports.Web {
+				nextSIP++
+			}
+			if nextSIP > 15100 {
+				return servicePorts{}, errors.New("No alternate SIP port is available between 15061 and 15100.")
+			}
+			ports.SIP, nextSIP = nextSIP, nextSIP+1
+		}
+	}
 }
 
 func (c dashboardConnection) tlsConfig() (*tls.Config, error) {

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -74,7 +76,7 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	connection := dashboardConnection{ports: ports, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp"}
-	if got, _, err := manager.prepareRestore(ctx, blob, passphrase, connection, "", true); err != nil || got != ports {
+	if got, _, err := manager.prepareRestore(ctx, blob, passphrase, connection, "", true, false); err != nil || got != ports {
 		t.Fatalf("stage restore: %v, %v", got, err)
 	}
 	var marker string
@@ -150,5 +152,37 @@ func addFixtureWhatsAppDevice(t *testing.T, ctx context.Context, db *sql.DB) {
 	}
 	if err := device.Save(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRestoreCanUseFreePorts(t *testing.T) {
+	web, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Close()
+	sip, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sip.Close()
+	occupied := servicePorts{Web: web.Addr().(*net.TCPAddr).Port, SIP: sip.LocalAddr().(*net.UDPAddr).Port}
+	if occupied.Web == occupied.SIP {
+		t.Skip("TCP and UDP received the same ephemeral port")
+	}
+	address := netip.MustParseAddr("127.0.0.1")
+	connection := dashboardConnection{address: address, sipProtocol: "udp"}
+	if _, err := connection.restorePorts(occupied, address, false); !errors.Is(err, errWebPortBusy) {
+		t.Fatalf("restore without permission returned %v", err)
+	}
+	selected, err := connection.restorePorts(occupied, address, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.Web < 18443 || selected.Web > 18482 || selected.SIP < 15061 || selected.SIP > 15100 {
+		t.Fatalf("unexpected replacement ports: %+v", selected)
+	}
+	if err := connection.checkPorts(selected, address); err != nil {
+		t.Fatalf("replacement ports are unavailable: %v", err)
 	}
 }

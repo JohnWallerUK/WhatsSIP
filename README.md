@@ -4,10 +4,10 @@
 
 [Browse installer files](downloads/)
 
-- [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
-- [macOS 15+ Apple Silicon installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.11-macos-arm64.pkg)
-- [macOS 15+ Intel installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.11-macos-amd64.pkg)
-- [Debian amd64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.11/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
+- [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
+- [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
+- [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
+- [Debian amd64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Headless Debian setup
@@ -41,8 +41,8 @@ An open-source, experimental bridge for incoming WhatsApp voice calls. One Go pr
 | Platform | Personal prototype |
 | --- | --- |
 | Umbrel | Docker Compose deployment used for live call tests |
-| Debian Linux (amd64) | Native v0.1.11 package. Install, Dashboard startup, encrypted backup and restore, and uninstall were exercised in CI. |
-| Windows (x64) | Unsigned v0.1.11 installer. Clean install, upgrade, encrypted backup restore, firewall updates, and uninstall were tested on Windows. |
+| Debian Linux (amd64) | Native v0.1.12 package. Install, Dashboard startup, encrypted backup and restore, and uninstall were exercised in CI. |
+| Windows (x64) | Unsigned v0.1.12 installer. Clean install, upgrade, encrypted backup restore, firewall updates, and uninstall were tested on Windows. |
 | macOS 15+ | Apple Silicon and Intel service installers passed installation and dashboard startup on GitHub runners. Live calls still need testing. |
 
 The planned Business edition depends on an official WhatsApp Business Calling integration. That integration is pending.

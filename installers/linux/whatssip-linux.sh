@@ -17,13 +17,13 @@ run_as_root() {
 case "${1:-}" in
   install)
     [ "$#" -le 2 ] || usage
-    script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-    package=${2:-"$script_dir/WhatsSIP.deb"}
-    if [ ! -f "$package" ]; then
-      if [ "$#" -eq 2 ]; then
+    if [ "$#" -eq 2 ]; then
+      package=$2
+      if [ ! -f "$package" ]; then
         printf 'Package not found: %s\n' "$package" >&2
         exit 1
       fi
+    else
       command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
       download_dir=$(mktemp -d)
       trap 'rm -f -- "$download_dir/WhatsSIP.deb"; rmdir -- "$download_dir"' EXIT

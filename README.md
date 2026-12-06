@@ -25,6 +25,7 @@ Run these commands from the folder where you downloaded the script.
 | Install a local package | `sh ./install.sh install ./WhatsSIP.deb` |
 | Back up | `sh ./install.sh backup whatssip.wsbackup` |
 | Restore | `sh ./install.sh restore whatssip.wsbackup` |
+| Restore and allow a free port if a saved port is busy | `sh ./install.sh restore whatssip.wsbackup --available-ports` |
 | Uninstall and keep your data | `sh ./install.sh uninstall` |
 | Back up, then uninstall | `sh ./install.sh uninstall --backup whatssip.wsbackup` |
 | Uninstall and delete local data after confirmation | `sh ./install.sh uninstall --purge` |

@@ -202,6 +202,12 @@ case "${1:-}" in
       [ "$#" -ge 2 ] && [ "$#" -le 4 ] || usage
     fi
     command -v python3 >/dev/null || { printf 'Install Python 3 to use backup and restore.\n' >&2; exit 1; }
+    if [ -z "${WHATSSIP_DASHBOARD_PORT:-}" ]; then
+      dashboard_port=$(run_as_root python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["webPort"])' 2>/dev/null || true)
+      if [ -n "$dashboard_port" ]; then
+        export WHATSSIP_DASHBOARD_PORT="$dashboard_port"
+      fi
+    fi
     python3 -c "$(cat <<'PYTHON'
 import getpass
 import http.cookiejar
@@ -217,9 +223,12 @@ from uuid import uuid4
 
 class FormToken(HTMLParser):
     value = None
+    next_address = None
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "a" and attrs.get("class") == "button":
+            self.next_address = attrs.get("href")
         if tag == "input" and attrs.get("name") == "token":
             self.value = attrs.get("value")
 
@@ -313,7 +322,11 @@ try:
             with request("/restore", body, content_type) as response:
                 if response.status != 202:
                     raise ValueError("The Dashboard did not accept the restore.")
+                result = FormToken()
+                result.feed(response.read().decode())
             print("Restore accepted. WhatsSIP will restart to apply it.")
+            if result.next_address:
+                print(f"Dashboard after restart: {result.next_address}")
     finally:
         try:
             request("/logout", {"token": parser.value}).close()

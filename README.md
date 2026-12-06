@@ -5,7 +5,7 @@
 - [Windows x64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP.exe)
 - [macOS 15+ service beta for Apple Silicon](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-arm64-preview3.pkg)
 - [macOS 15+ service beta for Intel](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-macos-amd64-preview3.pkg)
-- [Debian amd64 preview](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/whatssip-personal_0.1.0.preview4_amd64.deb)
+- [Debian amd64 installer (v0.1.11)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-0.1.11-linux-amd64.deb) · [Headless install script](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Linux.sh)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/tag/v0.1.0-preview)
 
 An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
@@ -15,11 +15,23 @@ An open-source, experimental bridge for incoming WhatsApp voice calls. One Go pr
 | Platform | Personal prototype |
 | --- | --- |
 | Umbrel | Docker Compose deployment used for live call tests |
-| Debian Linux (amd64) | Native package built and smoke-tested. Full system installation still needs testing. |
+| Debian Linux (amd64) | Native v0.1.11 package. Install, Dashboard startup, encrypted backup and restore, and uninstall were exercised in CI. |
 | Windows (x64) | Unsigned v0.1.11 installer. Clean install, upgrade, encrypted backup restore, firewall updates, and uninstall were tested on Windows. |
 | macOS 15+ | Apple Silicon and Intel service installers passed installation and dashboard startup on GitHub runners. Live calls still need testing. |
 
 The planned Business edition depends on an official WhatsApp Business Calling integration. That integration is pending.
+
+## Headless Debian setup
+
+[Download WhatsSIP Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-0.1.11-linux-amd64.deb) · [Headless install script](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Linux.sh)
+
+Download and run the script from a shell on the Linux PC.
+
+```sh
+curl -fsSLo WhatsSIP-Linux.sh https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.0-preview/WhatsSIP-Linux.sh && sh ./WhatsSIP-Linux.sh install
+```
+
+The script also supports `backup FILE.wsbackup`, `restore FILE.wsbackup` and `uninstall`. These commands use the local Dashboard for encrypted backups and preserve application data on uninstall. On systems with active UFW, WhatsSIP manages SIP and audio rules for the configured private device addresses.
 
 ## Before you pair an account
 

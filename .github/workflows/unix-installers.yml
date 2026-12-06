@@ -261,3 +261,29 @@ jobs:
           printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
           ! grep -q 'WhatsSIP managed' <<< "$status"
+
+  linux-systemd:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-amd64
+          path: /tmp/whatssip-package
+      - name: Install and verify the real systemd service
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
+          sudo apt-get install -y "$package"
+          sudo systemctl is-enabled whatssip.service
+          sudo systemctl is-active whatssip.service
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
+          grep -qi 'sign in' /tmp/whatssip-systemd.html
+          sudo systemctl restart whatssip.service
+          sudo systemctl is-active whatssip.service
+      - name: Show startup logs on failure
+        if: failure()
+        run: |
+          sudo systemctl --no-pager --full status whatssip.service || true
+          sudo journalctl --no-pager -u whatssip.service -n 50 || true

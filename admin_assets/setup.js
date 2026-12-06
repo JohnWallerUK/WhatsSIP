@@ -3,6 +3,12 @@
   const params = new URLSearchParams(location.search);
   const field = document.getElementById("setup-code");
   if (!field) {
+    const passwordView = document.querySelector("[data-linux-setup]");
+    const restoreView = document.getElementById("setup-restore-view");
+    if (passwordView && restoreView && params.get("setup") === "restore") {
+      passwordView.hidden = true;
+      restoreView.hidden = false;
+    }
     sessionStorage.removeItem(storageKey);
     const loginView = document.getElementById("login-view");
     if (loginView && params.get("view") === "backup") loginView.value = "backup";

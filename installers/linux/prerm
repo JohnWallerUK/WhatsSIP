@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+if [ "$1" = remove ]; then
+  rm -f -- /run/whatssip-admin-setup
+fi
+
 if [ -d /run/systemd/system ]; then
   case "$1" in
     remove) systemctl disable --now whatssip.service ;;

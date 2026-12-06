@@ -13,7 +13,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,19 +60,20 @@ type liveStatus struct {
 const appVersion = "0.1.11"
 
 type dashboardView struct {
-	SetupPending  bool
-	LinuxSetup    bool
-	Version       string
-	GlobalDND     dndSchedule
-	CanBackup     bool
-	BackupOverTLS bool
-	BackupOpen    bool
-	AllowAll      bool
-	Blocked       []caller
-	BlockWarning  bool
-	Ports         servicePorts
-	ShowPorts     bool
-	NextAddress   string
+	SetupPending    bool
+	LinuxSetup      bool
+	SetupAuthorized bool
+	Version         string
+	GlobalDND       dndSchedule
+	CanBackup       bool
+	BackupOverTLS   bool
+	BackupOpen      bool
+	AllowAll        bool
+	Blocked         []caller
+	BlockWarning    bool
+	Ports           servicePorts
+	ShowPorts       bool
+	NextAddress     string
 
 	FormToken             string
 	MFAEnabled            bool
@@ -201,12 +201,36 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	}
 	localSetup := func(r *http.Request) bool {
 		remote, err := netip.ParseAddrPort(r.RemoteAddr)
-		return err == nil && (remote.Addr().Unmap().IsLoopback() || remote.Addr().Unmap() == connection.address || lanAdmin(r, remote.Addr().Unmap()))
+		if err != nil {
+			return false
+		}
+		ip := remote.Addr().Unmap()
+		if ip.IsLoopback() {
+			if !connection.localAdmin {
+				return true
+			}
+			host := (&url.URL{Host: r.Host}).Hostname()
+			address, err := netip.ParseAddr(host)
+			return strings.EqualFold(host, "localhost") || err == nil && address.IsLoopback()
+		}
+		if !connection.localAdmin {
+			return ip == connection.address || lanAdmin(r, ip)
+		}
+		if !lanAdmin(r, ip) {
+			return false
+		}
+		const grant = "/run/whatssip-admin-setup"
+		info, err := os.Stat(grant)
+		if err != nil || time.Since(info.ModTime()) < 0 || time.Since(info.ModTime()) > 15*time.Minute {
+			return false
+		}
+		allowed, err := os.ReadFile(grant)
+		return err == nil && strings.TrimSpace(string(allowed)) == ip.String()
 	}
 	renderLogin := func(w http.ResponseWriter, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: runtime.GOOS == "linux" && os.Getenv("WHATSSIP_DEBIAN_SETUP") == "1", CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
+		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, SetupAuthorized: connection.localAdmin && localSetup(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
 		}
@@ -259,7 +283,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				renderLogin(w, http.StatusTooManyRequests, "Too many setup attempts. Try again in a moment.")
 				return
 			}
-			if err := passwords.change(r.PostForm.Get("setup-code"), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), "", nil); err != nil {
+			if err := passwords.changePassword(r.PostForm.Get("setup-code"), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), "", nil, connection.localAdmin); err != nil {
 				renderLogin(w, http.StatusBadRequest, err.Error())
 				return
 			}
@@ -542,7 +566,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 					show(http.StatusForbidden, "Open Restore from backup on the local WhatsSIP Dashboard.")
 					return
 				}
-				if !mfaLoginLimit.Allow() || !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code")) {
+				if !mfaLoginLimit.Allow() || (!connection.localAdmin && !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code"))) {
 					show(http.StatusUnauthorized, "Check the Dashboard setup code and try again.")
 					return
 				}

@@ -194,7 +194,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if adminPassword == "" {
 		adminPassword = setupCode
 	}
-	passwords, err := loadAdminPasswords(ctx, db, filepath.Join(config, "credentials.json"), user, adminPassword, sipPassword)
+	newLinuxSetup := linuxSetup && adminPassword == ""
+	if newLinuxSetup {
+		adminPassword = rand.Text()
+	}
+	passwords, err := loadAdminPasswordsForSetup(ctx, db, filepath.Join(config, "credentials.json"), user, adminPassword, sipPassword, newLinuxSetup)
 	if err != nil {
 		return errors.New("could not load encrypted admin settings")
 	}

@@ -9,11 +9,10 @@ if [ "$1" = configure ]; then
     adduser --system --group --home "$data" --no-create-home whatssip
   fi
   install -d -o whatssip -g whatssip -m 0700 "$data" "$data/state" "$data/config" "$data/secrets" "$data/tls"
+  fresh=0
   if [ ! -s "$data/state/session.db" ]; then
-    for name in session-key admin-setup-code; do
-      if [ "$name" = admin-setup-code ] && [ -e "$data/secrets/admin-password" ]; then
-        continue
-      fi
+    fresh=1
+    for name in session-key; do
       target="$data/secrets/$name"
       if [ ! -e "$target" ]; then
         temporary=$(mktemp "$data/secrets/.$name.XXXXXX")

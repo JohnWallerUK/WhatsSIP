@@ -113,14 +113,15 @@ case "${1:-}" in
         printf 'Could not read the Dashboard address. Check the service with: sudo systemctl status whatssip\n'
         ;;
     esac
-    if run_as_root test -s /var/lib/whatssip/secrets/admin-setup-code; then
-      if setup_url=$(run_as_root whatssip-setup-url 2>/dev/null); then
-        printf '\nOpen this private setup link in your browser to create your admin password.\n'
-        printf '  %s\n' "$setup_url"
-      else
-        printf '\nTo open Dashboard setup, run: sudo whatssip-setup-url\n'
+    if [ -n "${SSH_CONNECTION:-}" ]; then
+      client=${SSH_CONNECTION%% *}
+      if run_as_root whatssip-allow-setup "$client" 2>/dev/null; then
+        printf 'For a fresh install, open the Dashboard from this computer within 15 minutes to create your admin password.\n'
       fi
-    elif run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
+    else
+      printf 'On a fresh install, create the admin password in the Dashboard on this Linux PC.\n'
+    fi
+    if run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
       printf 'For a new installation, read the initial admin password on the server with:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-password\n'
     fi

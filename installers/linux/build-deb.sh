@@ -26,7 +26,7 @@ go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags='-s -
 install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip/libsqlite3.so.0"
 ln -s libsqlite3.so.0 "$stage/usr/lib/whatssip/libsqlite3.so"
 install -m 0755 installers/linux/firewall.py "$stage/usr/lib/whatssip/"
-install -Dm0755 installers/linux/setup-url.py "$stage/usr/bin/whatssip-setup-url"
+install -Dm0755 installers/linux/allow-setup.py "$stage/usr/bin/whatssip-allow-setup"
 install -m 0644 installers/linux/whatssip.service "$stage/lib/systemd/system/"
 install -m 0644 installers/linux/whatssip.conf "$stage/etc/whatssip/"
 install -Dm0644 installers/linux/uk.waller.WhatsSIP.desktop "$stage/usr/share/applications/uk.waller.WhatsSIP.desktop"

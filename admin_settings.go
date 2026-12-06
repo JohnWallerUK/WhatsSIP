@@ -22,20 +22,21 @@ import (
 const sipRealm = "WhatsSIP"
 
 type passwordValues struct {
-	SIPDevices     *sipDevices                  `json:",omitempty"`
-	DND            map[string]dndSchedule       `json:",omitempty"`
-	DNDHistory     map[string][]dndHistoryEntry `json:",omitempty"`
-	Ports          servicePorts
-	AllowAllCalls  bool `json:",omitempty"`
-	Admin          [32]byte
-	AdminSalt      [16]byte
-	SIPFingerprint [32]byte
-	SIPUser        string
-	SIP256         string
-	SIPMD5         string
-	AccountSIP     map[string]accountSIP `json:",omitempty"`
-	MFA            adminMFA
-	MFAVersion     [16]byte
+	AdminSetupPending bool                         `json:",omitempty"`
+	SIPDevices        *sipDevices                  `json:",omitempty"`
+	DND               map[string]dndSchedule       `json:",omitempty"`
+	DNDHistory        map[string][]dndHistoryEntry `json:",omitempty"`
+	Ports             servicePorts
+	AllowAllCalls     bool `json:",omitempty"`
+	Admin             [32]byte
+	AdminSalt         [16]byte
+	SIPFingerprint    [32]byte
+	SIPUser           string
+	SIP256            string
+	SIPMD5            string
+	AccountSIP        map[string]accountSIP `json:",omitempty"`
+	MFA               adminMFA
+	MFAVersion        [16]byte
 }
 
 type adminPasswords struct {
@@ -63,7 +64,7 @@ func (p *adminPasswords) beginSetup(code, path string) {
 func (p *adminPasswords) setupPending() bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return p.setupCodePath != "" && p.values.Admin == p.setupCredential
+	return p.values.AdminSetupPending || p.setupCodePath != "" && p.values.Admin == p.setupCredential
 }
 
 func (v passwordValues) matchesAdmin(input string) bool {
@@ -98,6 +99,10 @@ func validNewPassword(value string) bool {
 }
 
 func (p *adminPasswords) change(current, replacement, confirmation, sipUser string, sip *registrar) error {
+	return p.changePassword(current, replacement, confirmation, sipUser, sip, false)
+}
+
+func (p *adminPasswords) changePassword(current, replacement, confirmation, sipUser string, sip *registrar, setup bool) error {
 	if replacement != confirmation {
 		return errors.New("The new passwords do not match.")
 	}
@@ -106,7 +111,7 @@ func (p *adminPasswords) change(current, replacement, confirmation, sipUser stri
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.values.matchesAdmin(current) {
+	if (setup && !(p.values.AdminSetupPending || p.setupCodePath != "" && p.values.Admin == p.setupCredential)) || (!setup && !p.values.matchesAdmin(current)) {
 		return errors.New("The current admin password is incorrect.")
 	}
 	next := p.values
@@ -122,6 +127,7 @@ func (p *adminPasswords) change(current, replacement, confirmation, sipUser stri
 		}
 	}
 	if sip == nil {
+		next.AdminSetupPending = false
 		if err := next.setAdmin(replacement); err != nil {
 			return errors.New("Could not generate a password salt.")
 		}
@@ -189,6 +195,10 @@ func (p *adminPasswords) persist(ctx context.Context, values passwordValues) err
 }
 
 func loadAdminPasswords(ctx context.Context, db *sql.DB, legacyPath, user, admin, sip string) (*adminPasswords, error) {
+	return loadAdminPasswordsForSetup(ctx, db, legacyPath, user, admin, sip, false)
+}
+
+func loadAdminPasswordsForSetup(ctx context.Context, db *sql.DB, legacyPath, user, admin, sip string, setup bool) (*adminPasswords, error) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS whatssip_credentials (id INTEGER PRIMARY KEY CHECK(id=1), value BLOB NOT NULL)`); err != nil {
 		return nil, err
 	}
@@ -211,6 +221,7 @@ func loadAdminPasswords(ctx context.Context, db *sql.DB, legacyPath, user, admin
 	if migrate {
 		switch {
 		case values.Admin == ([32]byte{}):
+			values.AdminSetupPending = setup
 			if !validNewPassword(admin) {
 				return nil, errors.New("valid initial admin password is required")
 			}

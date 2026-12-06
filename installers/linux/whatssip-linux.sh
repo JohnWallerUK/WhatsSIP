@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-  printf 'Usage: %s install [PACKAGE.deb] | uninstall\n' "$0" >&2
+  printf 'Usage: %s install [PACKAGE.deb] | uninstall | backup FILE | restore FILE [SIP_IP|--local-only]\n' "$0" >&2
   exit 2
 }
 
@@ -41,6 +41,140 @@ case "${1:-}" in
     [ "$#" -eq 1 ] || usage
     run_as_root apt-get remove -y -- whatssip-personal
     printf 'WhatsSIP data is kept in /var/lib/whatssip.\n'
+    ;;
+  backup|restore)
+    if [ "$1" = backup ]; then
+      [ "$#" -eq 2 ] || usage
+    else
+      [ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage
+    fi
+    command -v python3 >/dev/null || { printf 'Install Python 3 to use backup and restore.\n' >&2; exit 1; }
+    python3 - "$@" <<'PYTHON'
+import getpass
+import http.cookiejar
+import os
+from html.parser import HTMLParser
+from pathlib import Path
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import uuid4
+
+
+class FormToken(HTMLParser):
+    value = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "input" and attrs.get("name") == "token":
+            self.value = attrs.get("value")
+
+
+class LocalRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith(base + "/"):
+            raise ValueError("The Dashboard redirected away from its local address.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def request(path, fields=None, content_type="application/x-www-form-urlencoded"):
+    body = urlencode(fields).encode() if isinstance(fields, dict) else fields
+    return client.open(Request(base + path, data=body, headers={"Content-Type": content_type}), timeout=120)
+
+
+def multipart(fields, data):
+    boundary = uuid4().hex
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, value in fields.items()
+    ]
+    parts.extend((
+        f'--{boundary}\r\nContent-Disposition: form-data; name="backup"; filename="restore.wsbackup"\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n'.encode(),
+        data, f'\r\n--{boundary}--\r\n'.encode(),
+    ))
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+action, filename, *sip_options = sys.argv[1:]
+path = Path(filename)
+limit = 64 << 20
+try:
+    port = int(os.environ.get("WHATSSIP_DASHBOARD_PORT", "8443"))
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid local Dashboard port.")
+    base = f"http://127.0.0.1:{port}"
+    cookies = http.cookiejar.CookieJar()
+    client = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies), LocalRedirect())
+    if action == "backup" and (path.exists() or path.is_symlink()):
+        raise ValueError("The backup destination already exists.")
+    if action == "restore":
+        with path.open("rb") as source:
+            data = source.read(limit + 1)
+        if not 0 < len(data) <= limit:
+            raise ValueError("The backup file is empty or exceeds 64 MiB.")
+        if input("Replace the current WhatsSIP data? Type yes to continue: ") != "yes":
+            raise ValueError("Restore cancelled.")
+
+    with request("/login") as response:
+        page = response.read().decode()
+    parser = FormToken()
+    parser.feed(page)
+    if not parser.value:
+        raise ValueError("Could not find the Dashboard sign-in token.")
+    password = getpass.getpass("Dashboard admin password: ")
+    code = getpass.getpass("Authenticator or recovery code (Enter if disabled): ") if 'name="code"' in page else ""
+    with request("/login", {"token": parser.value, "password": password, "code": code}) as response:
+        if response.geturl() != base + "/":
+            raise ValueError("Dashboard sign-in did not complete.")
+    try:
+        passphrase = getpass.getpass("Backup passphrase: ")
+        fields = {"token": parser.value, "password": password, "passphrase": passphrase}
+        if action == "backup":
+            fields["confirm-passphrase"] = getpass.getpass("Confirm backup passphrase: ")
+            with request("/backup", fields) as response:
+                if response.headers.get_content_type() != "application/octet-stream":
+                    raise ValueError("The Dashboard did not return a backup file.")
+                data = response.read(limit + 1)
+            if not 0 < len(data) <= limit:
+                raise ValueError("The Dashboard returned an invalid backup size.")
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                with os.fdopen(fd, "wb") as destination:
+                    destination.write(data)
+            except OSError:
+                path.unlink()
+                raise
+            print(f"Encrypted backup written to {path}")
+        else:
+            fields["replace"] = "yes"
+            if sip_options:
+                option = sip_options[0]
+                if option == "--local-only":
+                    fields["restore-local-only"] = "yes"
+                else:
+                    fields["restore-sip-device"] = option
+            body, content_type = multipart(fields, data)
+            with request("/restore", body, content_type) as response:
+                if response.status != 202:
+                    raise ValueError("The Dashboard did not accept the restore.")
+            print("Restore accepted. WhatsSIP will restart to apply it.")
+    finally:
+        try:
+            request("/logout", {"token": parser.value}).close()
+        except (URLError, OSError):
+            pass
+except HTTPError as error:
+    parser = HTMLParser()
+    text = error.read().decode(errors="replace")
+    from html import unescape
+    import re
+    message = re.search(r'<[^>]+class="[^"]*(?:alert|message)[^"]*"[^>]*>([^<]+)', text)
+    sys.exit(unescape(message.group(1)).strip() if message else f"Dashboard request failed (HTTP {error.code}).")
+except (ValueError, OSError, URLError, EOFError) as error:
+    sys.exit(str(error))
+PYTHON
     ;;
   *) usage ;;
 esac

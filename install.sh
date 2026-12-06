@@ -343,7 +343,7 @@ except HTTPError as error:
     text = error.read().decode(errors="replace")
     from html import unescape
     import re
-    message = re.search(r'<[^>]+class="[^"]*(?:alert|message)[^"]*"[^>]*>([^<]+)', text)
+    message = re.search(r'<[^>]+class="[^"]*(?:alert|message|error)[^"]*"[^>]*>([^<]+)', text)
     if message:
         reason = unescape(message.group(1)).strip()
         if "No LAN SIP device is configured" in reason:

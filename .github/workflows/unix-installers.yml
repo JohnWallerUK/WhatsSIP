@@ -179,11 +179,14 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11 /tmp/sqlcipher dist
+          bash installers/linux/build-deb.sh 0.1.11-1 /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip-personal_0.1.11_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11
+          mv dist/whatssip-personal_0.1.11-1_amd64.deb "$package"
+          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-1
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
+          dpkg-deb -c "$package" > /tmp/whatssip-files
+          grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
+          grep -Fq "./usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png" /tmp/whatssip-files
           python3 -m py_compile installers/linux/firewall.py
           sh -n installers/linux/whatssip-linux.sh
           sh installers/linux/whatssip-linux.sh install "$package"

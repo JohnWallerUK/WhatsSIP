@@ -42,6 +42,28 @@ function Resolve-SIPDeviceNetwork([string] $deviceIP) {
     return @{ Bind = $bind; Peer = $peer }
 }
 
+function Find-FreeInstallSipPort([Net.IPAddress] $address) {
+    foreach ($port in @(5060) + @(15061..15100)) {
+        $socket = [Net.Sockets.Socket]::new(
+            [Net.Sockets.AddressFamily]::InterNetwork,
+            [Net.Sockets.SocketType]::Dgram,
+            [Net.Sockets.ProtocolType]::Udp)
+        try {
+            $socket.ExclusiveAddressUse = $true
+            $socket.Bind([Net.IPEndPoint]::new($address, $port))
+            return $port
+        } catch [Net.Sockets.SocketException] {
+            if ($_.Exception.SocketErrorCode -notin @(
+                [Net.Sockets.SocketError]::AddressAlreadyInUse,
+                [Net.Sockets.SocketError]::AccessDenied
+            )) { throw }
+        } finally {
+            $socket.Dispose()
+        }
+    }
+    throw 'SIP port 5060 is unavailable and no alternate UDP port between 15061 and 15100 is free.'
+}
+
 if ($Action -eq 'ValidateNetwork') {
     if (-not $NetworkSettingsFile) { throw 'Enter the SIP device IP address.' }
     $null = Resolve-SIPDeviceNetwork ([IO.File]::ReadAllText($NetworkSettingsFile, [Text.Encoding]::Unicode))
@@ -274,6 +296,14 @@ foreach ($secret in @('session-key', 'sip-password', 'admin-password', 'admin-se
 }
 
 $sessionFile = Join-Path $data 'state\session.db'
+$installSipPort = $null
+if ($bindAddress -and -not $existing -and -not $legacyService -and
+    -not (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
+    $installSipPort = Find-FreeInstallSipPort $bindAddress
+    if ($installSipPort -ne 5060) {
+        Write-Output "Default SIP port 5060 is in use. WhatsSIP will use UDP port $installSipPort."
+    }
+}
 if (Test-Path -LiteralPath $sessionFile -PathType Leaf) {
     $keyFile = Join-Path $data 'secrets\session-key'
     if (-not (Test-Path -LiteralPath $keyFile -PathType Leaf)) {
@@ -347,6 +377,10 @@ try {
     }
     $currentEnvironment = @((Get-ItemProperty -LiteralPath $newRegistry -ErrorAction SilentlyContinue).Environment |
         Where-Object { $_ -and $_ -notmatch '^WHATSSIP_(MANAGED_FIREWALL|DATA_DIR)=' })
+    if ($installSipPort) {
+        $currentEnvironment = @($currentEnvironment | Where-Object { $_ -notmatch '^WHATSSIP_SIP_PORT=' })
+        $currentEnvironment += "WHATSSIP_SIP_PORT=$installSipPort"
+    }
     $currentEnvironment += @('WHATSSIP_MANAGED_FIREWALL=1', "WHATSSIP_DATA_DIR=$data")
     New-ItemProperty -LiteralPath $newRegistry -Name Environment -PropertyType MultiString -Value ([string[]]$currentEnvironment) -Force | Out-Null
     $runtimeFile = Join-Path $data 'runtime.json'

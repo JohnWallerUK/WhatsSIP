@@ -98,12 +98,21 @@ case "${1:-}" in
       printf 'WhatsSIP %s is installed.\n' "$package_version"
     fi
     printf '\n'
-    dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); print("https://%s:%d/" % (p["adminLan"], p["webPort"])) if p.get("adminLan") else None' 2>/dev/null || true)
-    if [ -n "$dashboard" ]; then
-      printf 'Dashboard on your network: %s\n' "$dashboard"
-    else
-      printf 'Dashboard on this PC: http://127.0.0.1:8443/ (default settings)\n'
-    fi
+    dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); ip=p.get("adminLan"); print("https://%s:%d/" % (ip, p["webPort"]) if ip else "http://127.0.0.1:%d/" % p["webPort"])' 2>/dev/null || true)
+    case "$dashboard" in
+      https://*)
+        printf 'Open the WhatsSIP Dashboard in a browser on any device on the same local network.\n'
+        printf '  %s\n' "$dashboard"
+        printf 'Use this address from another device if your Linux server is headless.\n'
+        ;;
+      http://*)
+        printf 'Open the WhatsSIP Dashboard in a browser on this Linux PC.\n'
+        printf '  %s\n' "$dashboard"
+        ;;
+      *)
+        printf 'Could not read the Dashboard address. Check the service with: sudo systemctl status whatssip\n'
+        ;;
+    esac
     if run_as_root test -s /var/lib/whatssip/secrets/admin-setup-code; then
       printf 'Create your admin password in the Dashboard. Read the one-time setup code on the server:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-setup-code\n'

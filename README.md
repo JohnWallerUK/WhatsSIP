@@ -27,7 +27,7 @@ Run these commands from the folder where you downloaded the script.
 | Back up, then uninstall | `sh ./WhatsSIP-Linux.sh uninstall --backup whatssip.wsbackup` |
 | Uninstall and delete local data after confirmation | `sh ./WhatsSIP-Linux.sh uninstall --purge` |
 
-After installing, open the LAN HTTPS Dashboard address printed by setup. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. WhatsSIP manages device-scoped SIP and audio rules when UFW is active.
+On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on another device on the same local network. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase. WhatsSIP manages device-scoped SIP and audio rules when UFW is active.
 
 [Download the Debian package](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download the script](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-Linux.sh)
 

@@ -2,6 +2,10 @@
 
 <img src="installers/linux/uk.waller.WhatsSIP.png" alt="WhatsSIP logo" width="96" height="96">
 
+WhatsSIP is an open-source, experimental bridge for incoming WhatsApp voice calls. It runs on your own computer and rings a compatible SIP phone, softphone, or PBX when an allowed caller calls your linked WhatsApp account. WhatsSIP waits for the SIP phone to answer before answering the WhatsApp call.
+
+Use the web Dashboard to link your WhatsApp account, set up your SIP device, and choose which callers can ring through. The project uses an unofficial WhatsApp linked-device integration and is independent of WhatsApp and Meta.
+
 ## Downloads
 
 [Browse installer files](https://github.com/JohnWallerUK/WhatsSIP/tree/main/downloads)
@@ -42,8 +46,6 @@ Interactive setup offers to install UFW if it is missing. When UFW is active, Wh
 For non-Debian Linux distributions, see the [Docker Compose setup](#private-setup-after-approval). Manage the firewall on the host.
 
 [Download for amd64](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download for arm64](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb) · [Download the script](https://whatssip.waller.uk/install.sh)
-
-An open-source, experimental bridge for incoming WhatsApp voice calls. One Go process and one container can ring a compatible SIP phone, softphone or PBX for an allowed incoming WhatsApp voice call. WhatsSIP waits for the SIP phone to answer before answering WhatsApp. The first hardware milestone is a spare-account call with clearly audible speech in both directions.
 
 ## Platform status
 

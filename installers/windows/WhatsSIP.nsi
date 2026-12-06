@@ -12,9 +12,11 @@ Unicode true
 !define MUI_WELCOMEPAGE_TITLE "Welcome to WhatsSIP Setup"
 !define MUI_WELCOMEPAGE_TEXT "Let's get WhatsSIP ready on your PC.$\r$\n$\r$\nIf this is your first install, have the IP address of your SIP phone or PBX handy."
 
-!define AppVersion "0.1.11"
+!ifndef AppVersion
+!define AppVersion "0.1.12"
+!endif
 Name "WhatsSIP"
-VIProductVersion "0.1.11.0"
+VIProductVersion "${AppVersion}.0"
 VIAddVersionKey "ProductName" "WhatsSIP"
 VIAddVersionKey "CompanyName" "Waller.UK"
 VIAddVersionKey "FileDescription" "WhatsSIP Windows setup"

@@ -12,11 +12,11 @@ RUN curl -fsSL "https://codeload.github.com/sqlcipher/sqlcipher/tar.gz/${SQLCIPH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go ./
+COPY *.go VERSION ./
 COPY admin_assets ./admin_assets
 ENV CGO_ENABLED=1 CGO_CFLAGS="-I/opt/sqlcipher/include" CGO_LDFLAGS="-L/opt/sqlcipher/lib" LD_LIBRARY_PATH="/opt/sqlcipher/lib"
 RUN go test -tags libsqlite3 -mod=readonly ./... \
-    && go build -tags libsqlite3 -mod=readonly -trimpath -ldflags="-s -w" -o /out/whatssip . \
+    && go build -tags libsqlite3 -mod=readonly -trimpath -ldflags="-s -w -X=main.appVersion=$(cat VERSION)" -o /out/whatssip . \
     && cp -L /opt/sqlcipher/lib/libsqlite3.so.0 /out/libsqlite3.so
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e

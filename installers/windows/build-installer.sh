@@ -26,7 +26,8 @@ export CGO_LDFLAGS="-L$stage -L$openssl_build -lcrypto -lws2_32 -lcrypt32 -ladva
 x86_64-w64-mingw32-ar rcs "$stage/libsqlite3.a" "$stage/sqlite3.o"
 
 cd "$project"
-go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -o "$stage/whatssip.exe" .
+version=$(cat VERSION)
+go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags="-X=main.appVersion=$version" -o "$stage/whatssip.exe" .
 
 mkdir "$stage/licenses"
 install -m 0644 "$sqlcipher/LICENSE.md" "$stage/licenses/sqlcipher.md"
@@ -44,4 +45,4 @@ while read -r module revision source; do
 done < "$stage/modules"
 
 mkdir -p "$(dirname "$output")"
-makensis -V3 "-DRuntimeDir=$stage" "-DOutputFile=$output" installers/windows/WhatsSIP.nsi
+makensis -V3 "-DAppVersion=$version" "-DRuntimeDir=$stage" "-DOutputFile=$output" installers/windows/WhatsSIP.nsi

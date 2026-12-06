@@ -48,7 +48,8 @@ jobs:
           go test -mod=readonly -tags libsqlite3 ./...
           mkdir -p 'stage/WhatsSIP Personal.app/Contents/MacOS' 'stage/WhatsSIP Personal.app/Contents/Resources'
           contents="$PWD/stage/WhatsSIP Personal.app/Contents"
-          go build -mod=readonly -tags libsqlite3 -trimpath -o "$contents/MacOS/whatssip" .
+          version=$(cat VERSION)
+          go build -mod=readonly -tags libsqlite3 -trimpath -ldflags="-X=main.appVersion=$version" -o "$contents/MacOS/whatssip" .
           cp LICENSE "$contents/Resources/LICENSE"
           cp "$sqlcipher/LICENSE.md" "$contents/Resources/SQLCipher-LICENSE.md"
           go mod vendor
@@ -139,14 +140,32 @@ jobs:
           POSTINSTALL
           chmod 755 scripts/postinstall
           plutil -lint "$root/Library/LaunchDaemons/uk.waller.whatssip.personal.plist"
-          pkgbuild --root "$root" --scripts scripts --install-location / --identifier uk.waller.whatssip.personal --version 0.1.11 "WhatsSIP-0.1.11-macos-$ARCH.pkg"
-          pkgutil --payload-files "WhatsSIP-0.1.11-macos-$ARCH.pkg" | grep 'LaunchDaemons/uk.waller.whatssip.personal.plist'
+          version=$(cat VERSION)
+          pkgbuild --root "$root" --scripts scripts --install-location / --identifier uk.waller.whatssip.personal --version "$version" "WhatsSIP-$version-macos-$ARCH.pkg"
+          pkgutil --payload-files "WhatsSIP-$version-macos-$ARCH.pkg" | grep 'LaunchDaemons/uk.waller.whatssip.personal.plist'
       - name: Smoke-test installed service
         run: |
           set -euo pipefail
-          sudo installer -pkg "WhatsSIP-0.1.11-macos-${{ matrix.arch }}.pkg" -target /
+          version=$(cat VERSION)
+          sudo installer -pkg "WhatsSIP-$version-macos-${{ matrix.arch }}.pkg" -target /
+          pkgutil --pkg-info uk.waller.whatssip.personal | grep -Fx "version: $version"
           sudo launchctl print system/uk.waller.whatssip.personal >/dev/null
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8443/login | grep -i 'Sign in'
+          sudo python3 - "$version" <<'PY'
+          import re
+          import sys
+          from http.cookiejar import CookieJar
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from urllib.request import HTTPCookieProcessor, build_opener
+          browser = build_opener(HTTPCookieProcessor(CookieJar()))
+          login = "http://127.0.0.1:8443/login"
+          page = browser.open(login).read()
+          token = re.search(rb'name="token" value="([^"]+)"', page).group(1).decode()
+          password = Path("/var/db/whatssip-personal/secrets/admin-password").read_text().strip()
+          dashboard = browser.open(login, urlencode({"token": token, "password": password}).encode()).read()
+          assert ("WhatsSIP v" + sys.argv[1]).encode() in dashboard
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
@@ -179,10 +198,11 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          bash installers/linux/build-deb.sh 0.1.11-13 /tmp/sqlcipher dist
+          version=$(cat VERSION)
+          bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
           package=dist/WhatsSIP.deb
-          mv dist/whatssip_0.1.11-13_amd64.deb "$package"
-          test "$(dpkg-deb -f "$package" Version)" = 0.1.11-13
+          mv "dist/whatssip_${version}_amd64.deb" "$package"
+          test "$(dpkg-deb -f "$package" Version)" = "$version"
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
@@ -367,7 +387,8 @@ jobs:
           browser.open(base + "/login", fields).close()
           page = browser.open(base + "/login", urlencode({"token": token, "password": password}).encode()).read()
           assert b"SIP device or PBX IP address" in page
-          assert b"WhatsSIP v0.1.11-13" in page
+          package_version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "whatssip"]).strip()
+          assert b"WhatsSIP v" + package_version in page
           fields = {"token": token, "default-peer": "192.168.53.2", "password": password}
           with browser.open(base + "/sip-devices", urlencode(fields).encode()) as result:
               assert result.status == 202

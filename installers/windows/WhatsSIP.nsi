@@ -13,7 +13,7 @@ Unicode true
 !define MUI_WELCOMEPAGE_TEXT "Let's get WhatsSIP ready on your PC.$\r$\n$\r$\nIf this is your first install, have the IP address of your SIP phone or PBX handy."
 
 !ifndef AppVersion
-!define AppVersion "0.1.12"
+!define AppVersion "0.1.13"
 !endif
 Name "WhatsSIP"
 VIProductVersion "${AppVersion}.0"

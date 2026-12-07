@@ -10,8 +10,7 @@ Use the web Dashboard to link your WhatsApp account, set up your SIP device, and
 
 [Browse installer files](https://github.com/JohnWallerUK/WhatsSIP/tree/main/downloads)
 
-- [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
-- [Windows PowerShell install and management script](https://whatssip.waller.uk/install.ps1) · [Windows setup instructions](#windows-x64-setup)
+- [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe) · [Install and upgrade instructions](#windows-x64-setup)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
 - [Debian amd64 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)

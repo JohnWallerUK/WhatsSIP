@@ -26,7 +26,7 @@ Development and new installer releases focus on Debian Linux and 64-bit Raspberr
 
 Existing preview installers remain available. New Windows and macOS releases are paused.
 
-- [Windows x64 maintenance preview (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP-Windows-x64-fixes.exe) · [Setup instructions](#windows-x64-setup)
+- [Windows x64 maintenance preview (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP.exe?build=7a2eba81) · [Setup instructions](#windows-x64-setup)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
 
@@ -64,9 +64,9 @@ For non-Debian Linux distributions, see the [Docker Compose setup](#manual-docke
 
 ## Windows x64 setup
 
-Download and run the [maintenance preview installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP-Windows-x64-fixes.exe) for the localhost shortcut, network-change handling, and firewall helper fixes. Windows install and build provenance checks passed in [GitHub Actions](https://github.com/JohnWallerUK/WhatsSIP/actions/runs/47899312797).
+Download and run the [maintenance preview installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP.exe?build=7a2eba81) for the localhost shortcut, network-change handling, and firewall helper fixes. Windows install and build provenance checks passed in [GitHub Actions](https://github.com/JohnWallerUK/WhatsSIP/actions/runs/47899312797).
 
-The original preview’s PowerShell script still downloads its pinned original installer. To use that script, open 64-bit PowerShell as administrator and run:
+The PowerShell setup script downloads and verifies the same maintenance build. Open 64-bit PowerShell as administrator and run:
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -Uri 'https://whatssip.waller.uk/install.ps1' -OutFile '.\install.ps1'

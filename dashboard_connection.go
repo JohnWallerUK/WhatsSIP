@@ -10,7 +10,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -33,6 +35,48 @@ func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {
 		return netip.MustParseAddr("127.0.0.1")
 	}
 	return sipAddress
+}
+
+func listenDashboard(local, lan netip.Addr, ports servicePorts, allowFallback bool) (net.Listener, net.Listener, int, error) {
+	port := ports.Web
+	for {
+		listener, lanListener, err := openDashboardListeners(local, lan, port)
+		if err == nil {
+			return listener, lanListener, port, nil
+		}
+		if !allowFallback || !errors.Is(err, syscall.EADDRINUSE) {
+			return nil, nil, 0, err
+		}
+		if port < 18443 {
+			port = 18443
+		} else {
+			port++
+		}
+		if port == ports.SIP {
+			port++
+		}
+		if port > 18482 {
+			return nil, nil, 0, fmt.Errorf("no alternate Dashboard port is available between 18443 and 18482: %w", err)
+		}
+	}
+}
+
+func openDashboardListeners(local, lan netip.Addr, port int) (net.Listener, net.Listener, error) {
+	address := net.JoinHostPort(local.String(), strconv.Itoa(port))
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return nil, nil, dashboardListenerError{fmt.Errorf("dashboard listener failed on %s: %w", address, err)}
+	}
+	if !lan.IsValid() {
+		return listener, nil, nil
+	}
+	address = net.JoinHostPort(lan.String(), strconv.Itoa(port))
+	lanListener, err := net.Listen("tcp4", address)
+	if err != nil {
+		listener.Close()
+		return nil, nil, dashboardListenerError{fmt.Errorf("LAN Dashboard listener failed on %s: %w", address, err)}
+	}
+	return listener, lanListener, nil
 }
 
 func (c dashboardConnection) canConfigureSIP() bool {

@@ -27,6 +27,7 @@ install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip
 ln -s libsqlite3.so.0 "$stage/usr/lib/whatssip/libsqlite3.so"
 install -m 0755 installers/linux/firewall.py "$stage/usr/lib/whatssip/"
 install -Dm0755 installers/linux/allow-setup.py "$stage/usr/bin/whatssip-allow-setup"
+install -Dm0755 installers/linux/open-dashboard.sh "$stage/usr/bin/whatssip-dashboard"
 install -m 0644 installers/linux/whatssip.service "$stage/lib/systemd/system/"
 install -m 0644 installers/linux/whatssip.conf "$stage/etc/whatssip/"
 install -Dm0644 installers/linux/whatssip-dashboard.conf "$stage/etc/fail2ban/filter.d/whatssip-dashboard.conf"

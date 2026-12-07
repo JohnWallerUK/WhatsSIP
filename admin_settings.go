@@ -164,6 +164,10 @@ func (r *registrar) applyPassword(values passwordValues) {
 }
 
 func saveAdminFile(path string, value any) error {
+	return saveJSONFile(path, value, 0600)
+}
+
+func saveJSONFile(path string, value any, mode os.FileMode) error {
 	file, err := os.CreateTemp(filepath.Dir(path), ".whatssip-*")
 	if err != nil {
 		return err
@@ -181,6 +185,11 @@ func saveAdminFile(path string, value any) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if mode != 0600 {
+		if err := os.Chmod(file.Name(), mode); err != nil {
+			return err
+		}
 	}
 	return os.Rename(file.Name(), path)
 }

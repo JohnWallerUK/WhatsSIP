@@ -93,7 +93,7 @@ func (p *adminPasswords) saveInitialPorts(ctx context.Context, ports servicePort
 	next := p.values
 	next.Ports = ports
 	if err := p.persist(ctx, next); err != nil {
-		return errors.New("could not save the alternate SIP port")
+		return errors.New("could not save the startup ports")
 	}
 	p.values = next
 	return nil

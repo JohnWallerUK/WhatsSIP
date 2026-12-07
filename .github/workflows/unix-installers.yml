@@ -389,30 +389,43 @@ jobs:
           python3 - <<'PY' &
           import signal
           import socket
-          listener = socket.socket()
-          listener.bind(("0.0.0.0", 5060))
-          listener.listen()
+          listeners = []
+          for port in (5060, 8443):
+              listener = socket.socket()
+              listener.bind(("0.0.0.0", port))
+              listener.listen()
+              listeners.append(listener)
           signal.pause()
           PY
           blocker=$!
           trap 'kill "$blocker" 2>/dev/null || true' EXIT
           for i in $(seq 1 10); do
-            if ss -Hltn 'sport = :5060' | grep -q ':5060'; then break; fi
+            if ss -Hltn 'sport = :5060' | grep -q ':5060' && ss -Hltn 'sport = :8443' | grep -q ':8443'; then break; fi
             sleep 1
           done
           ss -Hltn 'sport = :5060' | grep -q ':5060'
+          ss -Hltn 'sport = :8443' | grep -q ':8443'
           sudo apt-get install -y "$package"
           sip_port=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')
           test "$sip_port" = 15061
+          web_port=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["webPort"])')
+          test "$web_port" = 18443
+          test "$(cat /run/whatssip/dashboard-port)" = "$web_port"
+          test ! -r /run/whatssip/connection.json
+          launcher_stub=$(mktemp -d)
+          printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$1"' > "$launcher_stub/xdg-open"
+          chmod 755 "$launcher_stub" "$launcher_stub/xdg-open"
+          test "$(env PATH="$launcher_stub:$PATH" whatssip-dashboard)" = "http://127.0.0.1:$web_port/"
           kill "$blocker"
           wait "$blocker" || true
           sudo systemctl is-enabled whatssip.service
           sudo systemctl is-active whatssip.service
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL "http://127.0.0.1:$web_port/login" -o /tmp/whatssip-systemd.html
           grep -qi 'create the admin password' /tmp/whatssip-systemd.html
           sudo systemctl restart whatssip.service
           sudo systemctl is-active whatssip.service
           test "$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')" = "$sip_port"
+          test "$(cat /run/whatssip/dashboard-port)" = "$web_port"
           sudo ip address add 192.168.53.1/24 dev lo
           sudo python3 - <<'PY'
           import json
@@ -467,10 +480,10 @@ jobs:
             sleep 1
           done
           ss -Hltn | grep -Fq "192.168.53.1:$sip_port"
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8443/login -o /tmp/whatssip-lan.html
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "http://127.0.0.1:$web_port/login" -o /tmp/whatssip-lan.html
           lan_address=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["adminLan"])')
           sudo openssl x509 -in /var/lib/whatssip/tls/dashboard-lan.pem -out /tmp/whatssip-web.crt
-          curl --noproxy "*" --cacert /tmp/whatssip-web.crt -fsS "https://$lan_address:8443/login" -o /tmp/whatssip-https.html
+          curl --noproxy "*" --cacert /tmp/whatssip-web.crt -fsS "https://$lan_address:$web_port/login" -o /tmp/whatssip-https.html
           grep -qi 'sign in' /tmp/whatssip-https.html
       - name: Enable Fail2Ban through interactive setup and verify cleanup
         shell: bash

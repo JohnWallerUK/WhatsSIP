@@ -292,6 +292,23 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			}
 		}
 	}
+	debianService := linuxSetup && runtime.GOOS == "linux" && os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1"
+	var lanListenAddress netip.Addr
+	if lanTLS != nil {
+		lanListenAddress = lanAddress
+	}
+	originalWebPort := ports.Web
+	listener, lanListener, webPort, err := listenDashboard(webAddress, lanListenAddress, ports, debianService && savedPorts == (servicePorts{}) && ports.Web == 8443)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if lanListener != nil {
+		lanListener = tls.NewListener(lanListener, lanTLS)
+		defer lanListener.Close()
+	}
+	ports.Web, adminPort = webPort, strconv.Itoa(webPort)
+	saveLocalWebPort := webPort != originalWebPort
 	connection = dashboardConnection{localAdmin: linuxSetup, lanAddress: lanAddress, lanSubnet: lanSubnet, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
@@ -458,32 +475,22 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		}
 	}()
 	admin := &http.Server{Addr: net.JoinHostPort(webAddress.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
-	listener, err := net.Listen("tcp", admin.Addr)
-	if err != nil {
-		return dashboardListenerError{fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)}
-	}
-	defer listener.Close()
-	var lanListener net.Listener
-	if lanTLS != nil {
-		address := net.JoinHostPort(lanAddress.String(), adminPort)
-		socket, err := net.Listen("tcp4", address)
-		if err != nil {
-			return dashboardListenerError{fmt.Errorf("LAN Dashboard listener failed on %s: %w", address, err)}
-		}
-		lanListener = tls.NewListener(socket, lanTLS)
-		defer lanListener.Close()
-	}
 	if err := applyManagedFirewall(ctx, firewallSettings{Bind: bind, Peer: peer, Peers: approvedPeers, Ports: ports, Protocol: protocol, AdminMode: connection.mode}); err != nil {
 		return err
 	}
 	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
 		return &sipListenerError{address: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol: protocol, cause: err}
 	}
-	if saveLocalSIPPort {
+	if saveLocalSIPPort || saveLocalWebPort {
 		if err := passwords.saveInitialPorts(ctx, ports); err != nil {
 			return err
 		}
-		log.Printf("Default SIP port 5060 is in use. WhatsSIP will use %d.", sipPort)
+		if saveLocalSIPPort {
+			log.Printf("Default SIP port 5060 is in use. WhatsSIP will use %d.", sipPort)
+		}
+		if saveLocalWebPort {
+			log.Printf("Default Dashboard port 8443 is in use. WhatsSIP will use %d.", webPort)
+		}
 	}
 	if runtimeFile := os.Getenv("WHATSSIP_RUNTIME_FILE"); runtimeFile != "" {
 		status := struct {
@@ -506,6 +513,13 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			return fmt.Errorf("could not record service readiness: %w", err)
 		}
 		defer os.Remove(runtimeFile)
+		if debianService {
+			portFile := filepath.Join(filepath.Dir(runtimeFile), "dashboard-port")
+			if err := saveJSONFile(portFile, webPort, 0644); err != nil {
+				return fmt.Errorf("could not publish the local Dashboard port: %w", err)
+			}
+			defer os.Remove(portFile)
+		}
 	}
 	errc := make(chan error, 2)
 	if lanListener != nil {

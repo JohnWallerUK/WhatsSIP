@@ -11,12 +11,33 @@ Use the web Dashboard to link your WhatsApp account, set up your SIP device, and
 [Browse installer files](https://github.com/JohnWallerUK/WhatsSIP/tree/main/downloads)
 
 - [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
-- [Windows PowerShell install and management script](https://whatssip.waller.uk/install.ps1)
+- [Windows PowerShell install and management script](https://whatssip.waller.uk/install.ps1) · [Windows setup instructions](#windows-x64-setup)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
 - [Debian amd64 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
 - [Debian arm64 installer for 64-bit Raspberry Pi OS](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
+
+## Windows x64 setup
+
+Open 64-bit PowerShell as administrator and run:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri 'https://whatssip.waller.uk/install.ps1' -OutFile '.\install.ps1'
+if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\install.ps1' }
+```
+
+Choose **Open the Windows installer** to install or upgrade. On a fresh install, have the private IPv4 address of your SIP phone or PBX ready. The script verifies the installer checksum before opening Windows Setup.
+
+| Task | Menu option |
+| --- | --- |
+| Check the Windows services | Service status |
+| Restart WhatsSIP | Restart WhatsSIP |
+| Create an encrypted backup or restore one | Open Dashboard for setup, backup or restore |
+| Remove WhatsSIP and retain its settings | Uninstall and keep data |
+| Remove WhatsSIP and permanently delete its settings and linked accounts | Uninstall and delete data |
+
+[Download the script](https://whatssip.waller.uk/install.ps1) · [Download the Windows x64 EXE](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe)
 
 ## Headless Debian setup
 

@@ -224,17 +224,30 @@ foreach ($path in @($data, $legacyData)) {
     }
 }
 
-function Protect-ServiceDirectory([string] $path) {
+function Set-ServiceDirectorySecurity([string] $path, [string] $sddl) {
     $security = New-Object System.Security.AccessControl.DirectorySecurity
-    $security.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;LS)")
-    Set-Acl -LiteralPath $path -AclObject $security
+    $security.SetSecurityDescriptorSddlForm($sddl, [Security.AccessControl.AccessControlSections]::Access)
+    $directory = [IO.DirectoryInfo]::new($path)
+    $security.SetAccessRuleProtection($true, $false)
+    $access = [Security.AccessControl.AccessControlSections]::Access
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        [IO.FileSystemAclExtensions]::SetAccessControl($directory, $security)
+        $applied = [IO.FileSystemAclExtensions]::GetAccessControl($directory, $access)
+    } else {
+        $directory.SetAccessControl($security)
+        $applied = $directory.GetAccessControl($access)
+    }
+    if (-not $applied.AreAccessRulesProtected) {
+        throw 'Windows did not apply the protected permissions for a WhatsSIP service directory.'
+    }
 }
+$serviceDirectorySddl = 'D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;LS)'
 
 if ($migrate) {
     $stagedPath = Join-Path $programData ("WhatsSIP.migrate." + [Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $stagedPath
     try {
-        Protect-ServiceDirectory $stagedPath
+        Set-ServiceDirectorySecurity $stagedPath $serviceDirectorySddl
         & robocopy.exe $legacyData $stagedPath /E /COPY:DAT /DCOPY:DAT /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
         if ($LASTEXITCODE -ge 8) { throw 'Could not copy the retained legacy data.' }
         [IO.Directory]::Move($stagedPath, $data)
@@ -245,7 +258,7 @@ if ($migrate) {
     }
 } else {
     $null = New-Item -ItemType Directory -Force -Path $data
-    Protect-ServiceDirectory $data
+    Set-ServiceDirectorySecurity $data $serviceDirectorySddl
 }
 
 foreach ($namePart in @('secrets', 'config', 'state', 'tls')) {
@@ -351,9 +364,7 @@ try {
     $exe = Join-Path $InstallDirectory 'whatssip.exe'
     if (Test-Path -LiteralPath $firewallDirectory) { Assert-NoLinkedData $firewallDirectory }
     $null = New-Item -ItemType Directory -Force -Path $firewallDirectory
-    $helperACL = New-Object System.Security.AccessControl.DirectorySecurity
-    $helperACL.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)')
-    Set-Acl -LiteralPath $firewallDirectory -AclObject $helperACL
+    Set-ServiceDirectorySecurity $firewallDirectory 'D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)'
     $firewallExe = Join-Path $firewallDirectory 'whatssip-firewall.exe'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'whatssip-firewall.exe') -Destination $firewallExe -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'firewall.ps1') -Destination $firewallDirectory -Force

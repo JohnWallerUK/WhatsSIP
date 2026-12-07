@@ -73,8 +73,10 @@ function Find-FreeInstallSipPort([Net.IPAddress] $address, [switch] $AlternateOn
     throw 'SIP port 5060 is unavailable and no alternate UDP port between 15061 and 15100 is free.'
 }
 
-function Find-FreeInstallWebPort {
-    foreach ($port in 18443..18482) {
+function Find-FreeInstallWebPort([switch] $AlternateOnly) {
+    $ports = @(18443..18482)
+    if (-not $AlternateOnly) { $ports = @(8443) + $ports }
+    foreach ($port in $ports) {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, $port)
         try {
             $listener.ExclusiveAddressUse = $true
@@ -342,6 +344,11 @@ $installWebPort = $null
 if ($bindAddress -and -not $existing -and -not $legacyService -and
     -not (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
     $installSipPort = Find-FreeInstallSipPort $bindAddress
+    $webPort = Find-FreeInstallWebPort
+    if ($webPort -ne 8443) {
+        $installWebPort = $webPort
+        Write-Output "Default Dashboard port 8443 is in use. WhatsSIP will use TCP port $installWebPort."
+    }
     if ($installSipPort -ne 5060) {
         Write-Output "Default SIP port 5060 is in use. WhatsSIP will use UDP port $installSipPort."
     }
@@ -421,6 +428,10 @@ try {
         $currentEnvironment = @($currentEnvironment | Where-Object { $_ -notmatch '^WHATSSIP_SIP_PORT=' })
         $currentEnvironment += "WHATSSIP_SIP_PORT=$installSipPort"
     }
+    if ($installWebPort) {
+        $currentEnvironment = @($currentEnvironment | Where-Object { $_ -notlike 'WHATSSIP_WEB_PORT=*' })
+        $currentEnvironment += "WHATSSIP_WEB_PORT=$installWebPort"
+    }
     $currentEnvironment += @('WHATSSIP_MANAGED_FIREWALL=1', "WHATSSIP_DATA_DIR=$data")
     New-ItemProperty -LiteralPath $newRegistry -Name Environment -PropertyType MultiString -Value ([string[]]$currentEnvironment) -Force | Out-Null
     $runtimeFile = Join-Path $data 'runtime.json'
@@ -475,7 +486,7 @@ try {
             $currentEnvironment += "WHATSSIP_SIP_PORT=$installSipPort"
         } elseif ($service.ExitCode -eq 1066 -and $service.ServiceSpecificExitCode -eq 3 -and
             $installSipPort -and -not $installWebPort -and -not ($currentEnvironment -like 'WHATSSIP_WEB_PORT=*')) {
-            $installWebPort = Find-FreeInstallWebPort
+            $installWebPort = Find-FreeInstallWebPort -AlternateOnly
             Write-Output "The WhatsSIP Dashboard could not use TCP port 8443. Retrying on port $installWebPort."
             $currentEnvironment += "WHATSSIP_WEB_PORT=$installWebPort"
         } else {

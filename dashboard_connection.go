@@ -38,27 +38,26 @@ func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {
 }
 
 func listenDashboard(local, lan netip.Addr, ports servicePorts, allowFallback bool) (net.Listener, net.Listener, int, error) {
-	port := ports.Web
-	for {
-		listener, lanListener, err := openDashboardListeners(local, lan, port)
+	listener, lanListener, err := openDashboardListeners(local, lan, ports.Web)
+	if err == nil {
+		return listener, lanListener, ports.Web, nil
+	}
+	if !allowFallback || !errors.Is(err, syscall.EADDRINUSE) {
+		return nil, nil, 0, err
+	}
+	for port := 18443; port <= 18482; port++ {
+		if port == ports.SIP || port == ports.Web {
+			continue
+		}
+		listener, lanListener, err = openDashboardListeners(local, lan, port)
 		if err == nil {
 			return listener, lanListener, port, nil
 		}
-		if !allowFallback || !errors.Is(err, syscall.EADDRINUSE) {
+		if !errors.Is(err, syscall.EADDRINUSE) {
 			return nil, nil, 0, err
 		}
-		if port < 18443 {
-			port = 18443
-		} else {
-			port++
-		}
-		if port == ports.SIP {
-			port++
-		}
-		if port > 18482 {
-			return nil, nil, 0, fmt.Errorf("no alternate Dashboard port is available between 18443 and 18482: %w", err)
-		}
 	}
+	return nil, nil, 0, fmt.Errorf("no alternate Dashboard port is available between 18443 and 18482: %w", err)
 }
 
 func openDashboardListeners(local, lan netip.Addr, port int) (net.Listener, net.Listener, error) {

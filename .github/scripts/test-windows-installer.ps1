@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $installer = Join-Path $env:RUNNER_TEMP 'whatssip-installer\WhatsSIP.exe'
-$directory = Join-Path $env:SystemDrive 'WhatsSIP-CI'
+$directory = Join-Path $env:ProgramFiles 'WhatsSIP'
 $data = Join-Path $env:ProgramData 'WhatsSIP'
 $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\WhatsSIP\WhatsSIP Dashboard.url'
 $ruleNames = 'WhatsSIP Web', 'WhatsSIP SIP', 'WhatsSIP Audio'
@@ -8,7 +8,7 @@ $peer = '192.0.2.2'
 
 function Invoke-Installer([string[]] $Options, [int[]] $Expected = @(0)) {
     Write-Host "Running Windows Setup with options: $Options"
-    $process = Start-Process -FilePath $installer -ArgumentList (@('/S') + $Options + "/D=$directory") -Wait -PassThru
+    $process = Start-Process -FilePath $installer -ArgumentList (@('/S') + $Options) -Wait -PassThru
     if ($process.ExitCode -notin $Expected) {
         throw "Unexpected installer exit code $($process.ExitCode). Expected $Expected."
     }
@@ -37,6 +37,15 @@ try {
         $dashboardBlocker.Stop()
     }
     Assert-ServiceRunning
+    $firewall = Get-CimInstance -ClassName Win32_Service -Filter "Name='WhatsSIPFirewall'"
+    $expectedHelper = '"' + (Join-Path $directory 'whatssip.exe') + '" --firewall-service '
+    if (-not $firewall.PathName.StartsWith($expectedHelper, [StringComparison]::OrdinalIgnoreCase) -or
+        $firewall.StartName -ne 'LocalSystem') {
+        throw 'Firewall service is not running from the protected application folder as LocalSystem.'
+    }
+    if (Test-Path -LiteralPath (Join-Path $env:ProgramData 'WhatsSIP Firewall')) {
+        throw 'Setup created the obsolete firewall directory.'
+    }
     $rules = @(Get-NetFirewallRule -Name $ruleNames)
     if ($rules.Count -ne 3) { throw 'Expected three managed firewall rules.' }
     $remote = (Get-NetFirewallRule -Name 'WhatsSIP SIP' | Get-NetFirewallAddressFilter).RemoteAddress

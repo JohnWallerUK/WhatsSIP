@@ -207,10 +207,57 @@ function Assert-NoLinkedData([string] $path) {
     if ($linked) { throw 'A WhatsSIP data entry is a junction or symbolic link.' }
 }
 
+function Set-ServiceDirectorySecurity([string] $path, [string] $sddl) {
+    $security = New-Object System.Security.AccessControl.DirectorySecurity
+    $security.SetSecurityDescriptorSddlForm($sddl, [Security.AccessControl.AccessControlSections]::Access)
+    $directory = [IO.DirectoryInfo]::new($path)
+    $security.SetAccessRuleProtection($true, $false)
+    $access = [Security.AccessControl.AccessControlSections]::Access
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        [IO.FileSystemAclExtensions]::SetAccessControl($directory, $security)
+        $applied = [IO.FileSystemAclExtensions]::GetAccessControl($directory, $access)
+    } else {
+        $directory.SetAccessControl($security)
+        $applied = $directory.GetAccessControl($access)
+    }
+    if (-not $applied.AreAccessRulesProtected) {
+        throw 'Windows did not apply the protected permissions for a WhatsSIP service directory.'
+    }
+}
+function Assert-ProtectedInstallPath([string] $path) {
+    $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+    if ($path -ine (Join-Path $programFiles 'WhatsSIP')) {
+        throw 'WhatsSIP must install in its protected Program Files directory.'
+    }
+    if (Test-Path -LiteralPath $path) { Assert-NoLinkedData $path }
+}
+
+function Remove-ObsoleteFirewallFiles {
+    if (-not (Test-Path -LiteralPath $firewallDirectory)) { return }
+    Assert-NoLinkedData $firewallDirectory
+    foreach ($file in @('whatssip-firewall.exe', 'firewall.ps1')) {
+        $path = Join-Path $firewallDirectory $file
+        if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
+    }
+    if (-not (Get-ChildItem -LiteralPath $firewallDirectory -Force | Select-Object -First 1)) {
+        Remove-Item -LiteralPath $firewallDirectory
+    }
+}
+
 if ($Action -eq 'Prepare') {
     Stop-WhatsSIPService $existing
     Stop-WhatsSIPService $legacyService
     Stop-WhatsSIPService $firewallService
+    Assert-ProtectedInstallPath $InstallDirectory
+    $null = New-Item -ItemType Directory -Force -Path $InstallDirectory
+    Set-ServiceDirectorySecurity $InstallDirectory 'D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;GRGX;;;BU)(A;OICI;GRGX;;;LS)'
+    if (Get-ChildItem -LiteralPath $InstallDirectory -Force | Select-Object -First 1) {
+        $children = Join-Path $InstallDirectory '*'
+        & icacls.exe $children /setowner '*S-1-5-32-544' /T /Q
+        if ($LASTEXITCODE -ne 0) { throw 'Could not secure existing WhatsSIP application file ownership.' }
+        & icacls.exe $children /reset /T /Q
+        if ($LASTEXITCODE -ne 0) { throw 'Could not protect existing WhatsSIP application files.' }
+    }
     exit
 }
 
@@ -218,10 +265,7 @@ if ($Action -eq 'Remove' -or $Action -eq 'Purge') {
     Remove-WhatsSIPService $existing
     Remove-WhatsSIPService $legacyService
     Remove-WhatsSIPService $firewallService
-    if (Test-Path -LiteralPath $firewallDirectory) {
-        Assert-NoLinkedData $firewallDirectory
-        Remove-Item -LiteralPath $firewallDirectory -Recurse -Force
-    }
+    Remove-ObsoleteFirewallFiles
     if ($Action -eq 'Purge') {
         foreach ($path in @($data, $legacyData)) {
             if (Test-Path -LiteralPath $path) {
@@ -245,23 +289,6 @@ foreach ($path in @($data, $legacyData)) {
     }
 }
 
-function Set-ServiceDirectorySecurity([string] $path, [string] $sddl) {
-    $security = New-Object System.Security.AccessControl.DirectorySecurity
-    $security.SetSecurityDescriptorSddlForm($sddl, [Security.AccessControl.AccessControlSections]::Access)
-    $directory = [IO.DirectoryInfo]::new($path)
-    $security.SetAccessRuleProtection($true, $false)
-    $access = [Security.AccessControl.AccessControlSections]::Access
-    if ($PSVersionTable.PSEdition -eq 'Core') {
-        [IO.FileSystemAclExtensions]::SetAccessControl($directory, $security)
-        $applied = [IO.FileSystemAclExtensions]::GetAccessControl($directory, $access)
-    } else {
-        $directory.SetAccessControl($security)
-        $applied = $directory.GetAccessControl($access)
-    }
-    if (-not $applied.AreAccessRulesProtected) {
-        throw 'Windows did not apply the protected permissions for a WhatsSIP service directory.'
-    }
-}
 $serviceDirectorySddl = 'D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;LS)'
 
 if ($migrate) {
@@ -389,13 +416,11 @@ try {
     Write-Output 'Registering the WhatsSIP Windows service.'
     if (-not $InstallDirectory) { throw 'The Windows installer must supply the installed application directory.' }
     $exe = Join-Path $InstallDirectory 'whatssip.exe'
-    if (Test-Path -LiteralPath $firewallDirectory) { Assert-NoLinkedData $firewallDirectory }
-    $null = New-Item -ItemType Directory -Force -Path $firewallDirectory
-    Set-ServiceDirectorySecurity $firewallDirectory 'D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)'
-    $firewallExe = Join-Path $firewallDirectory 'whatssip-firewall.exe'
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'whatssip-firewall.exe') -Destination $firewallExe -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'firewall.ps1') -Destination $firewallDirectory -Force
-    $helperCommand = '\"{0}\" --firewall-service \"{1}\"' -f $firewallExe, $exe
+    Assert-ProtectedInstallPath $InstallDirectory
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallDirectory 'firewall.ps1') -PathType Leaf)) {
+        throw 'The installed Windows Firewall script is missing.'
+    }
+    $helperCommand = '\"{0}\" --firewall-service \"{0}\"' -f $exe
     $helperVerb = if ($firewallService) { 'config' } else { 'create' }
     & sc.exe $helperVerb $firewallName binPath= $helperCommand start= auto obj= 'LocalSystem' DisplayName= 'WhatsSIP Firewall'
     if ($LASTEXITCODE -ne 0) { throw 'Could not register the WhatsSIP Firewall service.' }
@@ -469,6 +494,8 @@ try {
                     & sc.exe failureflag $name 1
                     if ($LASTEXITCODE -ne 0) { throw 'Could not enable Windows service recovery.' }
                     Remove-WhatsSIPService $legacyService
+                    try { Remove-ObsoleteFirewallFiles }
+                    catch { Write-Warning 'Previous firewall files could not be removed. Use Remove to retry cleanup.' }
                     exit 0
                 }
             }

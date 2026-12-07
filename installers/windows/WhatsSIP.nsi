@@ -43,8 +43,6 @@ Var backupFileInput
 
 !insertmacro MUI_PAGE_WELCOME
 Page custom MaintenancePage MaintenanceLeave
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInstallDirectory
-!insertmacro MUI_PAGE_DIRECTORY
 Page custom SIPNetworkPage SIPNetworkLeave
 !insertmacro MUI_PAGE_INSTFILES
 Page custom DashboardSetupPage
@@ -223,12 +221,6 @@ Function MaintenanceLeave
   ${EndIf}
 FunctionEnd
 
-Function SkipInstallDirectory
-  StrCmp $maintenance "" 0 +2
-  Return
-  Abort
-FunctionEnd
-
 !macro WhatsSIPCleanup
   SetShellVarContext all
   StrCpy $cleanupMode "Remove"
@@ -318,23 +310,21 @@ Section "Install"
   Call ValidateSIPPeer
   networkReady:
   SetShellVarContext all
-  SetOutPath "$INSTDIR"
+  StrCpy $INSTDIR "$PROGRAMFILES64\WhatsSIP"
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
   File "service.ps1"
-  nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\service.ps1" -Action Prepare'
+  nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\service.ps1" -Action Prepare -InstallDirectory "$INSTDIR"'
   Pop $0
   StrCmp $0 "0" serviceStopped
     SetErrorLevel 12
     Abort "Could not stop the previous WhatsSIP service."
 
   serviceStopped:
+  SetOutPath "$INSTDIR"
   File "${RuntimeDir}\whatssip.exe"
   File "firewall.ps1"
-  InitPluginsDir
-  SetOutPath "$PLUGINSDIR"
   File "service.ps1"
-  File "firewall.ps1"
-  File /oname=whatssip-firewall.exe "${RuntimeDir}\whatssip.exe"
-  SetOutPath "$INSTDIR"
 
   File "${SourceLicense}"
   SetOutPath "$INSTDIR\licenses"

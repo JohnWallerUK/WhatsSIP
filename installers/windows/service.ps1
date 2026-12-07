@@ -42,8 +42,10 @@ function Resolve-SIPDeviceNetwork([string] $deviceIP) {
     return @{ Bind = $bind; Peer = $peer }
 }
 
-function Find-FreeInstallSipPort([Net.IPAddress] $address) {
-    foreach ($port in @(5060) + @(15061..15100)) {
+function Find-FreeInstallSipPort([Net.IPAddress] $address, [switch] $AlternateOnly) {
+    $ports = @(15061..15100)
+    if (-not $AlternateOnly) { $ports = @(5060) + $ports }
+    foreach ($port in $ports) {
         $socket = [Net.Sockets.Socket]::new(
             [Net.Sockets.AddressFamily]::InterNetwork,
             [Net.Sockets.SocketType]::Dgram,
@@ -392,37 +394,51 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not suspend recovery during startup verification.' }
     Start-Service -Name $firewallName
     (Get-Service -Name $firewallName).WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
-    Start-Service -Name $name
-    $deadline = [DateTime]::UtcNow.AddSeconds(65)
-    do {
-        $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$name'" -OperationTimeoutSec 3
-        if ($service.State -eq 'Stopped' -or (Get-Service -Name $firewallName).Status -ne 'Running') {
+    while ($true) {
+        $startFailure = $null
+        try { Start-Service -Name $name } catch { $startFailure = $_ }
+        $deadline = [DateTime]::UtcNow.AddSeconds(65)
+        do {
+            $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$name'" -OperationTimeoutSec 3
+            if ((Get-Service -Name $firewallName).Status -ne 'Running') {
+                throw "WhatsSIP Firewall stopped during startup. See $data\whatssip.log."
+            }
+            if ($service.State -eq 'Stopped') { break }
+            if ($startFailure) { throw $startFailure }
+            if (Test-Path -LiteralPath $runtimeFile) {
+                $runtime = Get-Content -LiteralPath $runtimeFile -Raw | ConvertFrom-Json
+                if ($service.State -eq 'Running' -and $service.ProcessId -eq $runtime.pid) {
+                    Write-Output 'The dashboard listener and Windows Firewall are ready.'
+                    $transport = if ($runtime.sipProtocol -eq 'udp') { 'UDP' } else { 'TCP' }
+                    Write-Output "SIP server: $($runtime.bind):$($runtime.sipPort) ($transport)."
+                    if ($SetupResultFile) {
+                        $scheme = if ($runtime.adminMode -like 'https*') { 'https' } else { 'http' }
+                        [IO.File]::WriteAllLines($SetupResultFile, @('[Dashboard]', "URL=${scheme}://$($runtime.bind):$($runtime.webPort)/"), [Text.Encoding]::ASCII)
+                    }
+                    & sc.exe failure $name reset= 86400 actions= restart/5000/restart/10000/restart/30000
+                    if ($LASTEXITCODE -ne 0) { throw 'Could not configure Windows service recovery.' }
+                    & sc.exe failureflag $name 1
+                    if ($LASTEXITCODE -ne 0) { throw 'Could not enable Windows service recovery.' }
+                    Remove-WhatsSIPService $legacyService
+                    exit 0
+                }
+            }
+            Start-Sleep -Seconds 1
+        } while ([DateTime]::UtcNow -lt $deadline)
+
+        if ($service.State -ne 'Stopped') {
+            throw "The service did not open the dashboard. See $data\whatssip.log."
+        }
+        # The Go service reports exit 2 specifically for a UDP listener bind failure.
+        if ($installSipPort -ne 5060 -or $service.ExitCode -ne 1066 -or $service.ServiceSpecificExitCode -ne 2) {
             throw "WhatsSIP startup stopped (Windows exit $($service.ExitCode), service exit $($service.ServiceSpecificExitCode)). See $data\whatssip.log."
         }
-        if (Test-Path -LiteralPath $runtimeFile) {
-            $runtime = Get-Content -LiteralPath $runtimeFile -Raw | ConvertFrom-Json
-
-            if ($service.State -eq 'Running' -and $service.ProcessId -eq $runtime.pid) {
-
-                Write-Output 'The dashboard listener and Windows Firewall are ready.'
-                $transport = if ($runtime.sipProtocol -eq 'udp') { 'UDP' } else { 'TCP' }
-                Write-Output "SIP server: $($runtime.bind):$($runtime.sipPort) ($transport)."
-                if ($SetupResultFile) {
-                    $scheme = if ($runtime.adminMode -like 'https*') { 'https' } else { 'http' }
-                    [IO.File]::WriteAllLines($SetupResultFile, @('[Dashboard]', "URL=${scheme}://$($runtime.bind):$($runtime.webPort)/"), [Text.Encoding]::ASCII)
-                }
-                & sc.exe failure $name reset= 86400 actions= restart/5000/restart/10000/restart/30000
-                if ($LASTEXITCODE -ne 0) { throw 'Could not configure Windows service recovery.' }
-                & sc.exe failureflag $name 1
-                if ($LASTEXITCODE -ne 0) { throw 'Could not enable Windows service recovery.' }
-                Remove-WhatsSIPService $legacyService
-                exit 0
-            }
-        }
-        Start-Sleep -Seconds 1
-    } while ([DateTime]::UtcNow -lt $deadline)
-
-    throw "The service did not open the dashboard. See $data\whatssip.log."
+        $installSipPort = Find-FreeInstallSipPort $bindAddress -AlternateOnly
+        Write-Output "The WhatsSIP service could not use UDP port 5060. Retrying on port $installSipPort."
+        $currentEnvironment = @($currentEnvironment | Where-Object { $_ -notlike 'WHATSSIP_SIP_PORT=*' })
+        $currentEnvironment += "WHATSSIP_SIP_PORT=$installSipPort"
+        New-ItemProperty -LiteralPath $newRegistry -Name Environment -PropertyType MultiString -Value ([string[]]$currentEnvironment) -Force | Out-Null
+    }
 } catch {
     $setupError = $_
     foreach ($entry in @(

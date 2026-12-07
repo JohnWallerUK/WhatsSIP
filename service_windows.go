@@ -6,11 +6,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows/svc"
 )
 
 const windowsServiceName = "WhatsSIP"
+const windowsServiceSIPBindFailure = 2
 
 type windowsService struct{}
 
@@ -42,6 +44,12 @@ func (windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 		case err := <-done:
 			if err != nil && ctx.Err() == nil {
 				log.Print(err)
+				var listenerError *sipListenerError
+				// sipgo describes UDP bind failures with a fixed prefix.
+				if errors.As(err, &listenerError) && listenerError.protocol == "udp" &&
+					strings.HasPrefix(listenerError.cause.Error(), "listen udp error") {
+					return true, windowsServiceSIPBindFailure
+				}
 				return true, 1
 			}
 			return false, 0

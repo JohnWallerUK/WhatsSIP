@@ -56,6 +56,18 @@ func localIP(raw string) (netip.Addr, error) {
 
 var errRestartRequested = errors.New("restart requested")
 
+type sipListenerError struct {
+	address  string
+	protocol string
+	cause    error
+}
+
+func (e *sipListenerError) Error() string {
+	return fmt.Sprintf("SIP listener failed on %s (%s): %v", e.address, e.protocol, e.cause)
+}
+
+func (e *sipListenerError) Unwrap() error { return e.cause }
+
 func main() {
 	log.SetFlags(0)
 	slog.SetDefault(slog.New(sipDiagnostics{enabled: os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1"}))
@@ -461,7 +473,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return err
 	}
 	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
-		return fmt.Errorf("SIP listener failed on %s (%s): %w", net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol, err)
+		return &sipListenerError{address: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol: protocol, cause: err}
 	}
 	if saveLocalSIPPort {
 		if err := passwords.saveInitialPorts(ctx, ports); err != nil {

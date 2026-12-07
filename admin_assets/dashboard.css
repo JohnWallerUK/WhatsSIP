@@ -115,6 +115,7 @@ nav { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
 .inline-choice { display: flex; gap: 8px; align-items: baseline; margin-block: 5px; }
 .inline-choice input { width: auto; margin-top: 0; }
+#updates > form + form { margin-top: 8px; }
 fieldset { border: 1px solid var(--line); margin: 0 0 10px; }
 
 .copyright { text-align: center; }

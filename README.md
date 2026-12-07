@@ -6,6 +6,8 @@ WhatsSIP is an open-source, experimental bridge for incoming WhatsApp voice call
 
 Use the web Dashboard to link your WhatsApp account, set up your SIP device, and choose which callers can ring through. The project uses an unofficial WhatsApp linked-device integration and is independent of WhatsApp and Meta.
 
+[![Donate £40 via Monzo](https://img.shields.io/badge/Donate-%C2%A340%20via%20Monzo-14233c?style=for-the-badge)](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
+
 ## Downloads
 
 Development and new installer releases focus on Debian Linux and 64-bit Raspberry Pi OS.

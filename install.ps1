@@ -61,6 +61,7 @@ function Invoke-WhatsSIPInstaller([string] $Operation) {
         }
         $launch = @{ FilePath = $installer; Wait = $true; PassThru = $true }
         if ($arguments) { $launch.ArgumentList = @($arguments) }
+        Write-Host 'Launching the verified Windows installer...'
         $process = Start-Process @launch
         switch ($process.ExitCode) {
             0 { Write-Host 'Windows Setup finished.' }
@@ -70,8 +71,12 @@ function Invoke-WhatsSIPInstaller([string] $Operation) {
             default { throw "Windows Setup returned exit code $($process.ExitCode)." }
         }
     } finally {
-        Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $directory -Force -ErrorAction SilentlyContinue
+        try {
+            [IO.File]::Delete($installer)
+            [IO.Directory]::Delete($directory)
+        } catch {
+            Write-Warning "Windows Setup's temporary folder could not be fully cleaned up: $directory"
+        }
     }
 }
 

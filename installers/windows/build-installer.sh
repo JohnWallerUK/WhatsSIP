@@ -45,4 +45,5 @@ while read -r module revision source; do
 done < "$stage/modules"
 
 mkdir -p "$(dirname "$output")"
-makensis -V3 "-DAppVersion=$version" "-DRuntimeDir=$stage" "-DOutputFile=$output" installers/windows/WhatsSIP.nsi
+makensis -V3 "-DAppVersion=$version" "-DRuntimeDir=$stage" "-DOutputFile=$output" \
+  "-DSourceLicense=$project/LICENSE" installers/windows/WhatsSIP.nsi

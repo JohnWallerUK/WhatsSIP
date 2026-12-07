@@ -1,10 +1,11 @@
-name: Build Linux and macOS installers
+name: Validate native installer candidates
 
 on:
   workflow_dispatch:
   push:
+    branches: [main, dev/security-installer-validation]
+  pull_request:
     branches: [main]
-    paths: [.github/workflows/unix-installers.yml]
 
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
           - runner: macos-15-intel
             arch: amd64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
@@ -185,6 +187,7 @@ jobs:
             package: WhatsSIP-arm64.deb
     runs-on: ${{ matrix.runner }}
     container: debian:12
+    timeout-minutes: 40
     steps:
       - name: Install build dependencies
         run: apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev python3 tcl zlib1g-dev
@@ -207,7 +210,8 @@ jobs:
             CFLAGS="-O2 -DSQLITE_HAS_CODEC -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown" LDFLAGS="-lcrypto" ./configure --disable-tcl --disable-readline --with-tempstore=yes --prefix="$SQLCIPHER_PREFIX"
             make -j2 install-dll install-headers
           )
-          CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
+          export CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib"
+          go test -tags libsqlite3 -mod=readonly ./...
           version=$(cat VERSION)-3
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
           package="dist/${{ matrix.package }}"
@@ -306,6 +310,25 @@ jobs:
             dist/*.deb
             install.sh
           if-no-files-found: error
+
+  go-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify Go modules and scan source
+        shell: bash
+        run: |
+          set -euo pipefail
+          go mod download
+          go mod verify
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          export PATH="$(go env GOPATH)/bin:$PATH" GOFLAGS=-mod=readonly CGO_ENABLED=1
+          sh scan.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   linux-firewall:
     strategy:
@@ -501,3 +524,88 @@ jobs:
           sudo journalctl --no-pager -u whatssip.service -n 50 || true
           sudo journalctl --no-pager -u fail2ban.service -n 25 || true
           sudo tail -n 40 /var/log/fail2ban.log || true
+
+  windows-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the Windows EXE from this commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 nsis tcl
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://codeload.github.com/sqlcipher/sqlcipher/tar.gz/367f8d64f4252a7c1dd478a56ebe4b31c66b1867 -o sqlcipher.tgz
+          echo 'caa05dc47d87800af28ae83c7185d4adbcb9406ec3f66b8e4c9110b6687a11ca  sqlcipher.tgz' | sha256sum -c -
+          mkdir sqlcipher
+          tar -xzf sqlcipher.tgz -C sqlcipher --strip-components=1
+          (cd sqlcipher && ./configure --disable-tcl --disable-readline && make sqlite3.c)
+          curl -fsSL --retry 3 https://github.com/openssl/openssl/releases/download/openssl-3.5.7/openssl-3.5.7.tar.gz -o openssl.tgz
+          echo 'a8c0d28a529ca480f9f36cf5792e2cd21984552a3c8e4aa11a24aa31aeac98e8  openssl.tgz' | sha256sum -c -
+          mkdir openssl-build
+          tar -xzf openssl.tgz -C openssl-build --strip-components=1
+          (cd openssl-build && perl Configure mingw64 --cross-compile-prefix=x86_64-w64-mingw32- no-shared no-tests no-docs && make -j2 build_sw)
+          sh "$GITHUB_WORKSPACE/installers/windows/build-installer.sh" sqlcipher openssl-build "$RUNNER_TEMP/WhatsSIP.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: ${{ runner.temp }}/WhatsSIP.exe
+          if-no-files-found: error
+
+  windows-install:
+    needs: windows-build
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-amd64
+          path: ${{ runner.temp }}/whatssip-installer
+      - name: Run the native EXE and exercise the installed Dashboard
+        shell: pwsh
+        run: ./.github/scripts/test-windows-installer.ps1
+
+  installer-antivirus:
+    needs: [build, linux, windows-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: candidates
+      - name: Scan all five candidate installers with ClamAV
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' packages < <(find candidates -type f \( -name '*.deb' -o -name '*.pkg' -o -name 'WhatsSIP.exe' \) -print0)
+          test "${#packages[@]}" -eq 5
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam.service
+          sudo freshclam | tee -a "$GITHUB_STEP_SUMMARY"
+          clamscan --version | tee -a "$GITHUB_STEP_SUMMARY"
+          clamscan --max-filesize=250M --max-scansize=500M --alert-exceeds-max=yes "${packages[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  release-gate:
+    if: always()
+    needs: [build, linux, linux-firewall, linux-systemd, windows-build, windows-install, go-audit, installer-antivirus]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GATE_RESULTS: ${{ toJSON(needs.*.result) }}
+    steps:
+      - name: Require every candidate check to succeed
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '### Candidate checks for %s\n\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "$GATE_RESULTS" | jq -r '.[]' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: hosted runners, fixture data and native installer candidates. Live WhatsApp calls and physical hardware are untested.' >> "$GITHUB_STEP_SUMMARY"
+          jq -e 'length == 8 and all(.[]; . == "success")' <<< "$GATE_RESULTS"

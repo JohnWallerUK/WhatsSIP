@@ -1,0 +1,78 @@
+$ErrorActionPreference = 'Stop'
+$installer = Join-Path $env:RUNNER_TEMP 'whatssip-installer\WhatsSIP.exe'
+$directory = Join-Path $env:SystemDrive 'WhatsSIP-CI'
+$data = Join-Path $env:ProgramData 'WhatsSIP'
+$shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\WhatsSIP\WhatsSIP Dashboard.url'
+$ruleNames = 'WhatsSIP Web', 'WhatsSIP SIP', 'WhatsSIP Audio'
+$peer = '192.0.2.2'
+
+function Invoke-Installer([string[]] $Options, [int[]] $Expected = @(0)) {
+    $process = Start-Process -FilePath $installer -ArgumentList (@('/S') + $Options + "/D=$directory") -Wait -PassThru
+    if ($process.ExitCode -notin $Expected) {
+        throw "Unexpected installer exit code $($process.ExitCode). Expected $Expected."
+    }
+}
+
+function Assert-ServiceRunning {
+    foreach ($service in Get-Service -Name WhatsSIP, WhatsSIPFirewall) {
+        if ($service.Status -ne 'Running') { throw "$($service.Name) failed to start." }
+    }
+}
+
+try {
+    Invoke-Installer -Expected @(1)
+    Invoke-Installer -Options @("/SIPPEER=$peer") -Expected @(1)
+    if (Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue) {
+        throw 'Invalid fresh install registered a service.'
+    }
+
+    $peer = '192.168.99.42'
+    Invoke-Installer -Options @("/SIPPEER=$peer")
+    Assert-ServiceRunning
+    $rules = @(Get-NetFirewallRule -Name $ruleNames)
+    if ($rules.Count -ne 3) { throw 'Expected three managed firewall rules.' }
+    $remote = (Get-NetFirewallRule -Name 'WhatsSIP SIP' | Get-NetFirewallAddressFilter).RemoteAddress
+    if (@($remote).Count -ne 1 -or $remote -ne $peer) { throw 'SIP firewall scope does not match the configured peer.' }
+
+    $url = (Get-Content -LiteralPath $shortcut | Where-Object { $_ -like 'URL=*' }).Substring(4).TrimEnd('/')
+    $login = "$url/login"
+    $page = Invoke-WebRequest -Uri $login -SessionVariable browser
+    $token = [regex]::Match($page.Content, 'name="token" value="([^"]+)"').Groups[1].Value
+    if (-not $token) { throw 'No form token on the installed Dashboard login page.' }
+    $code = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$directory\service.ps1" -Action ReadSetupCode
+    if ($LASTEXITCODE -ne 0 -or $code -notmatch '^[0-9a-f]{64}$') { throw 'Could not read the disposable setup code.' }
+    $password = 'CI-only disposable Windows Dashboard password'
+    $setup = Invoke-WebRequest -Uri $login -Method Post -WebSession $browser -Body @{
+        token = $token; 'setup-code' = $code; replacement = $password; confirmation = $password
+    }
+    if ($setup.Content -notmatch 'Admin password created') { throw 'Password setup did not complete.' }
+    $invalid = Invoke-WebRequest -Uri $login -Method Post -WebSession $browser -SkipHttpErrorCheck -Body @{
+        token = $token; password = "$password-wrong"
+    }
+    if ($invalid.StatusCode -ne 401) { throw 'Dashboard did not reject an incorrect password.' }
+
+    $key = Join-Path $data 'secrets\session-key'
+    $keyHash = (Get-FileHash -LiteralPath $key).Hash
+    Invoke-Installer
+    Assert-ServiceRunning
+    if ((Get-FileHash -LiteralPath $key).Hash -ne $keyHash) { throw 'Reinstall changed the session key.' }
+    $page = Invoke-WebRequest -Uri $login -SessionVariable browser
+    $token = [regex]::Match($page.Content, 'name="token" value="([^"]+)"').Groups[1].Value
+    if (-not $token) { throw 'No form token after reinstall.' }
+    $dashboard = Invoke-WebRequest -Uri $login -Method Post -WebSession $browser -Body @{ token = $token; password = $password }
+    $version = (Get-Content -LiteralPath 'VERSION' -Raw).Trim()
+    if (-not $dashboard.Content.Contains("WhatsSIP v$version")) { throw 'Authenticated Dashboard version did not match the candidate.' }
+
+    Invoke-Installer -Options @('/REMOVE') -Expected @(0, 3010)
+    if (-not (Test-Path -LiteralPath "$data\state\session.db")) { throw 'Remove did not retain the session database.' }
+    if (Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue) { throw 'Remove left a service.' }
+    if (Get-NetFirewallRule -Name $ruleNames -ErrorAction SilentlyContinue) { throw 'Remove left a firewall rule.' }
+    Invoke-Installer -Options @('/PURGE') -Expected @(0, 3010)
+    if (Test-Path -LiteralPath $data) { throw 'Purge did not delete the application data.' }
+    if (Test-Path -LiteralPath $shortcut) { throw 'Purge left the Dashboard shortcut.' }
+} catch {
+    Write-Host "Windows installer smoke test failed. Service and Dashboard state follow."
+    Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue
+    Get-Content -LiteralPath "$data\whatssip.log" -Tail 40 -ErrorAction SilentlyContinue
+    throw
+}

@@ -76,6 +76,14 @@ Function .onInit
       StrCpy $maintenance "Diagnostics"
     ${EndIf}
   ${EndIf}
+  IfSilent 0 initDone
+  StrCmp $maintenance "" 0 initDone
+  ClearErrors
+  ${GetOptions} $0 "/SIPPEER=" $setupPeer
+  ${If} ${Errors}
+    StrCpy $setupPeer ""
+  ${EndIf}
+  initDone:
 FunctionEnd
 
 Function SIPNetworkPage
@@ -104,6 +112,14 @@ FunctionEnd
 Function SIPNetworkLeave
   ${NSD_GetText} $peerInput $setupPeer
   StrCmp $setupPeer "" requireSIPPeer
+  Call ValidateSIPPeer
+  Return
+  requireSIPPeer:
+    MessageBox MB_ICONEXCLAMATION "Enter the SIP device or PBX IP address to continue."
+    Abort
+FunctionEnd
+
+Function ValidateSIPPeer
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   File "service.ps1"
@@ -120,11 +136,12 @@ Function SIPNetworkLeave
   StrCmp $0 "0" deviceValid
   checkFailed:
     Delete "$PLUGINSDIR\sip-device-check"
-    MessageBox MB_ICONEXCLAMATION "Enter a valid private IPv4 address for the SIP device or PBX."
-    Abort
-  requireSIPPeer:
-    MessageBox MB_ICONEXCLAMATION "Enter the SIP device or PBX IP address to continue."
-    Abort
+    IfSilent silentFailure
+      MessageBox MB_ICONEXCLAMATION "Enter a valid private IPv4 address for the SIP device or PBX."
+      Abort
+    silentFailure:
+      SetErrorLevel 1
+      Abort "Enter a valid private IPv4 address for the SIP device or PBX."
   deviceValid:
 FunctionEnd
 
@@ -287,13 +304,19 @@ Section "Install"
     SetErrorLevel $0
     Goto done
   ${EndIf}
-  StrCmp $setupPeer "" 0 installHasNetwork
   ReadEnvStr $0 "ProgramData"
-  IfFileExists "$0\WhatsSIP\state\session.db" installHasNetwork
-  IfFileExists "$0\Waller.UK\WhatsSIP Personal\state\session.db" installHasNetwork
+  IfFileExists "$0\WhatsSIP\state\session.db" preserveNetwork
+  IfFileExists "$0\Waller.UK\WhatsSIP Personal\state\session.db" preserveNetwork
+  StrCmp $setupPeer "" 0 installHasNetwork
   SetErrorLevel 1
-  Abort "Fresh setup requires the SIP device or PBX IP address. Run interactive setup to enter it."
+  Abort "Fresh setup requires the SIP device or PBX IP address. Run interactive setup or pass /SIPPEER=address with /S."
+  preserveNetwork:
+  StrCpy $setupPeer ""
   installHasNetwork:
+  IfSilent 0 networkReady
+  StrCmp $setupPeer "" networkReady
+  Call ValidateSIPPeer
+  networkReady:
   SetShellVarContext all
   SetOutPath "$INSTDIR"
   File "service.ps1"

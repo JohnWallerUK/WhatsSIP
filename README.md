@@ -43,14 +43,10 @@ Choose **Open the Windows installer** to install or upgrade. On a fresh install,
 Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. Setup picks the package for your architecture. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-(
-    setup=$(mktemp) || exit 1
-    trap 'rm -f -- "$setup"' EXIT
-    curl -fsSLo "$setup" https://whatssip.waller.uk/install.sh && sh "$setup"
-)
+curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```
 
-For the individual commands below, deliberately download a copy with `curl -fsSLo install.sh https://whatssip.waller.uk/install.sh` and run them from that folder. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.
+Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.
 
 | Task | Command |
 | --- | --- |

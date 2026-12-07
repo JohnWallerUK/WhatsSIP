@@ -24,3 +24,7 @@ The job summary and individual logs are the evidence for each commit. A failed, 
 3. Implement opt-in automatic updates at 03:00 with signed update verification, three retained encrypted pre-update backups, health checks and rollback. Add the Dashboard **Check for updates** button.
 4. Add a support centre and link donations through GitHub only.
 5. Address Umbrel packaging after the native release path is established.
+
+The attestation job runs after every candidate check passes on a trusted repository push or manual run. It attests and verifies the exact five tested installers for Windows x64, Debian amd64 and arm64, and macOS Intel and Apple Silicon. Publish those verified bytes from the `attested-installers` artifact.
+
+For unattended installation, verification must match the release's exact package digest, source commit, trusted workflow and production source ref. The validation branch is for testing. This job does not publish releases or install updates.

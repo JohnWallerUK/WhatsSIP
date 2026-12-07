@@ -622,3 +622,54 @@ jobs:
           echo "$GATE_RESULTS" | jq -r '.[]' >> "$GITHUB_STEP_SUMMARY"
           echo 'Scope: hosted runners, fixture data and native installer candidates. Live WhatsApp calls and physical hardware are untested.' >> "$GITHUB_STEP_SUMMARY"
           jq -e 'length == 8 and all(.[]; . == "success")' <<< "$GATE_RESULTS"
+
+  attest-installers:
+    if: github.repository == 'JohnWallerUK/WhatsSIP' && github.event_name != 'pull_request'
+    needs: release-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: candidates
+      - name: Collect exactly the tested installer packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir verified
+          for group in linux-amd64 linux-arm64 macos-amd64 macos-arm64 windows-amd64; do
+            case "$group" in
+              linux-*) pattern='*.deb' ;;
+              macos-*) pattern='*.pkg' ;;
+              windows-*) pattern=WhatsSIP.exe ;;
+            esac
+            mapfile -d '' packages < <(find "candidates/$group" -type f -name "$pattern" -print0)
+            test "${#packages[@]}" -eq 1
+            install -m 0644 "${packages[0]}" "verified/$(basename "${packages[0]}")"
+          done
+          test "$(find verified -maxdepth 1 -type f | wc -l)" -eq 5
+      - name: Attest the tested installer packages
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: verified/*
+      - name: Verify installer provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in verified/*; do
+            gh attestation verify "$package" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/unix-installers.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: attested-installers
+          path: verified/*
+          if-no-files-found: error

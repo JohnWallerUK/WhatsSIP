@@ -80,6 +80,10 @@ if ($Action -eq 'Menu') {
 
 WhatsSIP Setup for Windows
 
+Administrator access is required for options 1, 3, 5 and 6.
+For those options, right-click Windows PowerShell and choose Run as administrator,
+then run this script again.
+
   1) Open the Windows installer
   2) Service status
   3) Restart WhatsSIP

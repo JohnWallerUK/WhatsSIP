@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -136,6 +137,97 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 	}
 	if _, err := os.Stat(state + ".restore"); !os.IsNotExist(err) {
 		t.Fatal("restore was left pending")
+	}
+}
+
+func TestBackupRestoresAdminOnAnotherInstallation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mfa  bool
+	}{{"MFA disabled", false}, {"MFA enabled", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			const admin = "source administrator password"
+			const passphrase = "portable backup passphrase"
+			ports := servicePorts{Web: 8443, SIP: 15061}
+			source := t.TempDir()
+			sourcePath := filepath.Join(source, "session.db")
+			sourceKey := strings.Repeat("12", 32)
+			db, err := openSessionDB(sourcePath, sourceKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			settings, err := loadAdminPasswords(ctx, db, "", "6001", admin, "source SIP fixture password")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var authenticator []byte
+			var recovery string
+			if tc.mfa {
+				authenticator = bytes.Repeat([]byte{0x2a}, 20)
+				code := totp(authenticator, time.Now().Unix()/30)
+				codes, err := settings.configureMFA(ctx, settings.snapshot().sessionCredential(), admin, code, authenticator)
+				if err != nil {
+					t.Fatal(err)
+				}
+				recovery = codes[0]
+			}
+			if err := sqlstore.NewWithDB(db, "sqlite3", nil).Upgrade(ctx); err != nil {
+				t.Fatal(err)
+			}
+			addFixtureWhatsAppDevice(t, ctx, db)
+			exporter := backupManager{db: db, state: sourcePath, key: sourceKey, user: "6001"}
+			blob, err := exporter.download(ctx, backupLists{}, ports, passphrase)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			target := t.TempDir()
+			targetPath := filepath.Join(target, "session.db")
+			targetKey := strings.Repeat("34", 32)
+			targetDB, err := openSessionDB(targetPath, targetKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			targetSettings, err := loadAdminPasswords(ctx, targetDB, "", "6001", "destination fixture password", "destination SIP fixture password")
+			if err != nil {
+				targetDB.Close()
+				t.Fatal(err)
+			}
+			importer := backupManager{db: targetDB, state: targetPath, config: target, key: targetKey, user: "6001", settings: targetSettings}
+			connection := dashboardConnection{ports: ports, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp"}
+			_, _, err = importer.prepareRestore(ctx, blob, passphrase, connection, "", true, false)
+			targetDB.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := activateRestore(targetPath, target); err != nil {
+				t.Fatal(err)
+			}
+			restoredDB, err := openSessionDB(targetPath, targetKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restoredDB.Close()
+			restored, err := loadAdminPasswords(ctx, restoredDB, "", "6001", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			values := restored.snapshot()
+			if !values.matchesAdmin(admin) || !bytes.Equal(values.MFA.Secret, authenticator) {
+				t.Fatal("the original login and MFA configuration did not survive migration")
+			}
+			if tc.mfa {
+				if _, valid := values.MFA.consume(recovery, time.Now()); !valid {
+					t.Fatal("the original recovery code did not survive migration")
+				}
+			}
+			devices, err := sqlstore.NewWithDB(restoredDB, "sqlite3", nil).GetAllDevices(ctx)
+			if err != nil || len(devices) != 0 {
+				t.Fatalf("migration must require a fresh linked-device pairing: %d, %v", len(devices), err)
+			}
+		})
 	}
 }
 

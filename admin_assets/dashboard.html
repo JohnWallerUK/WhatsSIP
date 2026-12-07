@@ -275,6 +275,7 @@
     {{if .CanBackup}}
     <details class="panel" id="backup" {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>
+      <p class="detail">When restoring to another installation, pair your WhatsApp accounts again after the restart.</p>
       <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>
       {{if not .BackupOverTLS}}
       <p class="detail">The downloaded file is encrypted. Over HTTP your admin password and backup passphrase travel unencrypted. Use HTTPS if anyone else can monitor the connection.</p>

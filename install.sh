@@ -1,6 +1,38 @@
 #!/bin/sh
 set -eu
 
+setup_copy=
+setup_identity=
+download_dir=
+
+cleanup() {
+  if [ -n "$download_dir" ]; then
+    rm -f -- "$download_dir/WhatsSIP.deb" || :
+    rmdir -- "$download_dir" || :
+  fi
+  if [ -n "$setup_copy" ] && [ ! -L "$setup_copy" ] &&
+    [ "$(stat -c '%d:%i:%y:%z:%s' -- "$setup_copy" 2>/dev/null || :)" = "$setup_identity" ]; then
+    rm -f -- "$setup_copy" || :
+  fi
+}
+
+# The no-argument quick setup uses a disposable install.sh download.
+# Keep repository copies and copies used for explicit maintenance commands.
+if [ "$#" -eq 0 ] && [ "${0##*/}" = install.sh ] && [ -f "$0" ] && [ ! -L "$0" ]; then
+  setup_directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+  if [ ! -e "$setup_directory/.git" ] && [ ! -f "$setup_directory/go.mod" ]; then
+    setup_identity=$(stat -c '%d:%i:%y:%z:%s' -- "$setup_directory/install.sh" 2>/dev/null || :)
+    if [ -n "$setup_identity" ]; then
+      setup_copy=$setup_directory/install.sh
+      printf '%s\n' 'This downloaded setup script will be removed when it exits.'
+    fi
+  fi
+fi
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 usage() {
   printf 'Usage: %s install [PACKAGE.deb] | uninstall [--backup FILE | --purge] | backup FILE | restore FILE [SIP_IP|--local-only] [--available-ports]\n' "$0" >&2
   exit 2
@@ -173,7 +205,6 @@ case "${1:-}" in
     else
       command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
       download_dir=$(mktemp -d)
-      trap 'rm -f -- "$download_dir/WhatsSIP.deb"; rmdir -- "$download_dir"' EXIT
       package="$download_dir/WhatsSIP.deb"
       release=https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download
       curl --proto '=https' -fsSL --retry 3 -o "$package" "$release/$asset"

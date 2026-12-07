@@ -363,6 +363,8 @@ Section "Install"
     Abort "Could not pass initial settings to Windows service setup."
   checkService:
   StrCmp $0 "0" serviceReady
+    IfFileExists "$PLUGINSDIR\dashboard.ini.error" 0 +2
+      CopyFiles /SILENT "$PLUGINSDIR\dashboard.ini.error" "$INSTDIR"
     SetErrorLevel 14
     Abort "Windows service setup failed. See installation details."
 

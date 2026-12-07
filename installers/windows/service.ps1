@@ -10,6 +10,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+trap {
+    if ($SetupResultFile) {
+        $failure = "Line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+        try { [IO.File]::WriteAllText("$SetupResultFile.error", $failure) } catch { }
+    }
+    break
+}
 function Read-PrivateIPv4([string] $text) {
     $parsed = $null
     if ($text -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' -or

@@ -74,6 +74,7 @@ try {
 } catch {
     Write-Host "Windows installer smoke test failed. Service and Dashboard state follow."
     Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue
+    Get-Content -LiteralPath "$directory\dashboard.ini.error" -ErrorAction SilentlyContinue
     Get-Content -LiteralPath "$data\whatssip.log" -Tail 40 -ErrorAction SilentlyContinue
     Get-WinEvent -FilterHashtable @{LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
         Where-Object Message -Match 'WhatsSIP' | Select-Object -First 10 Id, Message | Format-List

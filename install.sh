@@ -6,6 +6,14 @@ usage() {
   exit 2
 }
 
+install_notice() {
+  printf '%s\n' \
+    'WhatsSIP is experimental and uses an unofficial WhatsApp linked-device integration. It is independent of WhatsApp and Meta.' \
+    'WhatsApp can change or block unofficial integrations and may restrict linked accounts. Review the applicable WhatsApp terms at https://www.whatsapp.com/legal/terms-of-service.' \
+    'Only link an account you own or are authorised to use.' \
+    'WhatsSIP forwards call audio and caller ID to the configured SIP device. Use a trusted network and follow applicable privacy and consent requirements.' >&2
+}
+
 run_as_root() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
@@ -199,6 +207,7 @@ case "${1:-}" in
     fi
     package_version=$(dpkg-deb -f "$package" Version)
     installed_version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package_id" 2>/dev/null || true)
+    install_notice
     if [ -t 0 ]; then check_ufw; fi
     run_as_root apt-get install -y -- "$package"
     if [ "$installed_version" = "installed $package_version" ]; then

@@ -11,8 +11,8 @@ if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
 }
 
 $installerVersion = [version]'0.1.12'
-$installerUrl = 'https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/3ef8bed326d333b7e00bd45fd92156f14b49bcd6/downloads/WhatsSIP.exe'
-$installerHash = '2CE74D1BC4B3508E3DCE34D749BE5D4757FFD52B9B0DE8AA7E42CDCBD4BD8A8E'
+$installerUrl = 'https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP.exe'
+$installerHash = 'DDCDC8A3B311327D01DF123E16EA4AECC3FBFC42E3683209E402F1259F912B13'
 $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WhatsSIP'
 
 function Assert-Administrator {

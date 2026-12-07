@@ -73,6 +73,25 @@ function Find-FreeInstallSipPort([Net.IPAddress] $address, [switch] $AlternateOn
     throw 'SIP port 5060 is unavailable and no alternate UDP port between 15061 and 15100 is free.'
 }
 
+function Find-FreeInstallWebPort {
+    foreach ($port in 18443..18482) {
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, $port)
+        try {
+            $listener.ExclusiveAddressUse = $true
+            $listener.Start()
+            return $port
+        } catch [Net.Sockets.SocketException] {
+            if ($_.Exception.SocketErrorCode -notin @(
+                [Net.Sockets.SocketError]::AddressAlreadyInUse,
+                [Net.Sockets.SocketError]::AccessDenied
+            )) { throw }
+        } finally {
+            $listener.Stop()
+        }
+    }
+    throw 'Dashboard port 8443 is unavailable and no alternate TCP port between 18443 and 18482 is free.'
+}
+
 if ($Action -eq 'ValidateNetwork') {
     if (-not $NetworkSettingsFile) { throw 'Enter the SIP device IP address.' }
     $null = Resolve-SIPDeviceNetwork ([IO.File]::ReadAllText($NetworkSettingsFile, [Text.Encoding]::Unicode))
@@ -319,6 +338,7 @@ foreach ($secret in @('session-key', 'sip-password', 'admin-password', 'admin-se
 
 $sessionFile = Join-Path $data 'state\session.db'
 $installSipPort = $null
+$installWebPort = $null
 if ($bindAddress -and -not $existing -and -not $legacyService -and
     -not (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
     $installSipPort = Find-FreeInstallSipPort $bindAddress
@@ -447,14 +467,20 @@ try {
         if ($service.State -ne 'Stopped') {
             throw "The service did not open the dashboard. See $data\whatssip.log."
         }
-        # The Go service reports exit 2 specifically for a UDP listener bind failure.
-        if ($installSipPort -ne 5060 -or $service.ExitCode -ne 1066 -or $service.ServiceSpecificExitCode -ne 2) {
+        # Only a fresh install may change ports. Each listener gets at most one retry.
+        if ($service.ExitCode -eq 1066 -and $service.ServiceSpecificExitCode -eq 2 -and $installSipPort -eq 5060) {
+            $installSipPort = Find-FreeInstallSipPort $bindAddress -AlternateOnly
+            Write-Output "The WhatsSIP service could not use UDP port 5060. Retrying on port $installSipPort."
+            $currentEnvironment = @($currentEnvironment | Where-Object { $_ -notlike 'WHATSSIP_SIP_PORT=*' })
+            $currentEnvironment += "WHATSSIP_SIP_PORT=$installSipPort"
+        } elseif ($service.ExitCode -eq 1066 -and $service.ServiceSpecificExitCode -eq 3 -and
+            $installSipPort -and -not $installWebPort -and -not ($currentEnvironment -like 'WHATSSIP_WEB_PORT=*')) {
+            $installWebPort = Find-FreeInstallWebPort
+            Write-Output "The WhatsSIP Dashboard could not use TCP port 8443. Retrying on port $installWebPort."
+            $currentEnvironment += "WHATSSIP_WEB_PORT=$installWebPort"
+        } else {
             throw "WhatsSIP startup stopped (Windows exit $($service.ExitCode), service exit $($service.ServiceSpecificExitCode)). See $data\whatssip.log."
         }
-        $installSipPort = Find-FreeInstallSipPort $bindAddress -AlternateOnly
-        Write-Output "The WhatsSIP service could not use UDP port 5060. Retrying on port $installSipPort."
-        $currentEnvironment = @($currentEnvironment | Where-Object { $_ -notlike 'WHATSSIP_SIP_PORT=*' })
-        $currentEnvironment += "WHATSSIP_SIP_PORT=$installSipPort"
         New-ItemProperty -LiteralPath $newRegistry -Name Environment -PropertyType MultiString -Value ([string[]]$currentEnvironment) -Force | Out-Null
     }
 } catch {

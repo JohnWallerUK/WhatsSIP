@@ -28,7 +28,14 @@ try {
     }
 
     $peer = '192.168.99.42'
-    Invoke-Installer -Options @("/SIPPEER=$peer")
+    $dashboardBlocker = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 8443)
+    try {
+        $dashboardBlocker.ExclusiveAddressUse = $true
+        $dashboardBlocker.Start()
+        Invoke-Installer -Options @("/SIPPEER=$peer")
+    } finally {
+        $dashboardBlocker.Stop()
+    }
     Assert-ServiceRunning
     $rules = @(Get-NetFirewallRule -Name $ruleNames)
     if ($rules.Count -ne 3) { throw 'Expected three managed firewall rules.' }
@@ -36,6 +43,12 @@ try {
     if (@($remote).Count -ne 1 -or $remote -ne $peer) { throw 'SIP firewall scope does not match the configured peer.' }
 
     $url = (Get-Content -LiteralPath $shortcut | Where-Object { $_ -like 'URL=*' }).Substring(4).TrimEnd('/')
+    $dashboardPort = ([uri]$url).Port
+    if ($dashboardPort -lt 18443 -or $dashboardPort -gt 18482) {
+        throw "Dashboard shortcut does not use an alternate port: $dashboardPort."
+    }
+    $webPort = (Get-NetFirewallRule -Name 'WhatsSIP Web' | Get-NetFirewallPortFilter).LocalPort
+    if ($webPort -ne $dashboardPort.ToString()) { throw 'Dashboard firewall rule did not use the alternate port.' }
     $login = "$url/login"
     $page = Invoke-WebRequest -Uri $login -SessionVariable browser
     $token = [regex]::Match($page.Content, 'name="token" value="([^"]+)"').Groups[1].Value

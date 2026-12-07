@@ -68,6 +68,10 @@ func (e *sipListenerError) Error() string {
 
 func (e *sipListenerError) Unwrap() error { return e.cause }
 
+type dashboardListenerError struct{ error }
+
+func (e dashboardListenerError) Unwrap() error { return e.error }
+
 func main() {
 	log.SetFlags(0)
 	slog.SetDefault(slog.New(sipDiagnostics{enabled: os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1"}))
@@ -456,7 +460,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	admin := &http.Server{Addr: net.JoinHostPort(webAddress.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	listener, err := net.Listen("tcp", admin.Addr)
 	if err != nil {
-		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
+		return dashboardListenerError{fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)}
 	}
 	defer listener.Close()
 	var lanListener net.Listener
@@ -464,7 +468,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		address := net.JoinHostPort(lanAddress.String(), adminPort)
 		socket, err := net.Listen("tcp4", address)
 		if err != nil {
-			return fmt.Errorf("LAN Dashboard listener failed on %s: %w", address, err)
+			return dashboardListenerError{fmt.Errorf("LAN Dashboard listener failed on %s: %w", address, err)}
 		}
 		lanListener = tls.NewListener(socket, lanTLS)
 		defer lanListener.Close()

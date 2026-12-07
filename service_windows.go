@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 )
 
 const windowsServiceName = "WhatsSIP"
 const windowsServiceSIPBindFailure = 2
+const windowsServiceWebBindFailure = 3
 
 type windowsService struct{}
 
@@ -49,6 +51,11 @@ func (windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 				if errors.As(err, &listenerError) && listenerError.protocol == "udp" &&
 					strings.HasPrefix(listenerError.cause.Error(), "listen udp error") {
 					return true, windowsServiceSIPBindFailure
+				}
+				var webError dashboardListenerError
+				if errors.As(err, &webError) &&
+					(errors.Is(err, windows.WSAEADDRINUSE) || errors.Is(err, windows.WSAEACCES)) {
+					return true, windowsServiceWebBindFailure
 				}
 				return true, 1
 			}

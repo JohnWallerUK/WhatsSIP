@@ -8,14 +8,19 @@ Use the web Dashboard to link your WhatsApp account, set up your SIP device, and
 
 ## Downloads
 
-[Browse installer files](https://github.com/JohnWallerUK/WhatsSIP/tree/main/downloads)
+Development and new installer releases focus on Debian Linux and 64-bit Raspberry Pi OS.
+
+- [Debian amd64 installer (v0.1.13-1)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
+- [Debian arm64 installer for 64-bit Raspberry Pi OS](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
+- [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
+
+### Windows and macOS previews
+
+Existing preview installers remain available. New Windows and macOS releases are paused.
 
 - [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe) · [Install and upgrade instructions](#windows-x64-setup)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
-- [Debian amd64 installer (v0.1.13-1)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
-- [Debian arm64 installer for 64-bit Raspberry Pi OS](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
-- [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Windows x64 setup
 
@@ -76,8 +81,8 @@ For non-Debian Linux distributions, see the [Docker Compose setup](#private-setu
 | --- | --- |
 | Umbrel | Docker Compose deployment used for live call tests |
 | Debian Linux (amd64 and arm64) | Native packages. CI covers installation, Dashboard startup, encrypted backup and restore, firewall setup, and uninstall. Raspberry Pi hardware testing is pending. |
-| Windows (x64) | Unsigned v0.1.12 installer. Setup requires the SIP device IP on a fresh install and creates Windows Firewall rules. The service updates those rules when settings change. |
-| macOS 15+ | Apple Silicon and Intel v0.1.12 service installers passed installation and Dashboard startup on GitHub runners. Firewall setup is manual. Live calls still need testing. |
+| Windows (x64) | Preview. Unsigned v0.1.12 installer. Setup requires the SIP device IP on a fresh install and creates Windows Firewall rules. The service updates those rules when settings change. |
+| macOS 15+ | Preview. Apple Silicon and Intel v0.1.12 service installers passed installation and Dashboard startup on GitHub runners. Firewall setup is manual. Live calls still need testing. |
 
 The planned Business edition depends on an official WhatsApp Business Calling integration. That integration is pending.
 

@@ -22,10 +22,14 @@ Use the web Dashboard to link your WhatsApp account, set up your SIP device, and
 Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. Setup picks the package for your architecture. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+(
+    setup=$(mktemp) || exit 1
+    trap 'rm -f -- "$setup"' EXIT
+    curl -fsSLo "$setup" https://whatssip.waller.uk/install.sh && sh "$setup"
+)
 ```
 
-Run these commands from the folder where you downloaded the script. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.
+For the individual commands below, deliberately download a copy with `curl -fsSLo install.sh https://whatssip.waller.uk/install.sh` and run them from that folder. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.
 
 | Task | Command |
 | --- | --- |

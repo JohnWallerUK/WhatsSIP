@@ -335,7 +335,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	ports.Web, adminPort = webPort, strconv.Itoa(webPort)
 	saveLocalWebPort := webPort != originalWebPort
-	connection = dashboardConnection{localAdmin: linuxSetup, lanAddress: lanAddress, lanSubnet: lanSubnet, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection = dashboardConnection{localAdmin: linuxSetup, allowLoopback: windowsManaged, lanAddress: lanAddress, lanSubnet: lanSubnet, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err

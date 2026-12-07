@@ -17,17 +17,18 @@ import (
 )
 
 type dashboardConnection struct {
-	mode         string
-	certificates string
-	address      netip.Addr
-	localAdmin   bool
-	lanSubnet    netip.Prefix
-	lanAddress   netip.Addr
-	subnet       netip.Prefix
-	ports        servicePorts
-	sipProtocol  string
-	savedDevices *sipDevices
-	backup       *backupManager
+	mode          string
+	certificates  string
+	address       netip.Addr
+	localAdmin    bool
+	allowLoopback bool
+	lanSubnet     netip.Prefix
+	lanAddress    netip.Addr
+	subnet        netip.Prefix
+	ports         servicePorts
+	sipProtocol   string
+	savedDevices  *sipDevices
+	backup        *backupManager
 }
 
 func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {

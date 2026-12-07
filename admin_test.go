@@ -605,3 +605,27 @@ func TestDisconnectedWhatsAppAccountRecovery(t *testing.T) {
 		t.Fatal("Remove changed another account")
 	}
 }
+
+func TestDashboardLoopbackAccessAlongsideLAN(t *testing.T) {
+	connection := dashboardConnection{
+		subnet:        netip.MustParsePrefix("192.0.2.0/24"),
+		allowLoopback: true,
+	}
+	handler := (&pairing{}).dashboardHandler(&adminPasswords{}, &allowedCallers{}, nil, nil, connection)
+	for _, tc := range []struct {
+		remote string
+		status int
+	}{
+		{"127.0.0.1:12345", http.StatusSeeOther},
+		{"192.0.2.5:12345", http.StatusSeeOther},
+		{"198.51.100.5:12345", http.StatusForbidden},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "http://localhost/", nil)
+		request.RemoteAddr = tc.remote
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != tc.status {
+			t.Errorf("request from %s returned %d, want %d", tc.remote, response.Code, tc.status)
+		}
+	}
+}

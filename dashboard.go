@@ -754,7 +754,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if connection.subnet.IsValid() {
 			remote, err := netip.ParseAddrPort(r.RemoteAddr)
-			if err != nil || (!connection.subnet.Contains(remote.Addr().Unmap()) && !lanAdmin(r, remote.Addr().Unmap())) {
+			ip := remote.Addr().Unmap()
+			if err != nil || (!connection.subnet.Contains(ip) && !(connection.allowLoopback && ip.IsLoopback()) && !lanAdmin(r, ip)) {
 				http.Error(w, "Dashboard access is limited to the local network.", http.StatusForbidden)
 				return
 			}

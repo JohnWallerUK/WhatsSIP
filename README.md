@@ -85,7 +85,6 @@ For non-Debian Linux distributions, see the [Docker Compose setup](#private-setu
 
 | Platform | Personal prototype |
 | --- | --- |
-| Umbrel | Docker Compose deployment used for live call tests |
 | Debian Linux (amd64 and arm64) | Native packages. CI covers installation, Dashboard startup, encrypted backup and restore, firewall setup, and uninstall. Raspberry Pi hardware testing is pending. |
 | Windows (x64) | Preview. Unsigned v0.1.12 installer. Setup requires the SIP device IP on a fresh install and creates Windows Firewall rules. The service updates those rules when settings change. |
 | macOS 15+ | Preview. Apple Silicon and Intel v0.1.12 service installers passed installation and Dashboard startup on GitHub runners. Firewall setup is manual. Live calls still need testing. |

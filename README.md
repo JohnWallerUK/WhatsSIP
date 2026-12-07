@@ -13,7 +13,7 @@ Use the web Dashboard to link your WhatsApp account, set up your SIP device, and
 - [Windows x64 installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.exe) · [Install and upgrade instructions](#windows-x64-setup)
 - [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
 - [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
-- [Debian amd64 installer](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
+- [Debian amd64 installer (v0.1.13-1)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
 - [Debian arm64 installer for 64-bit Raspberry Pi OS](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
 - [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
@@ -43,7 +43,7 @@ Choose **Open the Windows installer** to install or upgrade. On a fresh install,
 Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. Setup picks the package for your architecture. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+curl -fsSLo install.sh 'https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/install.sh?setup=linux-0131' && sh ./install.sh
 ```
 
 Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.

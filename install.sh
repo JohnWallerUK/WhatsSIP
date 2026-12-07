@@ -206,9 +206,16 @@ case "${1:-}" in
       command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
       download_dir=$(mktemp -d)
       package="$download_dir/WhatsSIP.deb"
-      release=https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download
-      curl --proto '=https' -fsSL --retry 3 -o "$package" "$release/$asset"
-      checksum=$(curl --proto '=https' -fsSL --retry 3 "$release/$asset.sha256")
+      releases=https://github.com/JohnWallerUK/WhatsSIP/releases
+      latest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest")
+      tag=${latest#"$releases/tag/"}
+      case "$tag" in
+        ''|*[!a-zA-Z0-9._-]*) printf 'Could not identify the latest WhatsSIP release.\n' >&2; exit 1 ;;
+      esac
+      release="$releases/download/$tag"
+      request=$(date +%s)
+      curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$package" "$release/$asset?setup=$request"
+      checksum=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$asset.sha256?setup=$request")
       printf '%s\n' "$checksum" | grep -Eq '^[0-9a-f]{64}$' || { printf 'Invalid package checksum.\n' >&2; exit 1; }
       printf '%s  %s\n' "$checksum" "$package" | sha256sum -c -
       chmod 0755 "$download_dir"

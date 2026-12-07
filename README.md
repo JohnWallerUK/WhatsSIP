@@ -77,7 +77,7 @@ Interactive setup offers to install UFW if it is missing. When UFW is active, Wh
 
 Full uninstall also purges WhatsSIP’s local settings, data, and dedicated system account. Saved backups, downloaded installers, and system logs remain on the machine.
 
-For non-Debian Linux distributions, see the [Docker Compose setup](#private-setup-after-approval). Manage the firewall on the host.
+For non-Debian Linux distributions, see the [Docker Compose setup](#manual-docker-compose-setup). Manage the firewall on the host.
 
 [Download for amd64](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Download for arm64](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb) · [Download the script](https://whatssip.waller.uk/install.sh)
 
@@ -111,9 +111,9 @@ Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICE
 - SQLCipher session storage with an independently mounted 256-bit key, initial and automatic reconnect for a paired session, no media recording or diagnostics recorder, and service logs without caller or credential data. WhatsApp network traffic is intrinsic to pairing and calling. There is no application telemetry.
 - Non-root container, read-only root filesystem, no Linux capabilities or Docker socket, explicit state mount, and no Docker port publishing. Compose defaults to loopback with host networking so SIP and SDP can advertise the same reachable LAN address during a hardware test. A LAN bind is an explicit change.
 
-## Private setup after approval
+## Manual Docker Compose setup
 
-1. Keep this directory local. With Docker Compose available, create `private/state`, `private/config`, `private/secrets`, and `private/tls`. Give UID 10001 access to the files it mounts and write access to `private/state`. Keep secrets and private keys at mode 0600, directories at 0700, and the parent protected. Generate `private/secrets/session-key`, `sip-password`, and `admin-password` independently with `openssl rand -hex 32`. Keep the session key in separate custody from the encrypted backups.
+1. In your local checkout, create `private/state`, `private/config`, `private/secrets`, and `private/tls`. Give UID 10001 access to the files it mounts and write access to `private/state`. Keep secrets and private keys at mode 0600, directories at 0700, and the parent protected. Generate `private/secrets/session-key`, `sip-password`, and `admin-password` independently with `openssl rand -hex 32`. Keep the session key in separate custody from the encrypted backups.
 2. Put the LAN server certificate and key in `private/tls/server.crt` and `server.key`. Include the chosen address or hostname in the SAN and establish trust on the browser and SIP device or PBX for SIP TLS. If the SIP leg needs a new outbound TLS connection, the SIP device or PBX certificate must also be verifiable by WhatsSIP. An optional `private/tls/fritz-ca.crt` supplies a dedicated trust anchor for that connection. Put only the public client-issuing CA certificate in `private/tls/admin-ca.crt`. Issue an admin certificate with the client-auth EKU and import its certificate and private key into the admin browser. Keep the client private key and CA signing key off the Umbrel.
 3. Populate `private/config/allowlist.json` with explicit callers, or start with `[]`. Example structure (fixture identities only):
 

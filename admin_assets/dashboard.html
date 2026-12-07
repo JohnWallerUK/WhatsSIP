@@ -313,6 +313,15 @@
     <details class="panel" id="updates">
       <summary class="password-summary"><h2>Software updates</h2></summary>
       <p class="detail">Installed version {{.Version}}. <a href="https://github.com/JohnWallerUK/WhatsSIP/releases/latest" target="_blank" rel="noopener noreferrer">View release notes and downloads</a></p>
+      {{if .UpdateMonitor}}
+      {{if .UpdateStatus}}<p class="detail">{{.UpdateStatus}}</p>{{end}}
+      <form action="/updates/settings" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <label class="inline-choice"><input type="checkbox" name="automatic-checks" value="yes" {{if .AutoCheckUpdates}}checked{{end}}> Automatically check for updates</label>
+        <p class="detail">Checks at startup and every 12 hours. Install updates using the release downloads.</p>
+        <button>Save update settings</button>
+      </form>
+      {{end}}
       <form action="/updates/check" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <button>Check for updates</button>

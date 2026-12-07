@@ -125,6 +125,10 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 
 The test PBX has been tested live. Other devices need to support the configured registration, transport, and audio settings.
 
+## Software updates
+
+On Windows, Linux and macOS, open **Software updates** in the Dashboard to check the installed version against the latest public GitHub release. **Automatically check for updates** is off by default. Enable it to check at startup and every 12 hours. Use the linked release downloads to install an update.
+
 ## Dashboard backup and restore
 
 Over HTTPS, open **Backup and restore**. Download an encrypted backup using a separate passphrase of at least 16 characters. This includes linked WhatsApp sessions, admin and SIP credentials, MFA, both caller lists, call policy, and ports. The download is limited to 64 MiB. Host-specific installation settings, firewall rules, and TLS certificate files are maintained separately.

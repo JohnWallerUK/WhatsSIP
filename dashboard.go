@@ -61,20 +61,23 @@ type liveStatus struct {
 var appVersion = "0.1.12"
 
 type dashboardView struct {
-	SetupPending    bool
-	LinuxSetup      bool
-	SetupAuthorized bool
-	Version         string
-	GlobalDND       dndSchedule
-	CanBackup       bool
-	BackupOverTLS   bool
-	BackupOpen      bool
-	AllowAll        bool
-	Blocked         []caller
-	BlockWarning    bool
-	Ports           servicePorts
-	ShowPorts       bool
-	NextAddress     string
+	SetupPending     bool
+	LinuxSetup       bool
+	SetupAuthorized  bool
+	Version          string
+	AutoCheckUpdates bool
+	UpdateMonitor    bool
+	UpdateStatus     string
+	GlobalDND        dndSchedule
+	CanBackup        bool
+	BackupOverTLS    bool
+	BackupOpen       bool
+	AllowAll         bool
+	Blocked          []caller
+	BlockWarning     bool
+	Ports            servicePorts
+	ShowPorts        bool
+	NextAddress      string
 
 	FormToken             string
 	MFAEnabled            bool
@@ -161,6 +164,13 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		view.BackupOpen = r.URL.Path == "/backup" || r.URL.Path == "/restore"
 		settings := passwords.snapshot()
 		view.AllowAll = settings.AllowAllCalls
+		if connection.updates != nil {
+			view.UpdateMonitor = true
+			view.AutoCheckUpdates = settings.AutoCheckUpdates
+			if view.AutoCheckUpdates {
+				view.UpdateStatus = connection.updates.status()
+			}
+		}
 		view.GlobalDND = settings.DND[allAccountsDND]
 		view.Ports = connection.ports
 		view.ShowPorts = r.URL.Path == "/ports"
@@ -318,6 +328,21 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			destination = "/#backup"
 		}
 		http.Redirect(w, r, destination, http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /updates/settings", func(w http.ResponseWriter, r *http.Request) {
+		if connection.updates == nil {
+			http.NotFound(w, r)
+			return
+		}
+		enabled := r.PostForm.Get("automatic-checks") == "yes"
+		if err := passwords.saveAutoCheckUpdates(r.Context(), enabled); err != nil {
+			render(w, r, http.StatusInternalServerError, "Could not save the update setting.", false)
+			return
+		}
+		if enabled {
+			connection.updates.requestCheck()
+		}
+		http.Redirect(w, r, "/#updates", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
 		message, err := dashboardUpdateStatus(r.Context(), appVersion)

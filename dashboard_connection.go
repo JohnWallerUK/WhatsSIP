@@ -29,6 +29,7 @@ type dashboardConnection struct {
 	sipProtocol   string
 	savedDevices  *sipDevices
 	backup        *backupManager
+	updates       *updateMonitor
 }
 
 func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {

@@ -28,6 +28,7 @@ type passwordValues struct {
 	DNDHistory        map[string][]dndHistoryEntry `json:",omitempty"`
 	Ports             servicePorts
 	AllowAllCalls     bool `json:",omitempty"`
+	AutoCheckUpdates  bool `json:",omitempty"`
 	Admin             [32]byte
 	AdminSalt         [16]byte
 	SIPFingerprint    [32]byte

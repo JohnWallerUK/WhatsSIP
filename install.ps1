@@ -35,8 +35,10 @@ function Invoke-WhatsSIPInstaller([string] $Operation) {
     }
 
     if ($Operation -eq 'Install') {
-        Write-Host 'WhatsSIP uses an unofficial WhatsApp integration. It can stop working or lead to WhatsApp account restrictions.'
-        Write-Host 'Pair only an account you own or are allowed to use. Keep the Dashboard on a trusted network.'
+        Write-Host 'WhatsSIP is experimental and uses an unofficial WhatsApp linked-device integration. It is independent of WhatsApp and Meta.'
+        Write-Host 'WhatsApp can change or block unofficial integrations and may restrict linked accounts. Review the applicable WhatsApp terms at https://www.whatsapp.com/legal/terms-of-service.'
+        Write-Host 'Only link an account you own or are authorised to use.'
+        Write-Host 'WhatsSIP forwards call audio and caller ID to the configured SIP device. Use a trusted network and follow applicable privacy and consent requirements.'
         Write-Host 'Have the private IP address of your SIP phone or PBX ready for first-time setup.'
     }
     if ($Operation -eq 'Purge' -and (Read-Host 'Permanently delete settings and linked accounts? Type DELETE to continue') -cne 'DELETE') {

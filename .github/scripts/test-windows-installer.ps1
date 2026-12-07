@@ -7,6 +7,7 @@ $ruleNames = 'WhatsSIP Web', 'WhatsSIP SIP', 'WhatsSIP Audio'
 $peer = '192.0.2.2'
 
 function Invoke-Installer([string[]] $Options, [int[]] $Expected = @(0)) {
+    Write-Host "Running Windows Setup with options: $Options"
     $process = Start-Process -FilePath $installer -ArgumentList (@('/S') + $Options + "/D=$directory") -Wait -PassThru
     if ($process.ExitCode -notin $Expected) {
         throw "Unexpected installer exit code $($process.ExitCode). Expected $Expected."
@@ -20,8 +21,8 @@ function Assert-ServiceRunning {
 }
 
 try {
-    Invoke-Installer -Expected @(1)
-    Invoke-Installer -Options @("/SIPPEER=$peer") -Expected @(1)
+    Invoke-Installer -Expected @(11)
+    Invoke-Installer -Options @("/SIPPEER=$peer") -Expected @(10)
     if (Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue) {
         throw 'Invalid fresh install registered a service.'
     }
@@ -74,5 +75,7 @@ try {
     Write-Host "Windows installer smoke test failed. Service and Dashboard state follow."
     Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue
     Get-Content -LiteralPath "$data\whatssip.log" -Tail 40 -ErrorAction SilentlyContinue
+    Get-WinEvent -FilterHashtable @{LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
+        Where-Object Message -Match 'WhatsSIP' | Select-Object -First 10 Id, Message | Format-List
     throw
 }

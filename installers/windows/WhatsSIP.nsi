@@ -140,7 +140,7 @@ Function ValidateSIPPeer
       MessageBox MB_ICONEXCLAMATION "Enter a valid private IPv4 address for the SIP device or PBX."
       Abort
     silentFailure:
-      SetErrorLevel 1
+      SetErrorLevel 10
       Abort "Enter a valid private IPv4 address for the SIP device or PBX."
   deviceValid:
 FunctionEnd
@@ -308,7 +308,7 @@ Section "Install"
   IfFileExists "$0\WhatsSIP\state\session.db" preserveNetwork
   IfFileExists "$0\Waller.UK\WhatsSIP Personal\state\session.db" preserveNetwork
   StrCmp $setupPeer "" 0 installHasNetwork
-  SetErrorLevel 1
+  SetErrorLevel 11
   Abort "Fresh setup requires the SIP device or PBX IP address. Run interactive setup or pass /SIPPEER=address with /S."
   preserveNetwork:
   StrCpy $setupPeer ""
@@ -323,7 +323,7 @@ Section "Install"
   nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\service.ps1" -Action Prepare'
   Pop $0
   StrCmp $0 "0" serviceStopped
-    SetErrorLevel 1
+    SetErrorLevel 12
     Abort "Could not stop the previous WhatsSIP service."
 
   serviceStopped:
@@ -359,11 +359,11 @@ Section "Install"
   Goto checkService
   passwordWriteFailed:
     Delete "$PLUGINSDIR\sip-network"
-    SetErrorLevel 1
+    SetErrorLevel 13
     Abort "Could not pass initial settings to Windows service setup."
   checkService:
   StrCmp $0 "0" serviceReady
-    SetErrorLevel 1
+    SetErrorLevel 14
     Abort "Windows service setup failed. See installation details."
 
   serviceReady:
@@ -376,7 +376,7 @@ Section "Install"
   Pop $0
   Pop $dashboardSetupCode
   StrCmp $0 "0" setupRead
-    SetErrorLevel 1
+    SetErrorLevel 15
     Abort "Could not prepare Dashboard password creation."
   setupRead:
   StrCpy $0 $dashboardURL

@@ -132,7 +132,7 @@ Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICE
 
 ## Dashboard access
 
-When the dashboard has a usable server certificate, both `http://<Umbrel-IP>:8443/` and `https://<Umbrel-IP>:8443/` work. Without a usable certificate, the default is HTTP only.
+By default, the dashboard serves HTTP at `http://<WhatsSIP-host-IP>:8443/`. With a usable server certificate, it also serves HTTPS on the same port at `https://<WhatsSIP-host-IP>:8443/`. Use the IP address of the machine running WhatsSIP and the configured dashboard port if you changed it.
 
 For HTTPS, place `server.crt` and `server.key` in the private TLS directory. The certificate must cover the IP or hostname you use, and the browser must trust its issuer. HTTPS does not require a browser client certificate by default.
 

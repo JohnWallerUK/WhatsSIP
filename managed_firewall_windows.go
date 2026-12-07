@@ -193,26 +193,26 @@ func (s windowsFirewallService) apply(ctx context.Context, f firewallSettings) e
 		log.Printf("Could not apply Windows firewall rules: %v: %s", err, strings.TrimSpace(string(output)))
 		return err
 	}
-	if err := updateWindowsDashboardShortcut(bind.String(), f.Ports.Web, f.AdminMode); err != nil {
+	if err := updateWindowsDashboardShortcut(f.Ports.Web, f.AdminMode); err != nil {
 		log.Printf("Could not update the Windows Dashboard shortcut: %v", err)
 	}
 	return nil
 }
 
-func updateWindowsDashboardShortcut(address string, port int, mode string) error {
+func updateWindowsDashboardShortcut(port int, mode string) error {
 	programs, err := windows.KnownFolderPath(windows.FOLDERID_CommonPrograms, 0)
 	if err != nil {
 		return err
 	}
-	return writeDashboardShortcut(filepath.Join(programs, "WhatsSIP"), address, port, mode)
+	return writeDashboardShortcut(filepath.Join(programs, "WhatsSIP"), port, mode)
 }
 
-func writeDashboardShortcut(directory, address string, port int, mode string) error {
+func writeDashboardShortcut(directory string, port int, mode string) error {
 	scheme := "http"
 	if mode == "https" || mode == "https-mtls" {
 		scheme = "https"
 	}
-	url := scheme + "://" + net.JoinHostPort(address, strconv.Itoa(port)) + "/"
+	url := scheme + "://" + net.JoinHostPort("localhost", strconv.Itoa(port)) + "/"
 	if err := os.MkdirAll(directory, 0755); err != nil {
 		return err
 	}

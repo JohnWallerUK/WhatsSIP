@@ -43,6 +43,20 @@ func selectSIPListeningAddress(device string, port int) (netip.Addr, error) {
 	return bind, nil
 }
 
+// Preserve a configured address while its interface is present. When DHCP
+// removes it, only follow the SIP device onto a directly connected subnet.
+func windowsSIPNetwork(preferred, peer netip.Addr, port int) (netip.Addr, netip.Prefix) {
+	if subnet, err := dashboardSubnet(preferred); err == nil {
+		return preferred, subnet
+	}
+	if candidate, err := selectSIPListeningAddress(peer.String(), port); err == nil {
+		if subnet, err := dashboardSubnet(candidate); err == nil && subnet.Contains(peer) {
+			return candidate, subnet
+		}
+	}
+	return netip.MustParseAddr("127.0.0.1"), netip.MustParsePrefix("127.0.0.0/8")
+}
+
 func snapshotSIPDevices(bind, peer netip.Addr, extra []netip.Addr) *sipDevices {
 	canonical := make([]string, len(extra))
 	for i, addr := range extra {

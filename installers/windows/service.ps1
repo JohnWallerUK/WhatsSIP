@@ -251,6 +251,8 @@ if ($Action -eq 'Prepare') {
     Assert-ProtectedInstallPath $InstallDirectory
     $null = New-Item -ItemType Directory -Force -Path $InstallDirectory
     Set-ServiceDirectorySecurity $InstallDirectory 'D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;GRGX;;;BU)(A;OICI;GRGX;;;LS)'
+    & icacls.exe $InstallDirectory /setowner '*S-1-5-32-544' /Q
+    if ($LASTEXITCODE -ne 0) { throw 'Could not secure the WhatsSIP application directory owner.' }
     if (Get-ChildItem -LiteralPath $InstallDirectory -Force | Select-Object -First 1) {
         $children = Join-Path $InstallDirectory '*'
         & icacls.exe $children /setowner '*S-1-5-32-544' /T /Q
@@ -487,7 +489,7 @@ try {
                     Write-Output "SIP server: $($runtime.bind):$($runtime.sipPort) ($transport)."
                     if ($SetupResultFile) {
                         $scheme = if ($runtime.adminMode -like 'https*') { 'https' } else { 'http' }
-                        [IO.File]::WriteAllLines($SetupResultFile, @('[Dashboard]', "URL=${scheme}://$($runtime.bind):$($runtime.webPort)/"), [Text.Encoding]::ASCII)
+                        [IO.File]::WriteAllLines($SetupResultFile, @('[Dashboard]', "URL=${scheme}://localhost:$($runtime.webPort)/"), [Text.Encoding]::ASCII)
                     }
                     & sc.exe failure $name reset= 86400 actions= restart/5000/restart/10000/restart/30000
                     if ($LASTEXITCODE -ne 0) { throw 'Could not configure Windows service recovery.' }

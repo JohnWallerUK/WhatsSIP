@@ -52,6 +52,7 @@ try {
     if (@($remote).Count -ne 1 -or $remote -ne $peer) { throw 'SIP firewall scope does not match the configured peer.' }
 
     $url = (Get-Content -LiteralPath $shortcut | Where-Object { $_ -like 'URL=*' }).Substring(4).TrimEnd('/')
+    if (([uri]$url).Host -ne 'localhost') { throw 'Dashboard shortcut must use localhost.' }
     $dashboardPort = ([uri]$url).Port
     if ($dashboardPort -lt 18443 -or $dashboardPort -gt 18482) {
         throw "Dashboard shortcut does not use an alternate port: $dashboardPort."

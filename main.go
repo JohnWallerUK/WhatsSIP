@@ -233,7 +233,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	savedDevices := passwords.snapshot().SIPDevices
 	peersSetting := os.Getenv("WHATSSIP_ADDITIONAL_SIP_PEERS")
 	if savedDevices != nil {
-		bind, err = savedDevices.bindAddress(bind)
+		if runtime.GOOS == "windows" && managedFirewallEnabled() && savedDevices.Bind != "" {
+			bind, err = localIP(savedDevices.Bind)
+		} else {
+			bind, err = savedDevices.bindAddress(bind)
+		}
 		if err != nil {
 			return err
 		}
@@ -266,6 +270,20 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		saveLocalSIPPort = ports.SIP != original
 	}
 	sipPort, adminPort = ports.SIP, strconv.Itoa(ports.Web)
+	windowsManaged := runtime.GOOS == "windows" && managedFirewallEnabled()
+	configuredBind, configuredPeer, configuredPeers := bind, peer, peersSetting
+	var networkChanges <-chan time.Time
+	var activeNetwork netip.Prefix
+	if windowsManaged && !configuredBind.IsLoopback() {
+		bind, activeNetwork = windowsSIPNetwork(configuredBind, configuredPeer, sipPort)
+		if bind.IsLoopback() {
+			peer, peersSetting = bind, ""
+			log.Print("SIP device network is unavailable. WhatsSIP is listening locally.")
+		}
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		networkChanges = ticker.C
+	}
 	connection := dashboardConnection{address: bind, localAdmin: linuxSetup}
 	webAddress := connection.webAddress(bind)
 	subnet, err := dashboardSubnet(webAddress)
@@ -306,6 +324,14 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if lanListener != nil {
 		lanListener = tls.NewListener(lanListener, lanTLS)
 		defer lanListener.Close()
+	}
+	var windowsLocalDashboard net.Listener
+	if windowsManaged && !webAddress.IsLoopback() {
+		windowsLocalDashboard, err = net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(webPort)))
+		if err != nil {
+			return dashboardListenerError{fmt.Errorf("local dashboard listener failed: %w", err)}
+		}
+		defer windowsLocalDashboard.Close()
 	}
 	ports.Web, adminPort = webPort, strconv.Itoa(webPort)
 	saveLocalWebPort := webPort != originalWebPort
@@ -354,7 +380,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return err
 	}
 	if connection.canConfigureSIP() {
-		connection.backup.activeDevices = snapshotSIPDevices(bind, peer, approvedPeers)
+		if windowsManaged && bind.IsLoopback() && !configuredBind.IsLoopback() {
+			connection.backup.activeDevices = &sipDevices{Bind: configuredBind.String(), Default: configuredPeer.String(), Additional: configuredPeers}
+		} else {
+			connection.backup.activeDevices = snapshotSIPDevices(bind, peer, approvedPeers)
+		}
 	}
 	registry := &registrar{approvedPeers: approvedPeers, listenAddress: net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), peer: peer, user: user, protocol: protocol}
 	if saved := passwords.snapshot(); saved.SIPUser != "" {
@@ -526,31 +556,47 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		go func() { errc <- admin.Serve(lanListener) }()
 		log.Printf("LAN Dashboard: https://%s", lanListener.Addr())
 	}
-	switch {
-	case connection.mode == "both":
-		go func() { errc <- admin.Serve(newDashboardListener(listener, adminTLS)) }()
-	case adminTLS == nil:
-		go func() { errc <- admin.Serve(listener) }()
-	default:
-		go func() { errc <- admin.ServeTLS(listener, "", "") }()
+	serveDashboard := func(listener net.Listener) {
+		switch {
+		case connection.mode == "both":
+			errc <- admin.Serve(newDashboardListener(listener, adminTLS))
+		case adminTLS == nil:
+			errc <- admin.Serve(listener)
+		default:
+			errc <- admin.ServeTLS(listener, "", "")
+		}
+	}
+	go serveDashboard(listener)
+	if windowsLocalDashboard != nil {
+		go serveDashboard(windowsLocalDashboard)
 	}
 	for _, account := range accounts.list() {
 		account.reconnect()
 	}
 	log.Print("WhatsSIP started")
-	select {
-	case <-ctx.Done():
-		_ = admin.Close()
-		return nil
-	case <-restartRequests:
-		shutdown, stop := context.WithTimeout(context.Background(), 2*time.Second)
-		defer stop()
-		if admin.Shutdown(shutdown) != nil {
+	for {
+		select {
+		case <-ctx.Done():
 			_ = admin.Close()
+			return nil
+		case <-networkChanges:
+			currentBind, currentNetwork := windowsSIPNetwork(configuredBind, configuredPeer, sipPort)
+			if currentBind != bind || currentNetwork != activeNetwork {
+				log.Print("Windows network changed. Refreshing listeners and firewall rules.")
+				_ = admin.Close()
+				return errRestartRequested
+			}
+		case <-restartRequests:
+			shutdown, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			if admin.Shutdown(shutdown) != nil {
+				_ = admin.Close()
+			}
+			stop()
+			cancel()
+			return errRestartRequested
+		case <-errc:
+			_ = admin.Close()
+			return errors.New("dashboard listener failed")
 		}
-		cancel()
-		return errRestartRequested
-	case <-errc:
-		return errors.New("dashboard listener failed")
 	}
 }

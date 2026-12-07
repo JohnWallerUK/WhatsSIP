@@ -13,10 +13,10 @@ func TestWindowsDashboardShortcutPortChanges(t *testing.T) {
 		mode string
 		want string
 	}{
-		{8443, "http", "[InternetShortcut]\r\nURL=http://10.0.2.15:8443/\r\n"},
-		{9443, "https", "[InternetShortcut]\r\nURL=https://10.0.2.15:9443/\r\n"},
+		{8443, "http", "[InternetShortcut]\r\nURL=http://localhost:8443/\r\n"},
+		{9443, "https", "[InternetShortcut]\r\nURL=https://localhost:9443/\r\n"},
 	} {
-		if err := writeDashboardShortcut(dir, "10.0.2.15", run.port, run.mode); err != nil {
+		if err := writeDashboardShortcut(dir, run.port, run.mode); err != nil {
 			t.Fatal(err)
 		}
 		got, err := os.ReadFile(filepath.Join(dir, "WhatsSIP Dashboard.url"))

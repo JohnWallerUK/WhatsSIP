@@ -12,6 +12,8 @@ If WhatsSIP is useful to you, a donation helps fund development, installer maint
 
 [**Donate to support WhatsSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
 
+[**Vote on platform support**](https://github.com/JohnWallerUK/WhatsSIP/discussions/1) to help decide which installers to keep. You can also tell us if you’d use an Umbrel app.
+
 ## Downloads
 
 Development and new installer releases focus on Debian Linux and 64-bit Raspberry Pi OS.

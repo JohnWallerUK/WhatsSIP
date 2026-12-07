@@ -27,8 +27,8 @@ Development and new installer releases focus on Debian Linux and 64-bit Raspberr
 Existing preview installers remain available. New Windows and macOS releases are paused.
 
 - [Windows x64 maintenance preview (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP.exe?build=7a2eba81) · [Setup instructions](#windows-x64-setup)
-- [macOS 15+ Apple Silicon installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-arm64.pkg)
-- [macOS 15+ Intel installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-0.1.12-macos-amd64.pkg)
+- [macOS 15+ Apple Silicon maintenance installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP-0.1.12-macos-apple-silicon-maintenance.pkg)
+- [macOS 15+ Intel maintenance installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP-0.1.12-macos-intel-maintenance.pkg)
 
 ## Headless Debian setup
 

@@ -14,7 +14,10 @@ fi
 
 if [ -d /run/systemd/system ]; then
   case "$1" in
-    remove) systemctl disable --now whatssip.service ;;
+    remove)
+      systemctl disable --now whatssip-update.timer
+      systemctl stop whatssip-update.service
+      systemctl disable --now whatssip.service ;;
     upgrade) deb-systemd-invoke stop whatssip.service ;;
   esac
 fi

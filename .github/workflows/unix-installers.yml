@@ -212,6 +212,7 @@ jobs:
           )
           export CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib"
           go test -tags libsqlite3 -mod=readonly ./...
+          python3 .github/scripts/test-debian-updater.py
           version=$(cat VERSION)-3
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
           package="dist/${{ matrix.package }}"

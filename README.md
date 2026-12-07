@@ -129,6 +129,22 @@ The test PBX has been tested live. Other devices need to support the configured 
 
 On Windows, Linux and macOS, open **Software updates** in the Dashboard to check the installed version against the latest public GitHub release. **Automatically check for updates** is off by default. Enable it to check at startup and every 12 hours. Use the linked release downloads to install an update.
 
+### Debian unattended installation
+
+The updater timer is off by default. It verifies installer provenance from the
+WhatsSIP validation workflow on GitHub’s main branch and requires a verified
+package for the currently installed version before it changes the service. The
+first attested installer must be installed manually if the current installer has
+no attestation. Automatic installation needs a version of GitHub CLI with
+`gh attestation verify` support and a working GitHub authentication session for
+the update service. The updater verifies the local HTTP Dashboard is healthy before stopping it. If verification or backup fails, the existing install stays
+in place.
+
+Once the attested installers are available, enable the timer on an opted-in
+Debian host with `sudo install -m 0600 /dev/null /etc/whatssip/automatic-updates`
+and `sudo systemctl enable --now whatssip-update.timer`. The timer runs daily.
+Windows and macOS use the Dashboard update check and manual installation.
+
 ## Dashboard backup and restore
 
 Over HTTPS, open **Backup and restore**. Download an encrypted backup using a separate passphrase of at least 16 characters. This includes linked WhatsApp sessions, admin and SIP credentials, MFA, both caller lists, call policy, and ports. The download is limited to 64 MiB. Host-specific installation settings, firewall rules, and TLS certificate files are maintained separately.

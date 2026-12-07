@@ -157,10 +157,10 @@ no attestation. Automatic installation needs a version of GitHub CLI with
 the update service. The updater verifies the local HTTP Dashboard is healthy before stopping it. If verification or backup fails, the existing install stays
 in place.
 
-Once the attested installers are available, enable the timer on an opted-in
-Debian host with `sudo install -m 0600 /dev/null /etc/whatssip/automatic-updates`
-and `sudo systemctl enable --now whatssip-update.timer`. The timer runs daily.
-Windows and macOS use the Dashboard update check and manual installation.
+Once the attested installer is installed and verification is configured, select
+**Automatic updates** in the Debian setup menu to turn automatic installation
+on or off. The timer runs daily. Windows and macOS use the Dashboard update
+check and manual installation.
 
 ## Dashboard backup and restore
 

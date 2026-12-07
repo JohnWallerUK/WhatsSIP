@@ -308,6 +308,16 @@
     </details>
     {{end}}
     {{end}}
+    {{if not .PasswordChanged}}
+    <details class="panel" id="updates">
+      <summary class="password-summary"><h2>Software updates</h2></summary>
+      <p class="detail">Installed version {{.Version}}. <a href="https://github.com/JohnWallerUK/WhatsSIP/releases/latest" target="_blank" rel="noopener noreferrer">View release notes and downloads</a></p>
+      <form action="/updates/check" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <button>Check for updates</button>
+      </form>
+    </details>
+    {{end}}
     <footer class="detail copyright">WhatsSIP v{{.Version}} · © Waller.UK</footer>
   </main>
 </body>

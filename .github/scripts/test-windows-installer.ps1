@@ -87,6 +87,32 @@ try {
     $version = (Get-Content -LiteralPath 'VERSION' -Raw).Trim()
     if (-not $dashboard.Content.Contains("WhatsSIP v$version")) { throw 'Authenticated Dashboard version did not match the candidate.' }
 
+    # Simulate a saved LAN address that no longer belongs to the computer.
+    $serviceKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\WhatsSIP'
+    $networkEnvironment = (Get-ItemProperty -LiteralPath $serviceKey).Environment
+    $offlineEnvironment = @($networkEnvironment | Where-Object { $_ -notmatch '^WHATSSIP_(BIND|SIP_PEER_IP)=' })
+    $offlineEnvironment += @('WHATSSIP_BIND=172.31.255.253', 'WHATSSIP_SIP_PEER_IP=172.31.255.254')
+    try {
+        Stop-Service -Name WhatsSIP
+        New-ItemProperty -LiteralPath $serviceKey -Name Environment -PropertyType MultiString -Value ([string[]]$offlineEnvironment) -Force | Out-Null
+        Start-Service -Name WhatsSIP
+        $deadline = (Get-Date).AddSeconds(30)
+        do {
+            $active = Get-Content -LiteralPath "$data\runtime.json" -Raw -ErrorAction SilentlyContinue
+            if ($active -and ($active | ConvertFrom-Json).bind -eq '127.0.0.1') { break }
+            Start-Sleep -Seconds 1
+        } while ((Get-Date) -lt $deadline)
+        if (-not $active -or ($active | ConvertFrom-Json).bind -ne '127.0.0.1') {
+            throw 'An unavailable LAN address did not put WhatsSIP into loopback mode.'
+        }
+        $null = Invoke-WebRequest -Uri $login -TimeoutSec 10
+        if (Get-NetFirewallRule -Name $ruleNames -ErrorAction SilentlyContinue) {
+            throw 'Loopback fallback left LAN firewall rules in place.'
+        }
+    } finally {
+        Stop-Service -Name WhatsSIP -ErrorAction SilentlyContinue
+        New-ItemProperty -LiteralPath $serviceKey -Name Environment -PropertyType MultiString -Value ([string[]]$networkEnvironment) -Force | Out-Null
+    }
     Invoke-Installer -Options @('/REMOVE') -Expected @(0, 3010)
     if (-not (Test-Path -LiteralPath "$data\state\session.db")) { throw 'Remove did not retain the session database.' }
     if (Get-Service -Name WhatsSIP, WhatsSIPFirewall -ErrorAction SilentlyContinue) { throw 'Remove left a service.' }

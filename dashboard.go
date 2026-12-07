@@ -319,6 +319,14 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		}
 		http.Redirect(w, r, destination, http.StatusSeeOther)
 	})
+	mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
+		message, err := dashboardUpdateStatus(r.Context(), appVersion)
+		if err != nil {
+			render(w, r, http.StatusBadGateway, "Could not check GitHub for a WhatsSIP update. Try again later.", false)
+			return
+		}
+		render(w, r, http.StatusOK, message, false)
+	})
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) {
 		sessions.logout(w, r)
 		http.Redirect(w, r, "/login?signedout=1", http.StatusSeeOther)

@@ -183,7 +183,7 @@ The automated media test opens real loopback SIP dialogs, checks caller ID and S
 
 On 4 December 2026 the five-run test suite, the race-detector run, `go vet`, and the native build passed. The final Go vulnerability scan reported no findings. Docker was unavailable in the build environment, so the image, image scan, and Umbrel installation were not exercised. No WhatsApp account was paired. Real WhatsApp media, iPhone behaviour for ignored offers, and test PBX compatibility still require the spare-account hardware test.
 
-## test PBX test result
+## SIP call testing with a PBX
 
 A live incoming WhatsApp voice call rang a test PBX handset on the user's Umbrel setup. The user confirmed clear speech in both directions. WhatsSIP paired a spare linked-device account after refreshing the WhatsApp Web client version, and the caller was on the allow list. If the container is rebuilt or restarted, give the SIP device or PBX time to register again before testing a call. Disabling and re-enabling the test number triggered a fresh registration during the test.
 

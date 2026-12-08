@@ -386,7 +386,7 @@ jobs:
           sudo dpkg --force-confold -i /tmp/whatssip-previous.deb
           sudo install -d -m 0700 /var/lib/whatssip-updater
           before=$(sudo sha256sum /var/lib/whatssip/secrets/session-key)
-          sudo python3 - <<'PY'
+          sudo python3 -B - <<'PY'
           import importlib.util
           from pathlib import Path
 

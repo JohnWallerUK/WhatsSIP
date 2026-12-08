@@ -620,7 +620,7 @@ jobs:
 
           Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.
 
-          The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from the server, a private LAN, or a VPN. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
+          The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from any network that can reach the Dashboard. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
           NOTES
           # Keep the old asset names available for installed updaters and saved links.
           for suffix in "" .sha256 .sigstore.json; do

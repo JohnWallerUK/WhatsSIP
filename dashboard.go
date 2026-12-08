@@ -61,24 +61,24 @@ type liveStatus struct {
 var appVersion = "0.1.12"
 
 type dashboardView struct {
-	SetupPending    bool
-	LinuxSetup      bool
-	SetupAuthorized bool
-	Version         string
-	GlobalDND       dndSchedule
-	CanBackup       bool
-	BackupOverTLS   bool
-	BackupOpen      bool
-	AllowAll        bool
-	Blocked         []caller
-	BlockWarning    bool
-	Ports           servicePorts
-	ShowPorts       bool
-	OutgoingCalls   bool
-	OutgoingRegion  string
-	DiallingRegions []diallingRegion
-	ShowOutgoing    bool
-	NextAddress     string
+	SetupPending           bool
+	LinuxSetup             bool
+	RestoreSetupAuthorized bool
+	Version                string
+	GlobalDND              dndSchedule
+	CanBackup              bool
+	BackupOverTLS          bool
+	BackupOpen             bool
+	AllowAll               bool
+	Blocked                []caller
+	BlockWarning           bool
+	Ports                  servicePorts
+	ShowPorts              bool
+	OutgoingCalls          bool
+	OutgoingRegion         string
+	DiallingRegions        []diallingRegion
+	ShowOutgoing           bool
+	NextAddress            string
 
 	FormToken             string
 	MFAEnabled            bool
@@ -247,7 +247,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	renderLogin := func(w http.ResponseWriter, r *http.Request, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, SetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
+		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, RestoreSetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
 		}
@@ -292,8 +292,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				renderLogin(w, r, http.StatusConflict, "WhatsSIP is restarting to restore the backup.")
 				return
 			}
-			if !passwords.setupPending() || !setupAllowed(r) {
-				renderLogin(w, r, http.StatusForbidden, "Open the Dashboard from the server, a private LAN, or a VPN to create the admin password.")
+			if !passwords.setupPending() || (!connection.localAdmin && !setupAllowed(r)) {
+				renderLogin(w, r, http.StatusForbidden, "Open the local Dashboard to create the admin password.")
 				return
 			}
 			if !mfaLoginLimit.Allow() {

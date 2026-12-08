@@ -612,17 +612,17 @@ jobs:
           mkdir scan
           cp dist/WhatsSIP.deb dist/install.sh scan/
           dpkg-deb --raw-extract scan/WhatsSIP.deb scan/unpacked
-          # This upstream development build includes the fix for RAR misidentification in Go binaries
-          # (Cisco-Talos/clamav#1147). Keep scan-limit alerts enabled.
-          scanner=clamav/clamav@sha256:cad714aafb769b693d1ad420aa5d3469116db0d325fb14aabe79e8a391feb8e6
-          docker pull "$scanner"
-          printf 'ClamAV image: %s\n' "$scanner"
-          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev \
-            --cap-drop ALL --security-opt no-new-privileges \
-            --user "$(id -u):$(id -g)" \
-            --mount "type=bind,src=$PWD/scan,dst=/release,readonly" \
-            --entrypoint clamscan "$scanner" --recursive --infected --alert-exceeds-max=yes \
-            --max-filesize=128M --max-scansize=512M /release
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clamav
+          docker pull clamav/clamav:stable
+          signatures=$(docker create clamav/clamav:stable)
+          trap 'docker rm "$signatures" >/dev/null' EXIT
+          mkdir definitions
+          docker cp "$signatures:/var/lib/clamav/." definitions/
+          clamscan --version
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+            clamscan --database="$PWD/definitions" --recursive --infected --alert-exceeds-max=yes \
+            --max-filesize=128M --max-scansize=512M "$PWD/scan"
 
   publish:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)

@@ -49,7 +49,10 @@ run_as_root() {
 check_ufw() {
   installed=$(dpkg-query -W -f='${db:Status-Status}' ufw 2>/dev/null || true)
   if [ "$installed" != installed ]; then
-    printf '\nUFW is not installed. Install it now? [y/N] '
+    printf '\nUFW is a firewall. When enabled, it uses rules to decide which incoming connections to allow.\n'
+    printf 'WhatsSIP manages rules for its Dashboard and approved SIP devices.\n'
+    printf 'Installing UFW leaves it off so you can review your rules before enabling it.\n\n'
+    printf 'Install UFW now? [y/N] '
     IFS= read -r choice || return 0
     case "$choice" in
       y|Y|yes|YES)

@@ -1,4 +1,4 @@
-name: Build and test WhatSIP for Debian
+name: Build and test WhatsSIP for Debian
 
 on:
   workflow_dispatch:
@@ -114,7 +114,7 @@ jobs:
           (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           test "$(dpkg-deb -f "$package" Architecture)" = all
           test "$(dpkg-deb -f "$package" Version)" = "$version"
-          test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatSIP
+          test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/whatssip.desktop" /tmp/whatssip-files
           grep -Fq "./usr/share/icons/hicolor/128x128/apps/whatssip.png" /tmp/whatssip-files
@@ -123,6 +123,31 @@ jobs:
           python3 -m py_compile installers/linux/firewall.py
           python3 .github/scripts/test-debian-updater.py
           sh -n install.sh
+          python3 - <<'PY'
+          import os, pty, select, subprocess, time
+          master, slave = pty.openpty()
+          process = subprocess.Popen(["sh", "install.sh"], stdin=slave, stdout=slave, stderr=slave)
+          os.close(slave)
+          def wait_menu():
+              output = b""
+              deadline = time.monotonic() + 10
+              while b"Choose an option:" not in output:
+                  remaining = deadline - time.monotonic()
+                  assert remaining > 0 and select.select([master], [], [], remaining)[0], output
+                  output += os.read(master, 4096)
+              assert b"5) Automatic updates" not in output, output
+          try:
+              wait_menu()
+              os.write(master, b"\n")
+              wait_menu()
+              os.write(master, b"0\n")
+              assert process.wait(timeout=10) == 0
+          finally:
+              if process.poll() is None:
+                  process.kill()
+                  process.wait()
+              os.close(master)
+          PY
           dpkg-deb --raw-extract native/*.deb /tmp/whatssip-legacy
           sed -i -e 's/^Package: whatssip$/Package: whatssip-personal/' -e '/^Conflicts:/d' -e '/^Replaces:/d' -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-legacy/DEBIAN/control
           dpkg-deb --root-owner-group --build /tmp/whatssip-legacy /tmp/whatssip-legacy.deb
@@ -393,13 +418,8 @@ jobs:
         run: |
           set -euo pipefail
           package=/tmp/whatssip-package/WhatSIP.deb
-          setup=/tmp/whatssip-package/install.sh
           gh attestation verify --help >/dev/null
-          cp "$setup" /tmp/whatssip-setup-test
-          printf '5\n1\n04:45\n0\n' | sudo sh /tmp/whatssip-setup-test
           systemctl is-enabled --quiet whatssip-update.timer
-          test "$(sudo cat /var/lib/whatssip-update-settings/schedule.json)" = '"04:45"'
-          printf '5\n2\n0\n' | sudo sh /tmp/whatssip-setup-test
           sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
           dpkg-deb --raw-extract "$package" /tmp/whatssip-update-fixture
           sed -i 's/^Version: .*/Version: 0.1.15-99/' /tmp/whatssip-update-fixture/DEBIAN/control

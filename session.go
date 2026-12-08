@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/url"
-	"path/filepath"
 
 	"github.com/mattn/go-sqlite3"
 )
@@ -33,7 +32,7 @@ func openSessionDB(path, key string) (*sql.DB, error) {
 	// SQLCipher must apply the key as part of sqlite3_open_v2. The Go driver
 	// runs its own connection pragmas before invoking ConnectHook.
 	params := url.Values{"_foreign_keys": {"on"}, "_busy_timeout": {"5000"}, "_synchronous": {"FULL"}, "key": {"x'" + key + "'"}}
-	pathURL := url.URL{Scheme: "file", Path: sqliteURIPath(filepath.ToSlash(path)), RawQuery: params.Encode()}
+	pathURL := url.URL{Scheme: "file", Path: path, RawQuery: params.Encode()}
 	conn := sessionConnector{dsn: pathURL.String(), sqlite: &sqlite3.SQLiteDriver{
 		ConnectHook: func(c *sqlite3.SQLiteConn) error {
 			rows, err := c.Query("PRAGMA cipher_version", nil)
@@ -53,12 +52,4 @@ func openSessionDB(path, key string) (*sql.DB, error) {
 		},
 	}}
 	return sql.OpenDB(conn), nil
-}
-
-// SQLite file URIs put a Windows drive letter in the path, after a slash.
-func sqliteURIPath(path string) string {
-	if len(path) >= 3 && path[1] == ':' && path[2] == '/' {
-		return "/" + path
-	}
-	return path
 }

@@ -40,7 +40,7 @@ func (c dashboardConnection) webListenAddress(sipAddress netip.Addr) netip.Addr 
 }
 
 func (c dashboardConnection) canConfigureSIP() bool {
-	return c.localAdmin || managedFirewallEnabled()
+	return c.localAdmin
 }
 
 func (c dashboardConnection) checkPorts(ports servicePorts, sipAddress netip.Addr) error {

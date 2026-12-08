@@ -109,9 +109,6 @@ func (p *adminPasswords) savePorts(ctx context.Context, current, requested servi
 	if next.Ports != (servicePorts{}) && next.Ports != current {
 		return errors.New("A port change is already waiting for restart.")
 	}
-	if err := checkManagedFirewall(ctx); err != nil {
-		return err
-	}
 	next.Ports = requested
 	if err := p.persist(ctx, next); err != nil {
 		return errors.New("Could not save the port settings.")

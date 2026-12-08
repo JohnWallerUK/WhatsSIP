@@ -322,9 +322,6 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 			ports, values.Ports = selected, selected
 		}
 	}
-	if err := checkManagedFirewall(ctx); err != nil {
-		return servicePorts{}, netip.Addr{}, err
-	}
 	staged := filepath.Join(dir, "staged.db")
 	if err := exportSessionDB(ctx, source, staged, b.key); err != nil {
 		return servicePorts{}, netip.Addr{}, err

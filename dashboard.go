@@ -681,11 +681,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		if connection.localAdmin {
 			destination.Host = r.Host
 		}
-		message := "SIP devices saved. WhatsSIP is restarting and updating Windows Firewall."
-		if connection.localAdmin {
-			message = "SIP devices saved. WhatsSIP is restarting and will update UFW rules if UFW is active."
-		}
-		render(w, r, 202, message, false, destination.String())
+		render(w, r, 202, "SIP devices saved. WhatsSIP is restarting and will update UFW rules if UFW is active.", false, destination.String())
 		time.AfterFunc(400*time.Millisecond, p.restart)
 	})
 	mux.HandleFunc("POST /account-sip", func(w http.ResponseWriter, r *http.Request) {

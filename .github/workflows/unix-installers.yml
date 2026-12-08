@@ -50,7 +50,7 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)-2
+          version=$(cat VERSION)-1
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
       - uses: actions/upload-artifact@v4
         with:
@@ -109,7 +109,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(cat VERSION)-2
+          version=$(cat VERSION)-1
           package=dist/WhatSIP.deb
           (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           test "$(dpkg-deb -f "$package" Architecture)" = all
@@ -453,28 +453,3 @@ jobs:
               --notes-file release-notes.md dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/install.sh
           fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb
-      - name: Remove retired installer assets
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '
-            .[] | select(.tag_name | test("^v0\\.1\\.(11|12)(-[0-9]+)?$")) | .assets[]
-            | select(.name | test("^(WhatsSIP.*\\.(exe|pkg|deb)(\\.sha256)?|DO-NOT-USE-Windows-layout-test(-script\\.ps1|\\.exe)|install\\.(ps1|sh))$"))
-            | .id
-          ' > retired-assets
-          while IFS= read -r id; do
-            gh api --method DELETE "repos/$GH_REPO/releases/assets/$id"
-          done < retired-assets
-      - name: Update the previous release page
-        run: |
-          set -euo pipefail
-          gh release edit v0.1.12-3 --title 'WhatSIP v0.1.12-3 (superseded)' --notes-file - <<'NOTES'
-          This release has been superseded by the [current WhatSIP release](https://github.com/JohnWallerUK/WhatsSIP/releases/latest).
-
-          [Download WhatSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatSIP.deb) for Debian on amd64 or 64-bit Raspberry Pi OS. Install with:
-
-          ```sh
-          sudo apt install ./WhatSIP.deb
-          ```
-
-          The Linux setup script and package checksum are available on the current release page.
-          NOTES

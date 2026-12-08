@@ -260,7 +260,7 @@
       {{end}}
       {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
       {{if and .CanRestart .Ports.Web}}
-      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port, update the registrar on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates Windows Firewall during restart.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
+      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port, update the registrar on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates SIP and RTP rules during restart if UFW is active.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
       <form class="add" action="/ports" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">

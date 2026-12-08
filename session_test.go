@@ -9,10 +9,10 @@ import (
 
 func TestSessionDatabaseURIPath(t *testing.T) {
 	for _, test := range []struct{ path, want string }{
-		{"C:/ProgramData/WhatsSIP #1/state/session.db", "file:///C:/ProgramData/WhatsSIP%20%231/state/session.db"},
+		{"/var/lib/WhatSIP #1/state/session.db", "file:///var/lib/WhatSIP%20%231/state/session.db"},
 		{"/var/lib/whatssip/state/session.db", "file:///var/lib/whatssip/state/session.db"},
 	} {
-		u := url.URL{Scheme: "file", Path: sqliteURIPath(test.path)}
+		u := url.URL{Scheme: "file", Path: test.path}
 		if got := u.String(); got != test.want {
 			t.Errorf("file URI for %q = %q, want %q", test.path, got, test.want)
 		}

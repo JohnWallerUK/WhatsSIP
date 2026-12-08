@@ -23,7 +23,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -429,7 +428,7 @@ func TestPrototypeStartsWithEncryptedStoreAndHTTPS(t *testing.T) {
 			if _, err := os.Stat(runtimeFile); !os.IsNotExist(err) {
 				t.Fatalf("service readiness file remains after shutdown: %v", err)
 			}
-			if info, err := os.Stat(database); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
+			if info, err := os.Stat(database); err != nil || info.Mode().Perm() != 0600 {
 				t.Fatalf("session database permissions: %v %v", info, err)
 			}
 			return

@@ -18,8 +18,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -43,7 +43,7 @@ func secret(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return decodeStoredSecret(data)
+	return strings.TrimSpace(string(data)), nil
 }
 
 func localIP(raw string) (netip.Addr, error) {
@@ -60,20 +60,13 @@ func main() {
 	log.SetFlags(0)
 	slog.SetDefault(slog.New(sipDiagnostics{enabled: os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1"}))
 	log.SetOutput(os.Stderr)
-	handled, err := runPlatformService()
-	if err != nil {
-		log.Fatal(err)
-	}
-	if handled {
-		return
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); errors.Is(err, errRestartRequested) {
 		if ctx.Err() != nil {
 			return
 		}
-		if runtime.GOOS == "linux" && os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" {
+		if os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" {
 			os.Exit(75)
 		}
 		executable, err := os.Executable()
@@ -184,7 +177,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		log.Print("Invalid allow list; forwarding disabled until corrected.")
 	}
 
-	linuxSetup := runtime.GOOS == "linux" && os.Getenv("WHATSSIP_DEBIAN_SETUP") == "1"
+	linuxSetup := os.Getenv("WHATSSIP_DEBIAN_SETUP") == "1"
 	sipPassword, _ := secret(secrets, "sip-password")
 	if linuxSetup && sipPassword == "" {
 		sipPassword = rand.Text()
@@ -204,7 +197,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 
 	passwords.beginSetup(setupCode, filepath.Join(secrets, "admin-setup-code"))
-	if runtime.GOOS == "windows" || linuxSetup {
+	if linuxSetup {
 		if setupCode != "" && !passwords.setupPending() {
 			if err := os.Remove(filepath.Join(secrets, "admin-setup-code")); err != nil && !os.IsNotExist(err) {
 				log.Print("Could not remove the used Dashboard setup credential.")
@@ -240,7 +233,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return err
 	}
 	saveLocalSIPPort := false
-	if runtime.GOOS == "linux" && os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" &&
+	if os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" &&
 		savedPorts == (servicePorts{}) && ports.SIP == 5060 && bind.IsLoopback() && protocol == "tls" {
 		original := ports.SIP
 		ports, err = ports.chooseLocalSIPPort(bind)
@@ -438,9 +431,6 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
 	}
 	defer listener.Close()
-	if err := applyManagedFirewall(ctx, firewallSettings{Bind: bind, Peer: peer, Peers: approvedPeers, Ports: ports, Protocol: protocol, AdminMode: connection.mode}); err != nil {
-		return err
-	}
 	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
 		return fmt.Errorf("SIP listener failed on %s (%s): %w", net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol, err)
 	}

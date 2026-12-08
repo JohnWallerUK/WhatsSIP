@@ -14,15 +14,6 @@ type sipDevices struct {
 	Additional string
 }
 
-type firewallSettings struct {
-	Bind      netip.Addr
-	Peer      netip.Addr
-	Peers     []netip.Addr
-	Ports     servicePorts
-	Protocol  string
-	AdminMode string
-}
-
 func selectSIPListeningAddress(device string, port int) (netip.Addr, error) {
 	peer, err := localIP(device)
 	if err != nil {
@@ -105,9 +96,6 @@ func (p *adminPasswords) saveSIPDevices(ctx context.Context, connection dashboar
 		if err := connection.checkPorts(connection.ports, bind); err != nil {
 			return err
 		}
-	}
-	if err := checkManagedFirewall(ctx); err != nil {
-		return err
 	}
 	next := p.values
 	next.SIPDevices = snapshotSIPDevices(bind, peer, extra)

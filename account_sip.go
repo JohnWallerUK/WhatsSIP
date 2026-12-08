@@ -98,7 +98,7 @@ func (p *adminPasswords) changeAccountSIP(ctx context.Context, shared *registrar
 		if peerIP != "" {
 			peer, err := localIP(peerIP)
 			if err != nil || !shared.permitsPeer(peer) {
-				return errors.New("Choose a SIP device configured during Windows setup.")
+				return errors.New("Choose an approved device in the SIP settings.")
 			}
 			peerIP = peer.String()
 			if peer == shared.peer {

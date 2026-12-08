@@ -140,7 +140,7 @@ if [ "$#" -eq 0 ] && [ ! -t 0 ]; then
 fi
 
 while [ "$#" -eq 0 ]; do
-  printf '\nWhatsSIP Setup\n\n'
+  printf '\nWelcome to WhatsSIP Setup\n\n'
   printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
   printf 'Choose an option: '
   IFS= read -r choice || { printf '\nInput closed; setup cancelled.\n' >&2; exit 1; }
@@ -259,11 +259,11 @@ case "${1:-}" in
     dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); ip=p.get("adminLan"); print("https://%s:%d/" % (ip, p["webPort"]) if ip else "http://127.0.0.1:%d/" % p["webPort"])' 2>/dev/null || true)
     case "$dashboard" in
       https://*)
-        printf 'Open the WhatsSIP Dashboard from a device that can reach this server.\n'
+        printf 'Open your WhatsSIP Dashboard in a browser on a device that can reach this server.\n'
         printf '  %s\n' "$dashboard"
         ;;
       http://*)
-        printf 'Open the WhatsSIP Dashboard in a browser on this Linux PC.\n'
+        printf 'Open your WhatsSIP Dashboard in a browser on this server.\n'
         printf '  %s\n' "$dashboard"
         ;;
       *)
@@ -275,7 +275,7 @@ case "${1:-}" in
         'Status: inactive'*)
           printf '\nUFW is a firewall that controls which incoming connections the server accepts.\n'
           printf 'WhatsSIP saves a rule for its Dashboard port. If you connect over SSH, allow your SSH port before enabling UFW.\n'
-          printf 'To enable UFW, run this from the server console.\n'
+          printf 'When you are ready to enable UFW, run this from the server console.\n'
           printf '  sudo ufw enable\n'
           ;;
       esac

@@ -3,33 +3,7 @@ name: Build and test WhatSIP for Debian
 on:
   workflow_dispatch:
     inputs:
-      linux-antivirus:
-    needs: linux-package
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: linux-package
-          path: dist
-      - name: Scan the installer, setup script, and package contents
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir scan
-          cp dist/WhatSIP.deb dist/install.sh scan/
-          dpkg-deb --raw-extract scan/WhatSIP.deb scan/unpacked
-          image=clamav/clamav:stable
-          docker pull "$image"
-          scanner=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
-          printf 'ClamAV image: %s\n' "$scanner"
-          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev \
-            --cap-drop ALL --security-opt no-new-privileges \
-            --user "$(id -u):$(id -g)" \
-            --mount "type=bind,src=$PWD/scan,dst=/release,readonly" \
-            --entrypoint clamscan "$scanner" --recursive --infected --alert-exceeds-max=yes /release
-
-  publish:
+      publish:
         description: Publish the tested Debian installer
         type: boolean
         default: false
@@ -476,6 +450,32 @@ jobs:
           sudo journalctl --no-pager -u whatssip.service -n 50 || true
           sudo journalctl --no-pager -u fail2ban.service -n 25 || true
           sudo tail -n 40 /var/log/fail2ban.log || true
+
+  linux-antivirus:
+    needs: linux-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-package
+          path: dist
+      - name: Scan the installer, setup script, and package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir scan
+          cp dist/WhatSIP.deb dist/install.sh scan/
+          dpkg-deb --raw-extract scan/WhatSIP.deb scan/unpacked
+          image=clamav/clamav:stable
+          docker pull "$image"
+          scanner=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          printf 'ClamAV image: %s\n' "$scanner"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$PWD/scan,dst=/release,readonly" \
+            --entrypoint clamscan "$scanner" --recursive --infected --alert-exceeds-max=yes /release
 
   publish:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)

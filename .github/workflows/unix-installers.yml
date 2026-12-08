@@ -620,7 +620,8 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" \
             --mount "type=bind,src=$PWD/scan,dst=/release,readonly" \
-            --entrypoint clamscan "$scanner" --recursive --infected --alert-exceeds-max=yes /release
+            --entrypoint clamscan "$scanner" --recursive --infected --alert-exceeds-max=yes \
+            --max-filesize=128M --max-scansize=512M /release
 
   publish:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)

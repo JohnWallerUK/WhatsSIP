@@ -72,7 +72,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           sh installers/linux/build-universal-deb.sh native/linux-native-amd64/*.deb native/linux-native-arm64/*.deb dist/WhatSIP.deb
-          (cd dist && sha256sum WhatSIP.deb > WhatSIP.deb.sha256)
+          (cd dist && sha256sum WhatSIP.deb | cut -d ' ' -f1 > WhatSIP.deb.sha256)
           cp install.sh dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -111,7 +111,7 @@ jobs:
           set -euo pipefail
           version=$(cat VERSION)-2
           package=dist/WhatSIP.deb
-          (cd dist && sha256sum -c WhatSIP.deb.sha256)
+          (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           test "$(dpkg-deb -f "$package" Architecture)" = all
           test "$(dpkg-deb -f "$package" Version)" = "$version"
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatSIP
@@ -132,9 +132,10 @@ jobs:
           #!/bin/sh
           set -eu
           case "$*" in
-            *"/$WHATSSIP_TEST_ASSET.sha256")
+            */releases/latest) printf %s https://github.com/JohnWallerUK/WhatsSIP/releases/tag/vtest ;;
+            *"/$WHATSSIP_TEST_ASSET.sha256?setup="*)
               sha256sum "$WHATSSIP_TEST_PACKAGE" | cut -d ' ' -f 1 ;;
-            *"/$WHATSSIP_TEST_ASSET")
+            *"/$WHATSSIP_TEST_ASSET?setup="*)
               while [ "$1" != -o ]; do shift; done
               cp "$WHATSSIP_TEST_PACKAGE" "$2" ;;
             *) printf 'Unexpected asset URL: %s\n' "$*" >&2; exit 1 ;;
@@ -412,9 +413,9 @@ jobs:
       - name: Publish the tested package
         run: |
           set -euo pipefail
-          (cd dist && sha256sum -c WhatSIP.deb.sha256)
+          (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           tag="v$(dpkg-deb -f dist/WhatSIP.deb Version)"
-          if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq WhatSIP.deb; then
+          if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatSIP ${tag#v}" \
             --notes 'One Debian installer for amd64 and 64-bit Raspberry Pi OS (arm64). Install with sudo apt install ./WhatSIP.deb.' \
             dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/install.sh

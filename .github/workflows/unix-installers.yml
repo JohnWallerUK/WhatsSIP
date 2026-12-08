@@ -612,9 +612,10 @@ jobs:
           mkdir scan
           cp dist/WhatsSIP.deb dist/install.sh scan/
           dpkg-deb --raw-extract scan/WhatsSIP.deb scan/unpacked
-          image=clamav/clamav:stable
-          docker pull "$image"
-          scanner=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          # This upstream development build includes the fix for RAR misidentification in Go binaries
+          # (Cisco-Talos/clamav#1147). Keep scan-limit alerts enabled.
+          scanner=clamav/clamav@sha256:cad714aafb769b693d1ad420aa5d3469116db0d325fb14aabe79e8a391feb8e6
+          docker pull "$scanner"
           printf 'ClamAV image: %s\n' "$scanner"
           docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev \
             --cap-drop ALL --security-opt no-new-privileges \

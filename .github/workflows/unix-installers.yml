@@ -539,6 +539,14 @@ jobs:
 
           ### Install or upgrade using the short link
 
+          On fresh or minimal Debian systems (including Proxmox LXC), install the prerequisites first if they are missing:
+
+          ```sh
+          sudo apt update && sudo apt install -y curl ca-certificates
+          ```
+
+          If logged in as root, omit `sudo`. Then run:
+
           ```sh
           curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
           ```
@@ -547,7 +555,7 @@ jobs:
 
           ### Experimental outgoing WhatsApp calls
 
-          In the Dashboard, open **Outgoing WhatsApp calls** and enable the feature. Register an approved SIP phone or PBX, then dial through the WhatSIP line. Select your dialling country to dial full national numbers. International numbers starting with `+` or `00` also work. A physical SIP phone to WhatsApp call is still pending validation.
+          In the Dashboard, open **Outgoing WhatsApp calls** and enable the feature. Register an approved SIP phone or PBX, then dial through the WhatsSIP line. Select your dialling country to dial full national numbers. International numbers starting with `+` or `00` also work. A physical SIP phone to WhatsApp call is still pending validation.
 
           The installer, setup script, and unpacked package passed a ClamAV scan before publication.
 
@@ -558,7 +566,7 @@ jobs:
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else
-            gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatSIP ${tag#v}" \
+            gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatsSIP ${tag#v}" \
               --notes-file release-notes.md dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/WhatSIP.deb.sigstore.json dist/install.sh
           fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb

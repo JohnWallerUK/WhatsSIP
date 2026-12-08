@@ -27,6 +27,7 @@ type passwordValues struct {
 	DND               map[string]dndSchedule       `json:",omitempty"`
 	DNDHistory        map[string][]dndHistoryEntry `json:",omitempty"`
 	Ports             servicePorts
+	SIPTransport      string `json:",omitempty"`
 	OutgoingCalls     bool   `json:",omitempty"`
 	OutgoingRegion    string `json:",omitempty"`
 	AllowAllCalls     bool   `json:",omitempty"`

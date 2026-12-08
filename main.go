@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -126,29 +125,6 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return errors.New("session key must be 32 bytes in hex")
 	}
 
-	var sipTLS *tls.Config
-	protocol, secureRTP := "tls", 1
-	switch os.Getenv("WHATSSIP_SIP_MODE") {
-	case "", "tls":
-		sipCertPath := filepath.Join(certificates, "sip-server.crt")
-		sipKeyPath := filepath.Join(certificates, "sip-server.key")
-		_, certErr := os.Stat(sipCertPath)
-		_, keyErr := os.Stat(sipKeyPath)
-		if os.IsNotExist(certErr) && os.IsNotExist(keyErr) {
-			sipCertPath = filepath.Join(certificates, "server.crt")
-			sipKeyPath = filepath.Join(certificates, "server.key")
-		}
-		cert, err := tls.LoadX509KeyPair(sipCertPath, sipKeyPath)
-		if err != nil {
-			return errors.New("invalid SIP certificate or key")
-		}
-		sipTLS = &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
-	case "udp-lab":
-		protocol, secureRTP = "udp", 0
-	default:
-		return errors.New("invalid SIP mode")
-	}
-
 	restrictNewFiles()
 	if err := activateRestore(state, config); err != nil {
 		return errors.New("could not activate the staged WhatsSIP restore")
@@ -207,7 +183,28 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			log.Print("Could not remove the initial SIP password file.")
 		}
 	}
-	savedDevices := passwords.snapshot().SIPDevices
+	saved := passwords.snapshot()
+	sipTransport := os.Getenv("WHATSSIP_SIP_MODE")
+	if linuxSetup && saved.SIPTransport != "" {
+		sipTransport = saved.SIPTransport
+	}
+	protocol, secureRTP := "tls", 1
+	switch sipTransport {
+	case "", "tls":
+	case "udp", "udp-lab":
+		protocol, secureRTP = "udp", 0
+	default:
+		return errors.New("invalid SIP mode")
+	}
+	var sipTLS *tls.Config
+	peerTLS := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
+	if protocol == "tls" {
+		sipTLS, peerTLS, err = loadSIPTLS(certificates)
+		if err != nil {
+			return err
+		}
+	}
+	savedDevices := saved.SIPDevices
 	peersSetting := os.Getenv("WHATSSIP_ADDITIONAL_SIP_PEERS")
 	if savedDevices != nil {
 		bind, err = savedDevices.bindAddress(bind)
@@ -225,7 +222,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return errors.New("invalid WHATSSIP_WEB_PORT")
 	}
 	ports := servicePorts{Web: webPort, SIP: sipPort}
-	savedPorts := passwords.snapshot().Ports
+	savedPorts := saved.Ports
 	if savedPorts != (servicePorts{}) {
 		ports = savedPorts
 	}
@@ -234,9 +231,9 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	saveLocalSIPPort := false
 	if os.Getenv("WHATSSIP_SYSTEMD_RESTART") == "1" &&
-		savedPorts == (servicePorts{}) && ports.SIP == 5060 && bind.IsLoopback() && protocol == "tls" {
+		savedPorts == (servicePorts{}) && ports.SIP == 5060 && bind.IsLoopback() {
 		original := ports.SIP
-		ports, err = ports.chooseLocalSIPPort(bind)
+		ports, err = ports.chooseLocalSIPPort(bind, protocol)
 		if err != nil {
 			return err
 		}
@@ -255,7 +252,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if linuxSetup && mode == "http" {
 		mode = "both"
 	}
-	connection := dashboardConnection{localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection := dashboardConnection{localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedSIPTransport: saved.SIPTransport, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
@@ -275,22 +272,6 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return errors.New("could not load encrypted device")
 	}
 
-	peerTLS := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
-	if protocol == "tls" {
-		trusted, readErr := os.ReadFile(filepath.Join(certificates, "sip-peer-ca.crt"))
-		if os.IsNotExist(readErr) {
-			trusted, readErr = os.ReadFile(filepath.Join(certificates, "fritz-ca.crt"))
-		}
-		switch {
-		case readErr == nil:
-			peerTLS.RootCAs = x509.NewCertPool()
-			if !peerTLS.RootCAs.AppendCertsFromPEM(trusted) {
-				return errors.New("invalid SIP peer CA")
-			}
-		case !os.IsNotExist(readErr):
-			return errors.New("could not read SIP peer CA")
-		}
-	}
 	ua, err := sipgo.NewUA(sipgo.WithUserAgent("WhatsSIP"), sipgo.WithUserAgenTLSConfig(peerTLS))
 	if err != nil {
 		return errors.New("could not initialize SIP")

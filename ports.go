@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"strconv"
@@ -52,25 +53,24 @@ func (p servicePorts) checkAvailableAt(current servicePorts, webAddress, sipAddr
 	}
 	if p.SIP != current.SIP {
 		target := net.JoinHostPort(sipAddress.String(), strconv.Itoa(p.SIP))
-		if sipProtocol == "udp" {
-			listener, err := net.ListenPacket("udp4", target)
-			if err != nil {
-				return errSIPPortBusy
-			}
-			defer listener.Close()
-		} else {
-			listener, err := net.Listen("tcp4", target)
-			if err != nil {
-				return errSIPPortBusy
-			}
-			defer listener.Close()
+		listener, err := listenSIPPort(target, sipProtocol)
+		if err != nil {
+			return errSIPPortBusy
 		}
+		defer listener.Close()
 	}
 	return nil
 }
 
-func (p servicePorts) chooseLocalSIPPort(bind netip.Addr) (servicePorts, error) {
-	listener, err := net.Listen("tcp4", net.JoinHostPort(bind.String(), strconv.Itoa(p.SIP)))
+func listenSIPPort(address, protocol string) (io.Closer, error) {
+	if protocol == "udp" {
+		return net.ListenPacket("udp4", address)
+	}
+	return net.Listen("tcp4", address)
+}
+
+func (p servicePorts) chooseLocalSIPPort(bind netip.Addr, protocol string) (servicePorts, error) {
+	listener, err := listenSIPPort(net.JoinHostPort(bind.String(), strconv.Itoa(p.SIP)), protocol)
 	if err == nil {
 		listener.Close()
 		return p, nil
@@ -80,7 +80,7 @@ func (p servicePorts) chooseLocalSIPPort(bind netip.Addr) (servicePorts, error) 
 	}
 	for port := 15061; port <= 15100; port++ {
 		candidate := servicePorts{Web: p.Web, SIP: port}
-		if err := candidate.checkAvailable(servicePorts{Web: p.Web}, bind, "tls"); err == nil {
+		if err := candidate.checkAvailable(servicePorts{Web: p.Web}, bind, protocol); err == nil {
 			return candidate, nil
 		}
 	}
@@ -99,17 +99,20 @@ func (p *adminPasswords) saveInitialPorts(ctx context.Context, ports servicePort
 	return nil
 }
 
-func (p *adminPasswords) savePorts(ctx context.Context, current, requested servicePorts, password string) error {
+func (p *adminPasswords) savePorts(ctx context.Context, connection dashboardConnection, requested servicePorts, protocol, password string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	next := p.values
 	if !next.matchesAdmin(password) {
 		return errors.New("The current admin password is incorrect.")
 	}
-	if next.Ports != (servicePorts{}) && next.Ports != current {
-		return errors.New("A port change is already waiting for restart.")
+	if (next.Ports != (servicePorts{}) && next.Ports != connection.ports) || next.SIPTransport != connection.savedSIPTransport || next.SIPDevices != connection.savedDevices {
+		return errors.New("A network settings change is already waiting for restart.")
 	}
 	next.Ports = requested
+	if protocol != connection.sipProtocol {
+		next.SIPTransport = protocol
+	}
 	if err := p.persist(ctx, next); err != nil {
 		return errors.New("Could not save the port settings.")
 	}

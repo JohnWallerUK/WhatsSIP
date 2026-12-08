@@ -279,14 +279,23 @@
       {{end}}
       {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
       {{if and .CanRestart .Ports.Web}}
-      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port, update the registrar on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates SIP and RTP rules during restart if UFW is active.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
+      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port or transport, update it on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates SIP and RTP rules during restart if UFW is active.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
       <form class="add" action="/ports" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
           <label>Web port<input type="number" name="web" min="1024" max="65535" value="{{.Ports.Web}}" required></label>
           <label>SIP port<input type="number" name="sip" min="1024" max="65535" value="{{.Ports.SIP}}" required></label>
+          {{if .ManagedSIPDevices}}
+          <label>SIP transport
+            <select name="sip-transport" aria-describedby="sip-transport-help">
+              <option value="udp"{{if eq .SIPTransport "udp"}} selected{{end}}>UDP (standard SIP)</option>
+              <option value="tls"{{if eq .SIPTransport "tls"}} selected{{end}}>TLS (encrypted SIP)</option>
+            </select>
+          </label>
+          {{end}}
           <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
         </div>
+        {{if .ManagedSIPDevices}}<p class="detail" id="sip-transport-help">UDP uses unencrypted RTP audio. TLS uses encrypted SRTP audio and requires a trusted SIP server certificate on the device.</p>{{end}}
         <button>Save ports and restart</button>
       </form>
       {{end}}

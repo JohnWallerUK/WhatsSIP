@@ -79,7 +79,7 @@ func (p *adminPasswords) saveSIPDevices(ctx context.Context, connection dashboar
 	if !p.values.matchesAdmin(password) {
 		return errors.New("The current admin password is incorrect.")
 	}
-	if p.values.SIPDevices != connection.savedDevices || p.values.Ports != (servicePorts{}) && p.values.Ports != connection.ports {
+	if p.values.SIPDevices != connection.savedDevices || p.values.SIPTransport != connection.savedSIPTransport || p.values.Ports != (servicePorts{}) && p.values.Ports != connection.ports {
 		return errors.New("A network settings change is already waiting for restart.")
 	}
 	approved := registrar{peer: peer, approvedPeers: extra}

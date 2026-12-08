@@ -313,6 +313,25 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 	if targetPorts == (servicePorts{}) {
 		targetPorts = connection.ports
 	}
+	if connection.canConfigureSIP() {
+		if values.SIPTransport == "" {
+			values.SIPTransport = connection.savedSIPTransport
+		}
+		switch values.SIPTransport {
+		case "", "udp", "tls":
+		default:
+			return servicePorts{}, netip.Addr{}, errors.New("The backup contains an invalid SIP transport.")
+		}
+		if values.SIPTransport != "" && values.SIPTransport != connection.sipProtocol {
+			connection.sipProtocol = values.SIPTransport
+			connection.ports.SIP = 0
+			if values.SIPTransport == "tls" {
+				if _, _, err := loadSIPTLS(connection.certificates); err != nil {
+					return servicePorts{}, netip.Addr{}, err
+				}
+			}
+		}
+	}
 	if targetPorts != (servicePorts{}) {
 		selected, err := connection.restorePorts(targetPorts, targetBind, useFreePorts)
 		if err != nil {

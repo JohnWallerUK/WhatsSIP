@@ -23,9 +23,10 @@ if [ "$1" = configure ]; then
     ' sh "$update_settings/schedule.json"
     rm -f -- /etc/whatssip/automatic-updates
   fi
-  fresh=0
   if [ ! -s "$data/state/session.db" ]; then
-    fresh=1
+    if [ -z "${2:-}" ]; then
+      sed -i 's/^WHATSSIP_SIP_MODE=tls$/WHATSSIP_SIP_MODE=udp/' /etc/whatssip/whatssip.conf
+    fi
     for name in session-key; do
       target="$data/secrets/$name"
       if [ ! -e "$target" ]; then

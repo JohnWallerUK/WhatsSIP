@@ -15,15 +15,16 @@ import (
 )
 
 type dashboardConnection struct {
-	mode         string
-	certificates string
-	address      netip.Addr
-	lanAddress   netip.Addr
-	localAdmin   bool
-	ports        servicePorts
-	sipProtocol  string
-	savedDevices *sipDevices
-	backup       *backupManager
+	mode              string
+	certificates      string
+	address           netip.Addr
+	lanAddress        netip.Addr
+	localAdmin        bool
+	ports             servicePorts
+	sipProtocol       string
+	savedSIPTransport string
+	savedDevices      *sipDevices
+	backup            *backupManager
 }
 
 func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {
@@ -86,6 +87,37 @@ func (c dashboardConnection) restorePorts(ports servicePorts, sipAddress netip.A
 			ports.SIP, nextSIP = nextSIP, nextSIP+1
 		}
 	}
+}
+
+func loadSIPTLS(certificates string) (*tls.Config, *tls.Config, error) {
+	certPath := filepath.Join(certificates, "sip-server.crt")
+	keyPath := filepath.Join(certificates, "sip-server.key")
+	_, certErr := os.Stat(certPath)
+	_, keyErr := os.Stat(keyPath)
+	if os.IsNotExist(certErr) && os.IsNotExist(keyErr) {
+		certPath = filepath.Join(certificates, "server.crt")
+		keyPath = filepath.Join(certificates, "server.key")
+	}
+	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		return nil, nil, errors.New("invalid SIP certificate or key")
+	}
+	server := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
+	peer := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
+	trusted, err := os.ReadFile(filepath.Join(certificates, "sip-peer-ca.crt"))
+	if os.IsNotExist(err) {
+		trusted, err = os.ReadFile(filepath.Join(certificates, "fritz-ca.crt"))
+	}
+	switch {
+	case err == nil:
+		peer.RootCAs = x509.NewCertPool()
+		if !peer.RootCAs.AppendCertsFromPEM(trusted) {
+			return nil, nil, errors.New("invalid SIP peer CA")
+		}
+	case !os.IsNotExist(err):
+		return nil, nil, errors.New("could not read SIP peer CA")
+	}
+	return server, peer, nil
 }
 
 func (c dashboardConnection) tlsConfig() (*tls.Config, error) {

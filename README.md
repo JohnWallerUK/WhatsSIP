@@ -91,7 +91,7 @@ For non-Debian Linux distributions, see the [Docker Compose setup](#manual-docke
 
 WhatsSIP is an experimental, independent project. It uses an unofficial WhatsApp linked-device integration and is unaffiliated with WhatsApp or Meta. WhatsApp can suspend or disable accounts for violations of its terms. Unofficial integrations can stop working if WhatsApp changes its service. Review the [applicable WhatsApp terms](https://www.whatsapp.com/legal/terms-of-service-uk/revisions/20250317/) before pairing and pair only an account you own or are authorised to link.
 
-WhatsSIP forwards call audio and caller ID to the SIP device you configure. Use a trusted device and network, and follow applicable privacy and consent requirements. SIP and audio traffic are unencrypted in UDP lab mode.
+WhatsSIP forwards call audio and caller ID to the SIP device you configure. Use a trusted device and network, and follow applicable privacy and consent requirements. SIP and audio traffic are unencrypted in UDP mode.
 
 ## License
 
@@ -142,7 +142,7 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 
 1. In the WhatsSIP dashboard, open **Set up a SIP device** for the registrar address, port, transport, and allowed device address.
 2. Add a SIP account to your desk phone, softphone, or PBX. Enter the same configured SIP username for the username and authentication name, and use the matching SIP password. The shared credentials are managed under **Passwords**. Dedicated credentials are managed under the linked account’s **SIP settings**.
-3. Select G.711 A-law (PCMA) or G.711 μ-law (PCMU) and match the configured SIP and media modes. The default is SIP TLS with SHA-256 Digest and SDES-SRTP. The explicitly enabled LAN test mode uses UDP and RTP/AVP. It uses MD5 Digest only when the administrator enables that compatibility option.
+3. Select G.711 A-law (PCMA) or G.711 μ-law (PCMU) and match the configured SIP and media modes. New Debian installs default to SIP over UDP with RTP. In **Connection and ports**, choose **TLS (encrypted SIP)** for SIP TLS and SDES-SRTP. Upgrades keep the existing transport until you change it. Both modes use SHA-256 Digest by default. UDP can use MD5 Digest if the administrator explicitly enables that compatibility option.
 4. For a LAN device, enter its private IP in the dashboard's SIP setup and save the changes. Apply the host firewall rules for that peer if your installation manages them manually.
 5. Confirm **Registered**, pair the receiving WhatsApp account, and make a voice call from an allowed caller. Check ringing and audio both ways.
 

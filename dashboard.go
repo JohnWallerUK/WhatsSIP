@@ -88,6 +88,7 @@ type dashboardView struct {
 	Status                liveStatus
 	Callers               []caller
 	SIPMode               string
+	SIPTransport          string
 	SIPAddress            string
 	SIPNetworkAddress     string
 	SIPDeviceIP           string
@@ -186,6 +187,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		view.ShowOutgoing = r.URL.Path == "/outgoing"
 		view.GlobalDND = settings.DND[allAccountsDND]
 		view.Ports = connection.ports
+		view.SIPTransport = connection.sipProtocol
 		view.ShowPorts = r.URL.Path == "/ports"
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
@@ -222,7 +224,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			view.AdditionalSIPPeerText = strings.Join(peers, ", ")
 			view.SIPMode = "TLS / SRTP"
 			if registry.protocol == "udp" {
-				view.SIPMode = "UDP / RTP (LAN test)"
+				view.SIPMode = "UDP / RTP"
 				if os.Getenv("WHATSSIP_SIP_LAB_MD5") == "1" {
 					view.SIPMode += " · MD5 Digest"
 				}
@@ -569,15 +571,35 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			return
 		}
 		requested := servicePorts{Web: web, SIP: sip}
-		if requested == connection.ports {
+		protocol := connection.sipProtocol
+		if selected := r.PostForm.Get("sip-transport"); connection.canConfigureSIP() && selected != "" {
+			if selected != "udp" && selected != "tls" {
+				render(w, r, 400, "Choose UDP or TLS for SIP transport.", false)
+				return
+			}
+			protocol = selected
+		}
+		transportChanged := protocol != connection.sipProtocol
+		if requested == connection.ports && !transportChanged {
 			http.Redirect(w, r, "/#connection", http.StatusSeeOther)
 			return
 		}
-		if err := connection.checkPorts(requested, connection.address); err != nil {
+		available := connection
+		if transportChanged {
+			available.sipProtocol = protocol
+			available.ports.SIP = 0
+			if protocol == "tls" {
+				if _, _, err := loadSIPTLS(connection.certificates); err != nil {
+					render(w, r, 400, err.Error(), false)
+					return
+				}
+			}
+		}
+		if err := available.checkPorts(requested, connection.address); err != nil {
 			render(w, r, 400, err.Error(), false)
 			return
 		}
-		if err := passwords.savePorts(r.Context(), connection.ports, requested, r.PostForm.Get("password")); err != nil {
+		if err := passwords.savePorts(r.Context(), connection, requested, protocol, r.PostForm.Get("password")); err != nil {
 			render(w, r, 400, err.Error(), false)
 			return
 		}
@@ -587,8 +609,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			address.Scheme = "https"
 		}
 		message := "WhatsSIP is restarting. Open the dashboard at the address below."
-		if sip != connection.ports.SIP {
-			message += " Update the registrar port on each SIP device and wait for registration."
+		if sip != connection.ports.SIP || transportChanged {
+			message += " Update the port or transport on each SIP device and wait for registration."
 		}
 		render(w, r, http.StatusAccepted, message, false, address.String())
 		time.AfterFunc(400*time.Millisecond, p.restart)

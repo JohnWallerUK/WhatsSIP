@@ -336,6 +336,10 @@ jobs:
           package_version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "whatssip"]).strip()
           assert b"WhatsSIP v" + package_version in page
           assert b"Check for updates" in page
+          assert b"United Kingdom" in page and b"United States" in page
+          dialling = urlencode({"token": token, "outgoing-region": "GB", "password": password}).encode()
+          browser.open(base + "/outgoing", dialling).close()
+          assert re.search(rb'value="GB"\s+selected', browser.open(base + "/").read())
           assert b"Install updates automatically" in page
           settings = base + "/updates/settings"
           scheduled = urlencode({"token": token, "automatic-updates": "yes", "update-time": "04:35"}).encode()
@@ -543,7 +547,7 @@ jobs:
 
           ### Experimental outgoing WhatsApp calls
 
-          In the Dashboard, open **Outgoing WhatsApp calls** and enable the feature. Register an approved SIP phone or PBX, then dial through the WhatSIP line using an international number that starts with `+` or `00`. A physical SIP phone to WhatsApp call is still pending validation.
+          In the Dashboard, open **Outgoing WhatsApp calls** and enable the feature. Register an approved SIP phone or PBX, then dial through the WhatSIP line. Select your dialling country to dial full national numbers. International numbers starting with `+` or `00` also work. A physical SIP phone to WhatsApp call is still pending validation.
 
           The installer, setup script, and unpacked package passed a ClamAV scan before publication.
 

@@ -52,27 +52,12 @@ type outgoingTarget struct {
 	peer    netip.Addr
 }
 
-func outgoingNumber(user string) (string, bool) {
-	var number string
-	switch {
-	case strings.HasPrefix(user, "+"):
-		number = user[1:]
-	case strings.HasPrefix(user, "00"):
-		number = user[2:]
-	default:
-		return "", false
-	}
-	if !phoneNumber.MatchString(number) || len(number) < 7 {
-		return "", false
-	}
-	return "+" + number, true
-}
-
 func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTransaction, peer netip.Addr) {
 	respond := func(code int, reason string) {
 		_ = tx.Respond(sip.NewResponseFromRequest(req, code, reason, nil))
 	}
-	if !o.passwords.snapshot().OutgoingCalls || !strings.EqualFold(req.Transport(), o.shared.protocol) {
+	settings := o.passwords.snapshot()
+	if !settings.OutgoingCalls || !strings.EqualFold(req.Transport(), o.shared.protocol) {
 		respond(403, "Forbidden")
 		return
 	}
@@ -85,9 +70,9 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		respond(488, "Not Acceptable Here")
 		return
 	}
-	number, valid := outgoingNumber(req.Recipient.User)
+	number, valid := outgoingNumber(req.Recipient.User, settings.OutgoingRegion)
 	if !valid {
-		respond(484, "Use an international number")
+		respond(484, "Use a full number")
 		return
 	}
 	algorithm := "SHA-256"
@@ -155,7 +140,7 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		return
 	}
 	defer o.dialogs.active.CompareAndDelete(id.Value(), peer)
-		o.authorized.Store(id.Value(), outgoingTarget{
+	o.authorized.Store(id.Value(), outgoingTarget{
 		context: account.root, number: number, peer: peer,
 		dial: func(ctx context.Context, number string) (outgoingAudioCall, error) {
 			return account.calls.Call(ctx, number)

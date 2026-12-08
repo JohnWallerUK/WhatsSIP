@@ -27,8 +27,9 @@ type passwordValues struct {
 	DND               map[string]dndSchedule       `json:",omitempty"`
 	DNDHistory        map[string][]dndHistoryEntry `json:",omitempty"`
 	Ports             servicePorts
-	OutgoingCalls     bool `json:",omitempty"`
-	AllowAllCalls     bool `json:",omitempty"`
+	OutgoingCalls     bool   `json:",omitempty"`
+	OutgoingRegion    string `json:",omitempty"`
+	AllowAllCalls     bool   `json:",omitempty"`
 	Admin             [32]byte
 	AdminSalt         [16]byte
 	SIPFingerprint    [32]byte
@@ -283,14 +284,18 @@ func (p *adminPasswords) setAllowAll(ctx context.Context, enabled bool) error {
 	return nil
 }
 
-func (p *adminPasswords) saveOutgoingCalls(ctx context.Context, enabled bool, admin string) error {
+func (p *adminPasswords) saveOutgoingCalls(ctx context.Context, enabled bool, region, admin string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.values.matchesAdmin(admin) {
 		return errors.New("The current admin password is incorrect.")
 	}
 	next := p.values
+	if region != "" && !supportedDiallingRegion(region) {
+		return errors.New("Choose a supported dialling country or use international numbers.")
+	}
 	next.OutgoingCalls = enabled
+	next.OutgoingRegion = region
 	if err := p.persist(ctx, next); err != nil {
 		return errors.New("Could not save the outgoing call setting.")
 	}

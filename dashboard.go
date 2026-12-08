@@ -75,6 +75,8 @@ type dashboardView struct {
 	Ports           servicePorts
 	ShowPorts       bool
 	OutgoingCalls   bool
+	OutgoingRegion  string
+	DiallingRegions []diallingRegion
 	ShowOutgoing    bool
 	NextAddress     string
 
@@ -173,6 +175,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		settings := passwords.snapshot()
 		view.AllowAll = settings.AllowAllCalls
 		view.OutgoingCalls = settings.OutgoingCalls
+		view.OutgoingRegion = settings.OutgoingRegion
+		view.DiallingRegions = diallingRegions()
 		view.ShowOutgoing = r.URL.Path == "/outgoing"
 		view.GlobalDND = settings.DND[allAccountsDND]
 		view.Ports = connection.ports
@@ -529,7 +533,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	})
 	mux.HandleFunc("POST /outgoing", func(w http.ResponseWriter, r *http.Request) {
 		enabled := r.PostForm.Get("outgoing-calls") == "yes"
-		err := passwords.saveOutgoingCalls(r.Context(), enabled, r.PostForm.Get("password"))
+		err := passwords.saveOutgoingCalls(r.Context(), enabled, r.PostForm.Get("outgoing-region"), r.PostForm.Get("password"))
 		if err != nil {
 			render(w, r, http.StatusBadRequest, err.Error(), false)
 			return

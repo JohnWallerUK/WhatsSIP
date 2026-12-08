@@ -138,7 +138,7 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 
 ## Outgoing WhatsApp calls
 
-Outgoing voice calls are experimental and off by default. In the Dashboard, open **Outgoing WhatsApp calls**, enable the feature, and enter your current admin password. Have the approved SIP device register with its WhatSIP SIP username and password, then send an international number starting with `+` or `00` to WhatSIP. Configure the SIP phone or PBX to select the WhatSIP line for that call.
+Outgoing voice calls are experimental and off by default. In the Dashboard, open **Outgoing WhatsApp calls**, enable the feature, and enter your current admin password. Select a dialling country to use full national numbers, including the area code where needed. For example, **United Kingdom** accepts UK numbers such as `07400123456`, and **United States** accepts 10-digit numbers such as `2025550143`. International numbers starting with `+` or `00` work with any selection. Have the approved SIP device register with its WhatSIP credentials before calling. Configure the SIP phone or PBX to select the WhatSIP line for that call.
 
 A shared SIP line can place a call when exactly one linked WhatsApp account uses it. If several linked accounts share the line, configure a dedicated SIP login for the account you want to call from. WhatSIP uses WhatsApp voice calling for this route. Keep your normal phone service for emergency calls.
 

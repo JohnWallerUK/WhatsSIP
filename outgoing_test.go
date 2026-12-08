@@ -57,12 +57,12 @@ func TestOutgoingSIPCredentialsAndNonce(t *testing.T) {
 
 func TestOutgoingInternationalDialString(t *testing.T) {
 	for _, input := range []string{"+442012345678", "00442012345678"} {
-		if got, valid := outgoingNumber(input); !valid || got != "+442012345678" {
+		if got, valid := outgoingNumber(input, ""); !valid || got != "+442012345678" {
 			t.Errorf("outgoingNumber(%q) = %q, %v", input, got, valid)
 		}
 	}
 	for _, input := range []string{"999", "112", "02012345678", "+012345678", "+4420#1234", "+442012345678@lid"} {
-		if _, valid := outgoingNumber(input); valid {
+		if _, valid := outgoingNumber(input, ""); valid {
 			t.Errorf("invalid outgoing number accepted: %q", input)
 		}
 	}
@@ -77,7 +77,7 @@ type testOutgoingCall struct {
 }
 
 func (c *testOutgoingCall) OnPeerAccept(fn func()) { c.accept <- fn }
-func (c *testOutgoingCall) OnEnd(func(string))   {}
+func (c *testOutgoingCall) OnEnd(func(string))     {}
 func (c *testOutgoingCall) State() meowcaller.CallPhase {
 	select {
 	case <-c.ended:
@@ -116,7 +116,7 @@ func TestOutgoingSIPAnswersAfterWhatsAppAndHangsUp(t *testing.T) {
 	client := diago.NewDiago(clientUA, diago.WithTransport(diago.Transport{Transport: "udp", BindHost: local, BindPort: clientPort}))
 	call := &testOutgoingCall{
 		testAudioCall: testAudioCall{sinks: make(chan meowcaller.AudioSink, 1), sources: make(chan meowcaller.AudioSource, 1)},
-		accept: make(chan func(), 1), ended: make(chan struct{}),
+		accept:        make(chan func(), 1), ended: make(chan struct{}),
 	}
 	const number = "+442012345678"
 	callID := sip.CallIDHeader("outgoing-test@whatssip.local")

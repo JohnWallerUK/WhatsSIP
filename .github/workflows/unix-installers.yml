@@ -426,9 +426,23 @@ jobs:
           set -euo pipefail
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '
             .[] | select(.tag_name | test("^v0\\.1\\.(11|12)(-[0-9]+)?$")) | .assets[]
-            | select(.name | test("^(WhatsSIP.*\\.(exe|pkg|deb)(\\.sha256)?|DO-NOT-USE-Windows-layout-test(-script\\.ps1|\\.exe)|install\\.ps1)$"))
+            | select(.name | test("^(WhatsSIP.*\\.(exe|pkg|deb)(\\.sha256)?|DO-NOT-USE-Windows-layout-test(-script\\.ps1|\\.exe)|install\\.(ps1|sh))$"))
             | .id
           ' > retired-assets
           while IFS= read -r id; do
             gh api --method DELETE "repos/$GH_REPO/releases/assets/$id"
           done < retired-assets
+      - name: Update the previous release page
+        run: |
+          set -euo pipefail
+          gh release edit v0.1.12-3 --title 'WhatSIP v0.1.12-3 (superseded)' --notes-file - <<'NOTES'
+          This release has been superseded by the [current WhatSIP release](https://github.com/JohnWallerUK/WhatsSIP/releases/latest).
+
+          [Download WhatSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatSIP.deb) for Debian on amd64 or 64-bit Raspberry Pi OS. Install with:
+
+          ```sh
+          sudo apt install ./WhatSIP.deb
+          ```
+
+          The Linux setup script and package checksum are available on the current release page.
+          NOTES

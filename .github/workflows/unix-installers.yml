@@ -255,21 +255,35 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ufw
-          sudo ufw --force enable
+          sudo ufw --force disable
           trap 'sudo ufw --force disable' EXIT
           sudo install -d -m 0700 /run/whatssip
           sudo tee /run/whatssip/connection.json >/dev/null <<'JSON'
           {"bind":"192.168.50.10","peer":"192.168.50.20","additionalPeers":["192.168.50.21"],"sipPort":5060,"sipProtocol":"udp","adminLan":"192.168.50.10","adminLanSubnet":"192.168.50.0/24","webPort":8443}
           JSON
           sudo ufw allow in proto udp from 192.168.50.20 to 192.168.50.10 port 5060 comment 'Existing test rule'
+          sudo python3 installers/linux/firewall.py
+          sudo python3 installers/linux/firewall.py
+          added=$(sudo ufw show added)
+          test "$(grep -c 'port 8443 proto tcp' <<< "$added")" -eq 1
+          sudo python3 installers/linux/firewall.py --remove
+          added=$(sudo ufw show added)
+          if grep -q 'port 8443 proto tcp' <<< "$added"; then exit 1; fi
+          sudo python3 installers/linux/firewall.py
+          sudo ufw --force enable
           sudo ufw allow in proto udp from 192.168.50.21 to 192.168.50.10 port 5060 comment 'WhatsSIP managed'
           sudo ufw allow in proto tcp from 192.168.50.0/24 to 192.168.50.10 port 8443 comment WhatsSIP
           sudo python3 installers/linux/firewall.py
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
-          test "$(grep -c '# WhatsSIP$' <<< "$status")" -eq 3
+          test "$(grep -c '# WhatsSIP$' <<< "$status")" -eq 4
           if grep -q '# WhatsSIP managed$' <<< "$status"; then exit 1; fi
+          grep -Eq '192\.168\.50\.10 8443/tcp +ALLOW IN +192\.168\.50\.0/24 +# WhatsSIP$' <<< "$status"
+          sudo sed -i 's/"webPort":8443/"webPort":9443/' /run/whatssip/connection.json
+          sudo python3 installers/linux/firewall.py
+          status=$(sudo ufw status numbered)
+          grep -Eq '192\.168\.50\.10 9443/tcp +ALLOW IN +192\.168\.50\.0/24 +# WhatsSIP$' <<< "$status"
           if grep -Eq '8443/tcp.*# WhatsSIP$' <<< "$status"; then exit 1; fi
           sudo python3 installers/linux/firewall.py --remove
           status=$(sudo ufw status numbered)
@@ -605,7 +619,7 @@ jobs:
 
           Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.
 
-          The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from the server, a private LAN, or a VPN. Dashboard sign-in and MFA remain in place. Managed firewall rules apply only to SIP and RTP.
+          The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from the server, a private LAN, or a VPN. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP allows Dashboard access from the server’s LAN subnet and manages SIP and RTP rules for approved devices.
           NOTES
           # Keep the old asset names available for installed updaters and saved links.
           for suffix in "" .sha256 .sigstore.json; do

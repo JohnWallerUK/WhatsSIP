@@ -75,7 +75,7 @@ On supported Debian packages, interactive setup offers optional Fail2Ban protect
 
 On a headless Linux server, open the Dashboard address printed by setup in your browser. The Debian Dashboard serves HTTPS and HTTP on port 8443 by default. If the server uses the generated certificate, your browser may ask you to verify and trust it. On a fresh install, create the admin password directly in the browser from the server, a private LAN, or a VPN using private or shared IPv4 address space. After setup, sign in with the password you created. Use HTTPS to encrypt browser traffic.
 
-Interactive setup offers to install UFW if it is missing. When UFW is active, WhatsSIP manages SIP signalling and RTP audio rules for approved devices. Dashboard access follows the host firewall policy. If it blocks inbound traffic, allow the Dashboard port for the networks that should reach it. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
+Interactive setup offers to install UFW if it is missing. When UFW is active, WhatsSIP manages SIP signalling and RTP audio rules for approved devices. If UFW is installed, WhatsSIP adds a rule for the Dashboard port from the server’s LAN subnet, even while UFW is inactive. For access from a separate VPN subnet, allow that subnet in UFW. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
 
 Full uninstall also purges WhatsSIP’s local settings, data, and dedicated system account. Saved backups, downloaded installers, and system logs remain on the machine.
 

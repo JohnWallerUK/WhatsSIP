@@ -64,8 +64,8 @@ check_ufw() {
 
   status=$(run_as_root env LC_ALL=C ufw status 2>/dev/null || true)
   case "$status" in
-    'Status: active'*) printf 'UFW is active. WhatsSIP will manage SIP and RTP firewall rules.\n' ;;
-    'Status: inactive'*) printf 'UFW is installed and inactive. WhatsSIP manages SIP and RTP rules when UFW is active.\n' ;;
+    'Status: active'*) printf 'UFW is active. WhatsSIP manages firewall rules for Dashboard access from the LAN and for approved SIP devices.\n' ;;
+    'Status: inactive'*) printf 'UFW is installed and inactive. WhatsSIP saves a LAN Dashboard rule for when you enable UFW.\n' ;;
     *) printf 'UFW is installed. Its status could not be checked.\n' ;;
   esac
 }

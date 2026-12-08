@@ -1,16 +1,16 @@
-# WhatSIP
+# WhatsSIP
 
-<img src="installers/linux/whatssip.png" alt="WhatSIP logo" width="96" height="96">
+<img src="installers/linux/whatssip.png" alt="WhatsSIP logo" width="96" height="96">
 
-WhatSIP is an open-source, experimental bridge for incoming WhatsApp voice calls. It runs on your own computer and rings a compatible SIP phone, softphone, or PBX when an allowed caller calls your linked WhatsApp account. WhatSIP waits for the SIP phone to answer before answering the WhatsApp call.
+WhatsSIP is an open-source, experimental bridge for incoming WhatsApp voice calls. It runs on your own computer and rings a compatible SIP phone, softphone, or PBX when an allowed caller calls your linked WhatsApp account. WhatsSIP waits for the SIP phone to answer before answering the WhatsApp call.
 
 Use the web Dashboard to link your WhatsApp account, set up your SIP device, and choose which callers can ring through. The project uses an unofficial WhatsApp linked-device integration and is independent of WhatsApp and Meta.
 
-## Support WhatSIP
+## Support WhatsSIP
 
-If WhatSIP is useful to you, a donation helps fund development, installer maintenance, and testing on Debian Linux and Raspberry Pi.
+If WhatsSIP is useful to you, a donation helps fund development, installer maintenance, and testing on Debian Linux and Raspberry Pi.
 
-[**Donate to support WhatSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
+[**Donate to support WhatsSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
 
 [Share feedback about Linux support or a possible Umbrel app](https://github.com/JohnWallerUK/WhatsSIP/discussions/1).
 
@@ -32,7 +32,7 @@ sudo apt install ./WhatSIP.deb
 
 ## System requirements
 
-WhatSIP runs on 64-bit Debian (`amd64` or `arm64`) with systemd, including 64-bit Raspberry Pi OS. The same installer works on Debian desktop and server installations.
+WhatsSIP runs on 64-bit Debian (`amd64` or `arm64`) with systemd, including 64-bit Raspberry Pi OS. The same installer works on Debian desktop and server installations.
 
 | Setup | Suggested starting point |
 | --- | --- |
@@ -47,7 +47,7 @@ For a VM that connects to a SIP phone or PBX on your LAN, use bridged networking
 
 Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. You can also change the same schedule using **Automatic updates** in the setup script. If the server is off at the scheduled time, the updater waits until the next day. This requires a GitHub CLI version with `gh attestation verify`. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
 
-Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatSIP.
+Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy.
 
@@ -65,7 +65,7 @@ On supported Debian packages, interactive setup offers optional Fail2Ban protect
 
 On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on any device that can reach the server, including over a VPN. The Debian Dashboard supports HTTPS and HTTP. Use HTTPS when connecting remotely. On a fresh install, open the regular Dashboard address to create the admin password. For first-time admin setup over SSH, the installer authorizes the SSH client for 15 minutes. If setup is still pending after that, run `sudo whatssip-allow-setup CLIENT_IP` on the server using the IP address of the computer opening the Dashboard, then use HTTPS. This window applies only to first-time setup. You can sign in normally after creating the admin account. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase.
 
-Interactive setup offers to install UFW if it is missing. When UFW is active, WhatSIP manages SIP signalling and RTP audio rules for approved devices. Dashboard access follows the host firewall policy. If it blocks inbound traffic, allow the Dashboard port for the networks that should reach it. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
+Interactive setup offers to install UFW if it is missing. When UFW is active, WhatsSIP manages SIP signalling and RTP audio rules for approved devices. Dashboard access follows the host firewall policy. If it blocks inbound traffic, allow the Dashboard port for the networks that should reach it. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
 
 Full uninstall also purges WhatsSIP’s local settings, data, and dedicated system account. Saved backups, downloaded installers, and system logs remain on the machine.
 
@@ -97,7 +97,7 @@ Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICE
 
 ## Manual Docker Compose setup
 
-Docker Compose builds WhatSIP directly from the source checkout using the `Dockerfile`. It does not use `WhatSIP.deb` or `install.sh`. The Debian automatic updater applies only to native `.deb` installations. To update a Compose installation, rebuild the image from the desired source version and recreate the container.
+Docker Compose builds WhatsSIP directly from the source checkout using the `Dockerfile`. It does not use `WhatSIP.deb` or `install.sh`. The Debian automatic updater applies only to native `.deb` installations. To update a Compose installation, rebuild the image from the desired source version and recreate the container.
 
 1. In your local checkout, create `private/state`, `private/config`, `private/secrets`, and `private/tls`. Give UID 10001 access to the files it mounts and write access to `private/state`. Keep secrets and private keys at mode 0600, directories at 0700, and the parent protected. Generate `private/secrets/session-key`, `sip-password`, and `admin-password` independently with `openssl rand -hex 32`. Keep the session key in separate custody from the encrypted backups.
 2. Put the LAN server certificate and key in `private/tls/server.crt` and `server.key`. Include the chosen address or hostname in the SAN and establish trust on the browser and SIP device or PBX for SIP TLS. If the SIP leg needs a new outbound TLS connection, the SIP device or PBX certificate must also be verifiable by WhatsSIP. An optional `private/tls/fritz-ca.crt` supplies a dedicated trust anchor for that connection. Put only the public client-issuing CA certificate in `private/tls/admin-ca.crt`. Issue an admin certificate with the client-auth EKU and import its certificate and private key into the admin browser. Keep the client private key and CA signing key off the WhatsSIP host.
@@ -138,9 +138,9 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 
 ## Outgoing WhatsApp calls
 
-Outgoing voice calls are experimental and off by default. In the Dashboard, open **Outgoing WhatsApp calls**, enable the feature, and enter your current admin password. Select a dialling country to use full national numbers, including the area code where needed. For example, **United Kingdom** accepts UK numbers such as `07400123456`, and **United States** accepts 10-digit numbers such as `2025550143`. International numbers starting with `+` or `00` work with any selection. Have the approved SIP device register with its WhatSIP credentials before calling. Configure the SIP phone or PBX to select the WhatSIP line for that call.
+Outgoing voice calls are experimental and off by default. In the Dashboard, open **Outgoing WhatsApp calls**, enable the feature, and enter your current admin password. Select a dialling country to use full national numbers, including the area code where needed. For example, **United Kingdom** accepts UK numbers such as `07400123456`, and **United States** accepts 10-digit numbers such as `2025550143`. International numbers starting with `+` or `00` work with any selection. Have the approved SIP device register with its WhatsSIP credentials before calling. Configure the SIP phone or PBX to select the WhatsSIP line for that call.
 
-A shared SIP line can place a call when exactly one linked WhatsApp account uses it. If several linked accounts share the line, configure a dedicated SIP login for the account you want to call from. WhatSIP uses WhatsApp voice calling for this route. Keep your normal phone service for emergency calls.
+A shared SIP line can place a call when exactly one linked WhatsApp account uses it. If several linked accounts share the line, configure a dedicated SIP login for the account you want to call from. WhatsSIP uses WhatsApp voice calling for this route. Keep your normal phone service for emergency calls.
 
 ## Dashboard backup and restore
 

@@ -273,6 +273,13 @@
       {{end}}
     </details>
     {{if .CanBackup}}
+    <details class="panel" id="updates">
+      <summary class="password-summary"><h2>Software updates</h2></summary>
+      <form action="/updates/check" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <button>Check for updates</button>
+      </form>
+    </details>
     <details class="panel" id="backup" {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>
       <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>

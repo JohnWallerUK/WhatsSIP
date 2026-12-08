@@ -121,6 +121,7 @@ jobs:
           grep -Fq "./usr/share/metainfo/whatssip.metainfo.xml" /tmp/whatssip-files
           if grep -Fq uk.waller.WhatsSIP /tmp/whatssip-files; then exit 1; fi
           python3 -m py_compile installers/linux/firewall.py
+          python3 .github/scripts/test-debian-updater.py
           sh -n install.sh
           dpkg-deb --raw-extract native/*.deb /tmp/whatssip-legacy
           sed -i -e 's/^Package: whatssip$/Package: whatssip-personal/' -e '/^Conflicts:/d' -e '/^Replaces:/d' -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-legacy/DEBIAN/control
@@ -281,6 +282,7 @@ jobs:
           kill "$blocker"
           wait "$blocker" || true
           sudo systemctl is-enabled whatssip.service
+          if systemctl is-enabled --quiet whatssip-update.timer; then exit 1; fi
           sudo systemctl is-active whatssip.service
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
           grep -qi 'create the admin password' /tmp/whatssip-systemd.html
@@ -332,6 +334,9 @@ jobs:
           assert b"SIP device or PBX IP address" in page
           package_version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "whatssip"]).strip()
           assert b"WhatsSIP v" + package_version in page
+          assert b"Check for updates" in page
+          update = browser.open(base + "/updates/check", urlencode({"token": token}).encode()).read()
+          assert b"latest public release" in update or b"matches the latest release" in update or b"An update is available" in update
           fields = {"token": token, "default-peer": "192.168.53.2", "password": password}
           with browser.open(base + "/sip-devices", urlencode(fields).encode()) as result:
               assert result.status == 202
@@ -361,6 +366,38 @@ jobs:
             status=$(sudo ip netns exec whatssip-client curl --max-time 10 --noproxy '*' --cacert /tmp/whatssip-web.crt -sS -o /dev/null -w '%{http_code}' "$base/")
             test "$status" = 303
           done
+      - name: Verify opt-in and apply a real Debian upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=/tmp/whatssip-package/WhatSIP.deb
+          setup=/tmp/whatssip-package/install.sh
+          gh attestation verify --help >/dev/null
+          cp "$setup" /tmp/whatssip-setup-test
+          printf '5\ny\n0\n' | sudo sh /tmp/whatssip-setup-test
+          systemctl is-enabled --quiet whatssip-update.timer
+          sudo test -f /etc/whatssip/automatic-updates
+          printf '5\ny\n0\n' | sudo sh /tmp/whatssip-setup-test
+          if systemctl is-enabled --quiet whatssip-update.timer; then exit 1; fi
+          sudo test ! -e /etc/whatssip/automatic-updates
+          dpkg-deb --raw-extract "$package" /tmp/whatssip-update-fixture
+          sed -i 's/^Version: .*/Version: 0.1.15-99/' /tmp/whatssip-update-fixture/DEBIAN/control
+          dpkg-deb --root-owner-group --build /tmp/whatssip-update-fixture /tmp/whatssip-previous.deb
+          sudo dpkg --force-confold -i /tmp/whatssip-previous.deb
+          sudo install -d -m 0700 /var/lib/whatssip-updater
+          before=$(sudo sha256sum /var/lib/whatssip/secrets/session-key)
+          sudo python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+
+          spec = importlib.util.spec_from_file_location("updater", "/usr/lib/whatssip/auto-update.py")
+          updater = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(updater)
+          updater.apply(Path("/tmp/whatssip-package/WhatSIP.deb"), Path("/tmp/whatssip-previous.deb"))
+          PY
+          test "$(dpkg-query -W -f='${Version}' whatssip)" = "$(dpkg-deb -f "$package" Version)"
+          test "$(sudo sha256sum /var/lib/whatssip/secrets/session-key)" = "$before"
+          sudo test ! -e /var/lib/whatssip-updater/pending
       - name: Enable Fail2Ban through interactive setup and verify cleanup
         shell: bash
         timeout-minutes: 4
@@ -402,7 +439,7 @@ jobs:
           getent passwd whatssip
           sudo test -d /var/lib/whatssip
           sudo apt-get purge -y whatssip
-          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock; do
+          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock /var/lib/whatssip-updater; do
             sudo test ! -e "$path"
           done
           if getent passwd whatssip || getent group whatssip; then exit 1; fi
@@ -420,6 +457,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      attestations: write
+      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -428,6 +467,21 @@ jobs:
         with:
           name: linux-package
           path: dist
+      - name: Attest the tested Debian package
+        id: debian-provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/WhatSIP.deb
+      - name: Verify the public attestation bundle
+        env:
+          BUNDLE_PATH: ${{ steps.debian-provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          install -m 0644 "$BUNDLE_PATH" dist/WhatSIP.deb.sigstore.json
+          env -u GH_TOKEN -u GITHUB_TOKEN gh attestation verify dist/WhatSIP.deb \
+            --bundle dist/WhatSIP.deb.sigstore.json --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/unix-installers.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
       - name: Publish the tested package
         run: |
           set -euo pipefail
@@ -444,12 +498,14 @@ jobs:
 
           To install the downloaded `WhatSIP.deb` directly, run `sudo apt install ./WhatSIP.deb`.
 
+          The Dashboard can check for new releases. Choose Automatic updates in the setup script to opt in to daily installation of verified updates. This release is the first verified version for automatic updates.
+
           The Dashboard accepts HTTP and HTTPS from reachable networks, including VPNs. Managed firewall rules apply only to SIP and RTP. Dashboard authentication and MFA remain in place.
           NOTES
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatSIP ${tag#v}" \
-              --notes-file release-notes.md dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/install.sh
+              --notes-file release-notes.md dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/WhatSIP.deb.sigstore.json dist/install.sh
           fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb

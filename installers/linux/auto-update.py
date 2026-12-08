@@ -1,0 +1,202 @@
+#!/usr/bin/python3
+"""Update the Debian package using only attested WhatsSIP releases."""
+
+import fcntl
+import http.client
+import json
+import os
+import re
+import shutil
+import ssl
+import stat
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+REPO = "JohnWallerUK/WhatsSIP"
+WORKFLOW = f"{REPO}/.github/workflows/unix-installers.yml"
+API = f"https://api.github.com/repos/{REPO}"
+ROOT = Path("/var/lib/whatssip-updater")
+TRANSACTION = ROOT / "pending"
+SERVICE = "whatssip.service"
+RUNTIME = Path("/run/whatssip/connection.json")
+MANAGED_PATHS = (Path("/var/lib/whatssip"), Path("/etc/whatssip"))
+MAX_PACKAGE = 100 * 1024 * 1024
+MAX_METADATA = 2 * 1024 * 1024
+FILENAME = "WhatSIP.deb"
+BUNDLE = FILENAME + ".sigstore.json"
+TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9]+)?$")
+
+
+def run(*args, timeout=120, capture=False):
+    return subprocess.run(args, check=True, text=True, capture_output=capture, timeout=timeout).stdout
+
+
+def available_releases():
+    return json.loads(download(f"{API}/releases?per_page=20", MAX_METADATA))
+
+
+def download(url, size, destination=None):
+    args = ["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+            "--proto", "=https", "--proto-redir", "=https", "--max-time", "90",
+            "--max-filesize", str(size)]
+    if destination is not None:
+        args.extend(("--output", str(destination)))
+    return run(*args, "--", url, capture=destination is None)
+
+
+def package_field(package, field):
+    return run("dpkg-deb", "--field", str(package), field, capture=True).strip()
+
+
+def download_package(release, destination):
+    tag = release["tag_name"]
+    if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
+        return False
+    for filename, limit in ((FILENAME, MAX_PACKAGE), (BUNDLE, MAX_METADATA)):
+        assets = [item for item in release["assets"] if item["name"] == filename]
+        if len(assets) != 1 or not 0 < assets[0]["size"] <= limit:
+            return False
+    url = f"https://github.com/{REPO}/releases/download/{tag}"
+    bundle = destination.with_suffix(".sigstore.json")
+    download(f"{url}/{FILENAME}", MAX_PACKAGE, destination)
+    download(f"{url}/{BUNDLE}", MAX_METADATA, bundle)
+    run("gh", "attestation", "verify", str(destination), "--repo", REPO,
+        "--bundle", str(bundle),
+        "--signer-workflow", WORKFLOW, "--source-ref", "refs/heads/main",
+        "--deny-self-hosted-runners")
+    if (package_field(destination, "Package") != "whatssip"
+            or package_field(destination, "Architecture") != "all"
+            or package_field(destination, "Version") != tag.removeprefix("v")):
+        raise RuntimeError("The verified Debian package does not match the release.")
+    return True
+
+
+def dashboard_ready():
+    for _ in range(30):
+        try:
+            fd = os.open(RUNTIME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as runtime:
+                info = os.fstat(runtime.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_size > 16384:
+                    raise ValueError("Unexpected dashboard runtime file.")
+                status = json.loads(runtime.read(16384))
+            port = status["webPort"]
+            pid = run("systemctl", "show", "-p", "MainPID", "--value", SERVICE, capture=True).strip()
+            if type(port) is not int or not 1024 <= port <= 65535 or not pid.isdecimal() or int(pid) != status["pid"] or pid == "0":
+                raise ValueError("Dashboard runtime is not current.")
+            mode = status["adminMode"]
+            if mode in ("https", "https-mtls"):
+                conn = http.client.HTTPSConnection("127.0.0.1", port, timeout=2,
+                                                   context=ssl._create_unverified_context())
+            else:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+            try:
+                if mode == "https-mtls":
+                    conn.connect()
+                    return
+                conn.request("GET", "/login")
+                if conn.getresponse().status == 200:
+                    return
+            finally:
+                conn.close()
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError, http.client.HTTPException):
+            pass
+        time.sleep(1)
+    raise RuntimeError("The updated local dashboard did not become ready.")
+
+
+def install_package(package):
+    run("dpkg", "--force-confold", "--install", str(package), timeout=300)
+
+
+def rollback():
+    run("systemctl", "stop", SERVICE)
+    for path in MANAGED_PATHS:
+        saved = TRANSACTION / path.parent.name / path.name
+        if path.is_symlink():
+            raise RuntimeError(f"Refusing to restore through symlink {path}.")
+        if path.exists():
+            shutil.rmtree(path)
+        run("cp", "-a", "--", str(saved), str(path))
+    install_package(TRANSACTION / "previous.deb")
+    run("systemctl", "start", SERVICE)
+    dashboard_ready()
+    shutil.rmtree(TRANSACTION)
+
+
+def apply(candidate, previous):
+    for path in MANAGED_PATHS:
+        if path.is_symlink() or not path.is_dir():
+            raise RuntimeError(f"Invalid WhatsSIP backup directory {path}.")
+    run("systemctl", "stop", SERVICE)
+    try:
+        with tempfile.TemporaryDirectory(prefix="backup-", dir=ROOT) as stage_name:
+            stage = Path(stage_name)
+            for path in MANAGED_PATHS:
+                (stage / path.parent.name).mkdir(exist_ok=True)
+                run("cp", "-a", "--", str(path), str(stage / path.parent.name))
+            shutil.copyfile(previous, stage / "previous.deb")
+            os.rename(stage, TRANSACTION)
+    except BaseException:
+        run("systemctl", "start", SERVICE)
+        raise
+    try:
+        install_package(candidate)
+        run("systemctl", "start", SERVICE)
+        dashboard_ready()
+    except BaseException:
+        rollback()
+        raise
+    shutil.rmtree(TRANSACTION)
+
+
+def find_rollback(releases, destination, current):
+    for release in releases:
+        tag = release["tag_name"]
+        if tag != f"v{current}":
+            continue
+        if download_package(release, destination):
+            return
+    raise RuntimeError("No attested package for the installed version is available for rollback.")
+
+
+def main():
+    if os.geteuid() != 0:
+        raise RuntimeError("The Debian update service requires administrator privileges.")
+    if not ROOT.is_dir() or ROOT.is_symlink():
+        raise RuntimeError("The protected updater directory is unavailable.")
+    info = ROOT.stat()
+    if info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o700:
+        raise RuntimeError("The updater directory must be private and owned by root.")
+    with (ROOT / "update.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if TRANSACTION.exists():
+            rollback()
+        architecture = run("dpkg", "--print-architecture", capture=True).strip()
+        if architecture not in ("amd64", "arm64"):
+            raise RuntimeError("This Debian architecture has no automatic update package.")
+        current = run("dpkg-query", "-W", "-f=${Version}", "whatssip", capture=True).strip()
+        release = json.loads(download(f"{API}/releases/latest", MAX_METADATA))
+        tag = release["tag_name"]
+        if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
+            raise RuntimeError("No stable WhatSIP release is available.")
+        published = tag.removeprefix("v")
+        if subprocess.run(("dpkg", "--compare-versions", published, "le", current), check=False).returncode == 0:
+            return
+        with tempfile.TemporaryDirectory(prefix="download-", dir=ROOT) as temp:
+            candidate = Path(temp) / "candidate.deb"
+            if not download_package(release, candidate):
+                raise RuntimeError("The latest release has no eligible package.")
+            previous = Path(temp) / "previous.deb"
+            find_rollback(available_releases(), previous, current)
+            dashboard_ready()
+            apply(candidate, previous)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise SystemExit(f"WhatsSIP automatic update stopped: {error}") from None

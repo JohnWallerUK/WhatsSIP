@@ -129,9 +129,53 @@ backup_file() {
   printf '%s\n' "${file:-$default_file}"
 }
 
+configure_automatic_updates() {
+  marker=/etc/whatssip/automatic-updates
+  if [ ! -x /usr/lib/whatssip/auto-update.py ] || [ ! -d /run/systemd/system ]; then
+    printf 'Install a WhatsSIP Debian package that includes the automatic updater first.\n' >&2
+    return 0
+  fi
+  if [ -f "$marker" ]; then
+    printf 'Automatic installation is enabled. Turn it off? [y/N] '
+    IFS= read -r answer || return 0
+    case "$answer" in
+      y|Y|yes|YES)
+        if run_as_root systemctl disable --now whatssip-update.timer &&
+          run_as_root rm -f -- "$marker"; then
+          printf 'Automatic installation is disabled. An update already running will finish.\n'
+        else
+          printf 'Could not fully disable automatic installation.\n' >&2
+        fi
+        ;;
+    esac
+    return 0
+  fi
+  if ! command -v curl >/dev/null || ! run_as_root gh attestation verify --help >/dev/null 2>&1; then
+    printf 'Automatic installation needs curl and a GitHub CLI version with attestation verification.\n' >&2
+    return 0
+  fi
+  printf '%s\n' 'Automatic installation checks daily. If a verified update is available, WhatsSIP may restart.'
+  printf 'Enable automatic installation? [y/N] '
+  IFS= read -r answer || return 0
+  case "$answer" in
+    y|Y|yes|YES)
+      if ! run_as_root install -m 0600 /dev/null "$marker"; then
+        printf 'Could not save the automatic update setting.\n' >&2
+        return 0
+      fi
+      if run_as_root systemctl enable --now whatssip-update.timer; then
+        printf 'Automatic installation is enabled.\n'
+      else
+        run_as_root rm -f -- "$marker" || :
+        printf 'Could not start the automatic update timer.\n' >&2
+      fi
+      ;;
+  esac
+}
+
 while [ "$#" -eq 0 ]; do
   printf '\nWhatsSIP Setup\n\n'
-  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
+  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  5) Automatic updates\n  0) Exit\n\n'
   printf 'Choose an option: '
   IFS= read -r choice || exit 0
   case "$choice" in
@@ -173,8 +217,9 @@ while [ "$#" -eq 0 ]; do
         *) printf 'Choose 0, 1, 2, or 3.\n' ;;
       esac
       ;;
+    5) configure_automatic_updates ;;
     0|'') exit 0 ;;
-    *) printf 'Choose 0, 1, 2, 3, or 4.\n' ;;
+    *) printf 'Choose 0, 1, 2, 3, 4, or 5.\n' ;;
   esac
 done
 

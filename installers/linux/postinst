@@ -40,6 +40,9 @@ if [ "$1" = configure ]; then
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl enable whatssip.service
+    if [ -f /etc/whatssip/automatic-updates ]; then
+      systemctl enable --now whatssip-update.timer
+    fi
     if ! deb-systemd-invoke restart whatssip.service; then
       systemctl --no-pager --full status whatssip.service >&2 || true
       journalctl --no-pager -u whatssip.service -n 30 >&2 || true

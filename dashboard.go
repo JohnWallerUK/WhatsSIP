@@ -645,6 +645,14 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		mux.HandleFunc("POST /backup", backupAction)
 		mux.HandleFunc("POST /restore", backupAction)
 	}
+	mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
+		message, err := dashboardUpdateStatus(r.Context(), appVersion)
+		if err != nil {
+			render(w, r, http.StatusBadGateway, "Could not check GitHub for a WhatSIP update. Try again later.", false)
+			return
+		}
+		render(w, r, http.StatusOK, message, false)
+	})
 	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
 		if p.restart == nil {
 			render(w, r, http.StatusServiceUnavailable, "Restart is unavailable.", false)

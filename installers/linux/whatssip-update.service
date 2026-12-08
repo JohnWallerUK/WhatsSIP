@@ -1,0 +1,14 @@
+[Unit]
+Description=Install an attested WhatsSIP update
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/whatssip/automatic-updates
+
+[Service]
+Type=oneshot
+StateDirectory=whatssip-updater
+StateDirectoryMode=0700
+UMask=0077
+Environment=GH_PROMPT_DISABLED=1
+ExecStart=/usr/lib/whatssip/auto-update.py
+TimeoutStartSec=20min

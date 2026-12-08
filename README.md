@@ -32,6 +32,8 @@ sudo apt install ./WhatSIP.deb
 
 ## Headless Debian setup
 
+Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in to daily automatic installation on Debian, run the setup script and choose **Automatic updates**. This requires a GitHub CLI version with `gh attestation verify`. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
+
 Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatSIP.
 
 Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy.

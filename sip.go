@@ -57,6 +57,7 @@ func parseApprovedPeers(raw string, primary, bind netip.Addr) ([]netip.Addr, err
 
 type sipDialogPeers struct {
 	registrar *registrar
+	outgoing  *outgoingCalls
 	active    sync.Map
 }
 
@@ -69,7 +70,11 @@ func (p *sipDialogPeers) middleware(next sipgo.RequestHandler) sipgo.RequestHand
 		source := addr.Addr().Unmap()
 		if req.Method == sip.INVITE {
 			if p.registrar.permitsPeer(source) {
-				_ = tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
+				if p.outgoing != nil {
+					p.outgoing.invite(func() { next(req, tx) }, req, tx, source)
+				} else {
+					_ = tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
+				}
 			}
 			return
 		}

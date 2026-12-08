@@ -1,0 +1,335 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/emiago/diago"
+	"github.com/emiago/diago/media/sdp"
+	"github.com/emiago/sipgo/sip"
+	"github.com/icholy/digest"
+	"github.com/purpshell/meowcaller"
+)
+
+type outgoingCalls struct {
+	passwords *adminPasswords
+	accounts  *whatsappAccounts
+	shared    *registrar
+	dialogs   *sipDialogPeers
+	slot      chan struct{}
+
+	mu         sync.Mutex
+	challenges map[string]inviteChallenge
+	authorized sync.Map
+}
+
+type inviteChallenge struct {
+	peer    netip.Addr
+	callID  string
+	uri     string
+	expires time.Time
+}
+
+type outgoingAudioCall interface {
+	pcmCall
+	OnPeerAccept(func())
+	OnEnd(func(string))
+	State() meowcaller.CallPhase
+	Hangup() error
+}
+
+type outgoingTarget struct {
+	context context.Context
+	dial    func(context.Context, string) (outgoingAudioCall, error)
+	number  string
+	peer    netip.Addr
+}
+
+func outgoingNumber(user string) (string, bool) {
+	var number string
+	switch {
+	case strings.HasPrefix(user, "+"):
+		number = user[1:]
+	case strings.HasPrefix(user, "00"):
+		number = user[2:]
+	default:
+		return "", false
+	}
+	if !phoneNumber.MatchString(number) || len(number) < 7 {
+		return "", false
+	}
+	return "+" + number, true
+}
+
+func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTransaction, peer netip.Addr) {
+	respond := func(code int, reason string) {
+		_ = tx.Respond(sip.NewResponseFromRequest(req, code, reason, nil))
+	}
+	if !o.passwords.snapshot().OutgoingCalls || !strings.EqualFold(req.Transport(), o.shared.protocol) {
+		respond(403, "Forbidden")
+		return
+	}
+	id, to := req.CallID(), req.To()
+	if id == nil || id.Value() == "" || len(id.Value()) > 256 || to == nil || req.From() == nil || req.Contact() == nil || req.CSeq() == nil {
+		respond(400, "Bad Request")
+		return
+	}
+	if _, tagged := to.Params.Get("tag"); tagged {
+		respond(488, "Not Acceptable Here")
+		return
+	}
+	number, valid := outgoingNumber(req.Recipient.User)
+	if !valid {
+		respond(484, "Use an international number")
+		return
+	}
+	algorithm := "SHA-256"
+	if o.shared.protocol == "udp" && os.Getenv("WHATSSIP_SIP_LAB_MD5") == "1" {
+		algorithm = "MD5"
+	}
+	auth := req.GetHeader("Authorization")
+	if auth == nil {
+		nonce, ok := o.challenge(peer, id.Value(), req.Recipient.String())
+		if !ok {
+			respond(503, "Service Unavailable")
+			return
+		}
+		challenge := digest.Challenge{Realm: sipRealm, Algorithm: algorithm, QOP: []string{"auth"}, Nonce: nonce}
+		res := sip.NewResponseFromRequest(req, 401, "Unauthorized", nil)
+		res.AppendHeader(sip.NewHeader("WWW-Authenticate", challenge.String()))
+		_ = tx.Respond(res)
+		return
+	}
+	credentials, err := digest.ParseCredentials(auth.Value())
+	if err != nil {
+		respond(403, "Forbidden")
+		return
+	}
+
+	route := o.passwords.outgoingRegistrar(credentials.Username, o.shared)
+	if route == nil || !route.authenticatedInvite(peer, algorithm, req.Recipient.String(), credentials) ||
+		!o.consumeChallenge(credentials.Nonce, peer, id.Value(), req.Recipient.String()) {
+		respond(403, "Forbidden")
+		return
+	}
+	var account *pairing
+	for _, candidate := range o.accounts.list() {
+		identity := candidate.sipIdentity()
+		if identity == "" {
+			continue
+		}
+		assigned, _ := o.passwords.accountRoute(identity, o.shared)
+		if assigned != route {
+			continue
+		}
+		if account != nil {
+			respond(403, "Choose a dedicated SIP account")
+			return
+		}
+		account = candidate
+	}
+	if account == nil || account.calls == nil || !account.client.IsLoggedIn() || account.root.Err() != nil {
+		respond(480, "WhatsApp account unavailable")
+		return
+	}
+	if !validOutgoingOffer(req.Body(), peer, o.shared.protocol == "tls") {
+		respond(488, "Not Acceptable Here")
+		return
+	}
+	select {
+	case o.slot <- struct{}{}:
+		defer func() { <-o.slot }()
+	default:
+		respond(486, "Busy Here")
+		return
+	}
+	if _, loaded := o.dialogs.active.LoadOrStore(id.Value(), peer); loaded {
+		respond(482, "Call already exists")
+		return
+	}
+	defer o.dialogs.active.CompareAndDelete(id.Value(), peer)
+		o.authorized.Store(id.Value(), outgoingTarget{
+		context: account.root, number: number, peer: peer,
+		dial: func(ctx context.Context, number string) (outgoingAudioCall, error) {
+			return account.calls.Call(ctx, number)
+		},
+	})
+	defer o.authorized.Delete(id.Value())
+	next()
+}
+
+func (o *outgoingCalls) challenge(peer netip.Addr, callID, uri string) (string, bool) {
+	now := time.Now()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.challenges == nil {
+		o.challenges = make(map[string]inviteChallenge)
+	}
+	for nonce, challenge := range o.challenges {
+		if !now.Before(challenge.expires) || challenge.peer == peer && challenge.callID == callID && challenge.uri == uri {
+			delete(o.challenges, nonce)
+		}
+	}
+	if len(o.challenges) >= 128 {
+		return "", false
+	}
+	var token [24]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return "", false
+	}
+	nonce := hex.EncodeToString(token[:])
+	o.challenges[nonce] = inviteChallenge{peer: peer, callID: callID, uri: uri, expires: now.Add(time.Minute)}
+	return nonce, true
+}
+
+func (o *outgoingCalls) consumeChallenge(nonce string, peer netip.Addr, callID, uri string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	challenge, exists := o.challenges[nonce]
+	if !exists || challenge.peer != peer || challenge.callID != callID || challenge.uri != uri || !time.Now().Before(challenge.expires) {
+		return false
+	}
+	delete(o.challenges, nonce)
+	return true
+}
+
+func (r *registrar) authenticatedInvite(peer netip.Addr, algorithm, uri string, c *digest.Credentials) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if peer != r.peer || !time.Now().Before(r.bindingExpiry) ||
+		c.Username != r.user || c.Realm != sipRealm || c.URI != uri ||
+		!strings.EqualFold(suppliedAlgorithmName(c), algorithm) || c.QOP != "auth" || c.Nc < 1 || c.Cnonce == "" {
+		return false
+	}
+	a1 := r.sip256
+	if algorithm == "MD5" {
+		a1 = r.sipMD5
+	}
+	if a1 == "" && r.password == "" {
+		return false
+	}
+	challenge := digest.Challenge{Realm: sipRealm, Algorithm: algorithm, QOP: []string{"auth"}, Nonce: c.Nonce}
+	expected, err := digest.Digest(&challenge, digest.Options{A1: a1, Method: "INVITE", URI: uri,
+		Username: r.user, Password: r.password, Count: c.Nc, Cnonce: c.Cnonce})
+	return err == nil && subtle.ConstantTimeCompare([]byte(expected.Response), []byte(strings.ToLower(c.Response))) == 1
+}
+
+func (p *adminPasswords) outgoingRegistrar(username string, shared *registrar) *registrar {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for account, saved := range p.values.AccountSIP {
+		if saved.User == username {
+			return p.routes[account]
+		}
+	}
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	if username == shared.user {
+		return shared
+	}
+	return nil
+}
+
+func validOutgoingOffer(body []byte, peer netip.Addr, secure bool) bool {
+	if len(body) > 8192 || !validAnswer(body, peer, secure) {
+		return false
+	}
+	description := make(sdp.SessionDescription)
+	if sdp.Unmarshal(body, &description) != nil || len(description.Values("c")) != 1 || len(description.Values("m")) != 1 {
+		return false
+	}
+	audio, err := description.MediaDescription("audio")
+	if err != nil {
+		return false
+	}
+	for _, format := range audio.Formats {
+		if format == "0" || format == "8" {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *outgoingCalls) serve(d *diago.DialogServerSession) {
+	id := d.InviteRequest.CallID()
+	if id == nil {
+		_ = d.Respond(400, "Bad Request", nil)
+		return
+	}
+	targetValue, ok := o.authorized.LoadAndDelete(id.Value())
+	if !ok {
+		_ = d.Respond(403, "Forbidden", nil)
+		return
+	}
+	target := targetValue.(outgoingTarget)
+	ctx, cancel := context.WithCancel(target.context)
+	defer cancel()
+	stopSIP := context.AfterFunc(d.Context(), cancel)
+	defer stopSIP()
+	if d.Context().Err() != nil || ctx.Err() != nil {
+		return
+	}
+	if err := d.Trying(); err != nil {
+		return
+	}
+	ring, stopRing := context.WithTimeout(ctx, 35*time.Second)
+	defer stopRing()
+	call, err := target.dial(ring, target.number)
+	if err != nil {
+		if ctx.Err() == nil {
+			_ = d.Respond(480, "WhatsApp call could not start", nil)
+		}
+		return
+	}
+	defer func() {
+		if call.State() != meowcaller.CallPhaseEnded {
+			_ = call.Hangup()
+		}
+	}()
+	accepted := make(chan struct{}, 1)
+	call.OnPeerAccept(func() { accepted <- struct{}{} })
+	call.OnEnd(func(string) { cancel() })
+	if call.State() == meowcaller.CallPhaseEnded {
+		cancel()
+	}
+	if ctx.Err() == nil && d.Ringing() == nil {
+		select {
+		case <-accepted:
+		case <-ring.Done():
+		}
+	} else {
+		cancel()
+	}
+	if ring.Err() != nil || call.State() == meowcaller.CallPhaseEnded {
+		if d.Context().Err() == nil {
+			_ = d.Respond(480, "WhatsApp call not answered", nil)
+		}
+		return
+	}
+	stopRing()
+	med, err := d.Answer(diago.AnswerOptions{})
+	if err != nil {
+		if d.Context().Err() == nil && d.InviteResponse == nil {
+			_ = d.Respond(488, "Could not negotiate audio", nil)
+		}
+		return
+	}
+	defer func() {
+		bye, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		_ = d.Hangup(bye)
+	}()
+	address := med.MediaSession().Raddr
+	remote, valid := netip.AddrFromSlice(address.IP)
+	if !valid || remote.Unmap() != target.peer {
+		return
+	}
+	pumpCallAudio(ctx, d.Context(), call, med)
+}

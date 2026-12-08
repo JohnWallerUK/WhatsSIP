@@ -74,6 +74,8 @@ type dashboardView struct {
 	BlockWarning    bool
 	Ports           servicePorts
 	ShowPorts       bool
+	OutgoingCalls   bool
+	ShowOutgoing    bool
 	NextAddress     string
 
 	FormToken             string
@@ -170,6 +172,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		view.BackupOpen = r.URL.Path == "/backup" || r.URL.Path == "/restore"
 		settings := passwords.snapshot()
 		view.AllowAll = settings.AllowAllCalls
+		view.OutgoingCalls = settings.OutgoingCalls
+		view.ShowOutgoing = r.URL.Path == "/outgoing"
 		view.GlobalDND = settings.DND[allAccountsDND]
 		view.Ports = connection.ports
 		view.ShowPorts = r.URL.Path == "/ports"
@@ -522,6 +526,19 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			return
 		}
 		http.Redirect(w, r, "/#callers", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /outgoing", func(w http.ResponseWriter, r *http.Request) {
+		enabled := r.PostForm.Get("outgoing-calls") == "yes"
+		err := passwords.saveOutgoingCalls(r.Context(), enabled, r.PostForm.Get("password"))
+		if err != nil {
+			render(w, r, http.StatusBadRequest, err.Error(), false)
+			return
+		}
+		message := "Outgoing WhatsApp calls are disabled."
+		if enabled {
+			message = "Outgoing WhatsApp calls are enabled."
+		}
+		render(w, r, http.StatusOK, message, false)
 	})
 	mux.HandleFunc("POST /ports", func(w http.ResponseWriter, r *http.Request) {
 		if p.restart == nil || !connection.address.IsValid() {

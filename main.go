@@ -333,6 +333,8 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	accounts := &whatsappAccounts{}
 	callSlot := make(chan struct{}, 1)
+	outgoing := &outgoingCalls{passwords: passwords, accounts: accounts, shared: registry, dialogs: dialogPeers, slot: callSlot}
+	dialogPeers.outgoing = outgoing
 	newAccount := func(device *wastore.Device) *pairing {
 		client := whatsmeow.NewClient(device, nil)
 		accountCtx, stop := context.WithCancel(ctx)
@@ -392,7 +394,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 				})
 			}
 		})
-		(&bridge{phone: phone, dialogs: dialogPeers, route: func() *registrar {
+		pair.calls = (&bridge{phone: phone, dialogs: dialogPeers, route: func() *registrar {
 			target, _ := passwords.accountRoute(pair.sipIdentity(), registry)
 			return target
 		}, allow: callers, silence: func(_ caller) bool {
@@ -431,7 +433,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
 	}
 	defer listener.Close()
-	if err := phone.ServeBackground(ctx, func(d *diago.DialogServerSession) { _ = d.Respond(403, "Forbidden", nil) }); err != nil {
+	if err := phone.ServeBackground(ctx, outgoing.serve); err != nil {
 		return fmt.Errorf("SIP listener failed on %s (%s): %w", net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol, err)
 	}
 	if saveLocalSIPPort {

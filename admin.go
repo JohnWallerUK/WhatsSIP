@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/purpshell/meowcaller"
 	"github.com/skip2/go-qrcode"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store"
@@ -21,6 +22,7 @@ type pairing struct {
 	pendingIdentity string
 	duplicatePair   bool
 	client          *whatsmeow.Client
+	calls           *meowcaller.Client
 	root            context.Context
 	mu              sync.Mutex
 	active          bool

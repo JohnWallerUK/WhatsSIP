@@ -59,7 +59,7 @@ Conflicts: whatssip-personal
 Replaces: whatssip-personal
 Version: $version
 Architecture: $arch
-Maintainer: WhatSIP maintainers
+Maintainer: WhatsSIP maintainers
 Depends: adduser, ca-certificates, init-system-helpers, libssl3 | libssl3t64, openssl, python3
 Suggests: ufw, curl, gh
 Section: net

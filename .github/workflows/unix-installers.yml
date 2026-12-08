@@ -50,7 +50,7 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)-1
+          version=$(cat VERSION)-2
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
       - uses: actions/upload-artifact@v4
         with:
@@ -109,15 +109,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(cat VERSION)-1
+          version=$(cat VERSION)-2
           package=dist/WhatSIP.deb
           (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           test "$(dpkg-deb -f "$package" Architecture)" = all
           test "$(dpkg-deb -f "$package" Version)" = "$version"
           test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
-          grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
-          grep -Fq "./usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png" /tmp/whatssip-files
+          grep -Fq "./usr/share/applications/whatssip.desktop" /tmp/whatssip-files
+          grep -Fq "./usr/share/icons/hicolor/128x128/apps/whatssip.png" /tmp/whatssip-files
+          grep -Fq "./usr/share/metainfo/whatssip.metainfo.xml" /tmp/whatssip-files
+          if grep -Fq uk.waller.WhatsSIP /tmp/whatssip-files; then exit 1; fi
           python3 -m py_compile installers/linux/firewall.py
           sh -n install.sh
           dpkg-deb --raw-extract native/*.deb /tmp/whatssip-legacy

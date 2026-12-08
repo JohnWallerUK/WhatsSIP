@@ -1,6 +1,6 @@
 # WhatSIP
 
-<img src="installers/linux/uk.waller.WhatsSIP.png" alt="WhatSIP logo" width="96" height="96">
+<img src="installers/linux/whatssip.png" alt="WhatSIP logo" width="96" height="96">
 
 WhatSIP is an open-source, experimental bridge for incoming WhatsApp voice calls. It runs on your own computer and rings a compatible SIP phone, softphone, or PBX when an allowed caller calls your linked WhatsApp account. WhatSIP waits for the SIP phone to answer before answering the WhatsApp call.
 

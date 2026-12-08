@@ -30,9 +30,9 @@ install -Dm0755 installers/linux/allow-setup.py "$stage/usr/bin/whatssip-allow-s
 install -m 0644 installers/linux/whatssip.service "$stage/lib/systemd/system/"
 install -m 0644 installers/linux/whatssip.conf "$stage/etc/whatssip/"
 install -Dm0644 installers/linux/whatssip-dashboard.conf "$stage/etc/fail2ban/filter.d/whatssip-dashboard.conf"
-install -Dm0644 installers/linux/uk.waller.WhatsSIP.desktop "$stage/usr/share/applications/uk.waller.WhatsSIP.desktop"
-install -Dm0644 installers/linux/uk.waller.WhatsSIP.metainfo.xml "$stage/usr/share/metainfo/uk.waller.WhatsSIP.metainfo.xml"
-install -Dm0644 installers/linux/uk.waller.WhatsSIP.png "$stage/usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png"
+install -Dm0644 installers/linux/whatssip.desktop "$stage/usr/share/applications/whatssip.desktop"
+install -Dm0644 installers/linux/whatssip.metainfo.xml "$stage/usr/share/metainfo/whatssip.metainfo.xml"
+install -Dm0644 installers/linux/whatssip.png "$stage/usr/share/icons/hicolor/128x128/apps/whatssip.png"
 install -m 0755 installers/linux/postinst installers/linux/prerm installers/linux/postrm "$stage/DEBIAN/"
 printf '/etc/whatssip/whatssip.conf\n' > "$stage/DEBIAN/conffiles"
 
@@ -59,7 +59,7 @@ Conflicts: whatssip-personal
 Replaces: whatssip-personal
 Version: $version
 Architecture: $arch
-Maintainer: Waller.UK
+Maintainer: WhatSIP maintainers
 Depends: adduser, ca-certificates, init-system-helpers, libssl3 | libssl3t64, openssl, python3
 Suggests: ufw
 Section: net

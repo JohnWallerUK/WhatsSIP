@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -73,4 +75,41 @@ func dashboardUpdateStatus(ctx context.Context, installed string) (string, error
 		}
 	}
 	return fmt.Sprintf("Installed version %s matches the latest release %s.", installed, release.Tag), nil
+}
+
+const updateSchedulePath = "/var/lib/whatssip-update-settings/schedule.json"
+const defaultUpdateTime = "03:00"
+
+func validUpdateTime(at string) bool {
+	_, err := time.Parse("15:04", at)
+	return len(at) == 5 && err == nil
+}
+
+func savedUpdateSchedule() (bool, string) {
+	at := defaultUpdateTime
+	file, err := os.OpenFile(updateSchedulePath, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false, at
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 32 {
+		return false, at
+	}
+	var saved string
+	if err := json.NewDecoder(io.LimitReader(file, 32)).Decode(&saved); err != nil || !validUpdateTime(saved) {
+		return false, at
+	}
+	return true, saved
+}
+
+func saveUpdateSchedule(enabled bool, at string) error {
+	if enabled {
+		return saveAdminFile(updateSchedulePath, at)
+	}
+	err := os.Remove(updateSchedulePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }

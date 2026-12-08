@@ -115,7 +115,11 @@ nav { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
 .inline-choice { display: flex; gap: 8px; align-items: baseline; margin-block: 5px; }
 .inline-choice input { width: auto; margin-top: 0; }
-#updates > form + form { margin-top: 8px; }
+.update-check { margin-top: 16px; }
+.update-schedule { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line); }
+.update-time { display: block; max-width: 12rem; margin-top: 12px; }
+.update-schedule .detail { margin: 12px 0; }
+.update-schedule button { margin-top: 4px; }
 fieldset { border: 1px solid var(--line); margin: 0 0 10px; }
 
 .copyright { text-align: center; }

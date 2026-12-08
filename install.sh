@@ -130,44 +130,42 @@ backup_file() {
 }
 
 configure_automatic_updates() {
-  marker=/etc/whatssip/automatic-updates
-  if [ ! -x /usr/lib/whatssip/auto-update.py ] || [ ! -d /run/systemd/system ]; then
-    printf 'Install a WhatsSIP Debian package that includes the automatic updater first.\n' >&2
+  schedule=/var/lib/whatssip-update-settings/schedule.json
+  if [ ! -x /usr/lib/whatssip/auto-update.py ] || [ ! -d /run/systemd/system ] ||
+    ! run_as_root test -d /var/lib/whatssip-update-settings; then
+    printf 'Install the latest WhatSIP Debian package to configure scheduled updates.\n' >&2
     return 0
   fi
-  if [ -f "$marker" ]; then
-    printf 'Automatic installation is enabled. Turn it off? [y/N] '
-    IFS= read -r answer || return 0
-    case "$answer" in
-      y|Y|yes|YES)
-        if run_as_root systemctl disable --now whatssip-update.timer &&
-          run_as_root rm -f -- "$marker"; then
-          printf 'Automatic installation is disabled. An update already running will finish.\n'
-        else
-          printf 'Could not fully disable automatic installation.\n' >&2
-        fi
-        ;;
-    esac
-    return 0
-  fi
-  if ! command -v curl >/dev/null || ! run_as_root gh attestation verify --help >/dev/null 2>&1; then
-    printf 'Automatic installation needs curl and a GitHub CLI version with attestation verification.\n' >&2
-    return 0
-  fi
-  printf '%s\n' 'Automatic installation checks daily. If a verified update is available, WhatsSIP may restart.'
-  printf 'Enable automatic installation? [y/N] '
-  IFS= read -r answer || return 0
-  case "$answer" in
-    y|Y|yes|YES)
-      if ! run_as_root install -m 0600 /dev/null "$marker"; then
-        printf 'Could not save the automatic update setting.\n' >&2
+  printf '1) Set daily update time\n2) Turn off automatic updates\n0) Back\n'
+  printf 'Choose an option: '
+  IFS= read -r choice || return 0
+  case "$choice" in
+    1)
+      if ! command -v curl >/dev/null || ! run_as_root gh attestation verify --help >/dev/null 2>&1; then
+        printf 'Automatic installation needs curl and a GitHub CLI version with attestation verification.\n' >&2
         return 0
       fi
-      if run_as_root systemctl enable --now whatssip-update.timer; then
-        printf 'Automatic installation is enabled.\n'
-      else
-        run_as_root rm -f -- "$marker" || :
-        printf 'Could not start the automatic update timer.\n' >&2
+      printf 'Install time in server local time [03:00]: '
+      IFS= read -r at || return 0
+      at=${at:-03:00}
+      case "$at" in
+        [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;;
+        *) printf 'Enter a time in 24-hour HH:MM format.\n' >&2; return 0 ;;
+      esac
+      if run_as_root runuser -u whatssip -- sh -c '
+        set -eu
+        umask 077
+        temp=$(mktemp "${1%/*}/.schedule-XXXXXX")
+        trap "rm -f -- \"\$temp\"" EXIT
+        printf "\"%s\"\n" "$2" > "$temp"
+        mv -T -- "$temp" "$1"
+      ' sh "$schedule" "$at"; then
+        printf 'Automatic updates are set for %s server time.\n' "$at"
+      fi
+      ;;
+    2)
+      if run_as_root runuser -u whatssip -- rm -f -- "$schedule"; then
+        printf 'Automatic updates are off. An installation already underway will finish.\n'
       fi
       ;;
   esac

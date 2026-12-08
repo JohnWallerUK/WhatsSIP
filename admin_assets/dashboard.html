@@ -273,12 +273,21 @@
       {{end}}
     </details>
     {{if .CanBackup}}
-    <details class="panel" id="updates">
+    <details class="panel" id="updates" {{if .UpdatesOpen}}open{{end}}>
       <summary class="password-summary"><h2>Software updates</h2></summary>
-      <form action="/updates/check" method="post">
+      <form class="update-check" action="/updates/check" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <button>Check for updates</button>
       </form>
+      {{if .CanScheduleUpdates}}
+      <form class="update-schedule" action="/updates/settings" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <label class="inline-choice"><input type="checkbox" name="automatic-updates" value="yes" {{if .AutomaticUpdates}}checked{{end}}> Install updates automatically</label>
+        <label class="update-time">Daily install time<input type="time" name="update-time" value="{{.AutomaticUpdateTime}}" required></label>
+        <p class="detail">Uses the server’s local time. Verified updates can restart WhatSIP. Automatic installation requires a GitHub CLI version with attestation support.</p>
+        <button>Save update settings</button>
+      </form>
+      {{end}}
     </details>
     <details class="panel" id="backup" {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>

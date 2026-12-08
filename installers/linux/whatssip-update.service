@@ -2,7 +2,8 @@
 Description=Install an attested WhatsSIP update
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=/etc/whatssip/automatic-updates
+ConditionPathExists=|/var/lib/whatssip-update-settings/schedule.json
+ConditionPathExists=|/var/lib/whatssip-updater/pending
 
 [Service]
 Type=oneshot

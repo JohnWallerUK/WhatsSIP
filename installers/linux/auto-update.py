@@ -5,6 +5,7 @@ import fcntl
 import http.client
 import json
 import os
+import pwd
 import re
 import shutil
 import ssl
@@ -12,12 +13,14 @@ import stat
 import subprocess
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 REPO = "JohnWallerUK/WhatsSIP"
 WORKFLOW = f"{REPO}/.github/workflows/unix-installers.yml"
 API = f"https://api.github.com/repos/{REPO}"
 ROOT = Path("/var/lib/whatssip-updater")
+SCHEDULE = Path("/var/lib/whatssip-update-settings/schedule.json")
 TRANSACTION = ROOT / "pending"
 SERVICE = "whatssip.service"
 RUNTIME = Path("/run/whatssip/connection.json")
@@ -162,6 +165,27 @@ def find_rollback(releases, destination, current):
     raise RuntimeError("No attested package for the installed version is available for rollback.")
 
 
+def configured_time():
+    try:
+        fd = os.open(SCHEDULE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as file:
+        info = os.fstat(file.fileno())
+        owner = pwd.getpwnam("whatssip").pw_uid
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner
+                or stat.S_IMODE(info.st_mode) != 0o600 or not 0 < info.st_size <= 32):
+            raise ValueError("Invalid automatic update schedule file.")
+        scheduled = json.loads(file.read(32))
+    if not isinstance(scheduled, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", scheduled):
+        raise ValueError("Invalid automatic update time.")
+    return scheduled
+
+
+def scheduled_today(at, now, last_check):
+    return at == now.strftime("%H:%M") and last_check != now.date().isoformat()
+
+
 def main():
     if os.geteuid() != 0:
         raise RuntimeError("The Debian update service requires administrator privileges.")
@@ -174,6 +198,13 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if TRANSACTION.exists():
             rollback()
+        at = configured_time()
+        now = datetime.now().astimezone()
+        last = ROOT / "last-check"
+        last_check = last.read_text().strip() if last.exists() else ""
+        if not scheduled_today(at, now, last_check):
+            return
+        last.write_text(now.date().isoformat() + "\n")
         architecture = run("dpkg", "--print-architecture", capture=True).strip()
         if architecture not in ("amd64", "arm64"):
             raise RuntimeError("This Debian architecture has no automatic update package.")
@@ -192,7 +223,8 @@ def main():
             previous = Path(temp) / "previous.deb"
             find_rollback(available_releases(), previous, current)
             dashboard_ready()
-            apply(candidate, previous)
+            if configured_time() == at:
+                apply(candidate, previous)
 
 
 if __name__ == "__main__":

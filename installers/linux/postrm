@@ -9,7 +9,7 @@ if [ -L "$data" ]; then
   exit 1
 fi
 rm -rf --one-file-system -- "$data"
-rm -rf --one-file-system -- /var/lib/whatssip-updater
+rm -rf --one-file-system -- /var/lib/whatssip-updater /var/lib/whatssip-update-settings
 rm -f -- /etc/whatssip/automatic-updates /run/whatssip-ufw.lock /run/whatssip-admin-setup
 
 # Only remove a local service identity with the package's expected home and private group.

@@ -2,6 +2,7 @@ import importlib.util
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +12,13 @@ spec.loader.exec_module(updater)
 
 
 class DebianUpdaterTest(unittest.TestCase):
+    def test_schedule_runs_only_in_the_chosen_minute_once_daily(self):
+        now = datetime(2026, 12, 8, 3, 15)
+        self.assertTrue(updater.scheduled_today("03:15", now, "2026-12-07"))
+        self.assertFalse(updater.scheduled_today("03:15", now, "2026-12-08"))
+        self.assertFalse(updater.scheduled_today("03:14", now, ""))
+        self.assertFalse(updater.scheduled_today(None, now, ""))
+
     def test_rejects_unattested_package_before_install(self):
         with tempfile.TemporaryDirectory() as temp:
             candidate = Path(temp) / "candidate.deb"

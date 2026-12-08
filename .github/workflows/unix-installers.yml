@@ -282,7 +282,8 @@ jobs:
           kill "$blocker"
           wait "$blocker" || true
           sudo systemctl is-enabled whatssip.service
-          if systemctl is-enabled --quiet whatssip-update.timer; then exit 1; fi
+          systemctl is-enabled --quiet whatssip-update.timer
+          sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
           sudo systemctl is-active whatssip.service
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
           grep -qi 'create the admin password' /tmp/whatssip-systemd.html
@@ -335,6 +336,23 @@ jobs:
           package_version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "whatssip"]).strip()
           assert b"WhatsSIP v" + package_version in page
           assert b"Check for updates" in page
+          assert b"Install updates automatically" in page
+          settings = base + "/updates/settings"
+          scheduled = urlencode({"token": token, "automatic-updates": "yes", "update-time": "04:35"}).encode()
+          assert b"04:35 server time" in browser.open(settings, scheduled).read()
+          schedule = Path("/var/lib/whatssip-update-settings/schedule.json")
+          assert json.loads(schedule.read_text()) == "04:35"
+          assert b'value="04:35"' in browser.open(base + "/").read()
+          invalid = urlencode({"token": token, "automatic-updates": "yes", "update-time": "24:00"}).encode()
+          try:
+              browser.open(settings, invalid).close()
+          except HTTPError as error:
+              assert error.code == 400
+          else:
+              raise AssertionError("Dashboard accepted an invalid update time")
+          assert json.loads(schedule.read_text()) == "04:35"
+          browser.open(settings, urlencode({"token": token, "update-time": "04:35"}).encode()).close()
+          assert not schedule.exists()
           update = browser.open(base + "/updates/check", urlencode({"token": token}).encode()).read()
           assert b"latest public release" in update or b"matches the latest release" in update or b"An update is available" in update
           fields = {"token": token, "default-peer": "192.168.53.2", "password": password}
@@ -374,12 +392,11 @@ jobs:
           setup=/tmp/whatssip-package/install.sh
           gh attestation verify --help >/dev/null
           cp "$setup" /tmp/whatssip-setup-test
-          printf '5\ny\n0\n' | sudo sh /tmp/whatssip-setup-test
+          printf '5\n1\n04:45\n0\n' | sudo sh /tmp/whatssip-setup-test
           systemctl is-enabled --quiet whatssip-update.timer
-          sudo test -f /etc/whatssip/automatic-updates
-          printf '5\ny\n0\n' | sudo sh /tmp/whatssip-setup-test
-          if systemctl is-enabled --quiet whatssip-update.timer; then exit 1; fi
-          sudo test ! -e /etc/whatssip/automatic-updates
+          test "$(sudo cat /var/lib/whatssip-update-settings/schedule.json)" = '"04:45"'
+          printf '5\n2\n0\n' | sudo sh /tmp/whatssip-setup-test
+          sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
           dpkg-deb --raw-extract "$package" /tmp/whatssip-update-fixture
           sed -i 's/^Version: .*/Version: 0.1.15-99/' /tmp/whatssip-update-fixture/DEBIAN/control
           dpkg-deb --root-owner-group --build /tmp/whatssip-update-fixture /tmp/whatssip-previous.deb
@@ -439,7 +456,7 @@ jobs:
           getent passwd whatssip
           sudo test -d /var/lib/whatssip
           sudo apt-get purge -y whatssip
-          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock /var/lib/whatssip-updater; do
+          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock /var/lib/whatssip-updater /var/lib/whatssip-update-settings; do
             sudo test ! -e "$path"
           done
           if getent passwd whatssip || getent group whatssip; then exit 1; fi
@@ -526,7 +543,7 @@ jobs:
 
           The installer, setup script, and unpacked package passed a ClamAV scan before publication.
 
-          The Dashboard can check for new releases. Choose Automatic updates in the setup script to opt in to daily installation of verified updates. This release is the first verified version for automatic updates.
+          Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.
 
           The Dashboard accepts HTTP and HTTPS from reachable networks, including VPNs. Managed firewall rules apply only to SIP and RTP. Dashboard authentication and MFA remain in place.
           NOTES

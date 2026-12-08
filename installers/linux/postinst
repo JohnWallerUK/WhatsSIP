@@ -9,6 +9,20 @@ if [ "$1" = configure ]; then
     adduser --system --group --home "$data" --no-create-home whatssip
   fi
   install -d -o whatssip -g whatssip -m 0700 "$data" "$data/state" "$data/config" "$data/secrets" "$data/tls"
+  update_settings=/var/lib/whatssip-update-settings
+  install -d -o whatssip -g whatssip -m 0700 "$update_settings"
+  if [ -f /etc/whatssip/automatic-updates ]; then
+    runuser -u whatssip -- sh -c '
+      set -eu
+      umask 077
+      [ ! -e "$1" ] || exit 0
+      temp=$(mktemp "${1%/*}/.schedule-XXXXXX")
+      trap "rm -f -- \"\$temp\"" EXIT
+      printf "\"03:00\"\n" > "$temp"
+      mv -T -- "$temp" "$1"
+    ' sh "$update_settings/schedule.json"
+    rm -f -- /etc/whatssip/automatic-updates
+  fi
   fresh=0
   if [ ! -s "$data/state/session.db" ]; then
     fresh=1
@@ -40,9 +54,7 @@ if [ "$1" = configure ]; then
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl enable whatssip.service
-    if [ -f /etc/whatssip/automatic-updates ]; then
-      systemctl enable --now whatssip-update.timer
-    fi
+    systemctl enable --now whatssip-update.timer
     if ! deb-systemd-invoke restart whatssip.service; then
       systemctl --no-pager --full status whatssip.service >&2 || true
       journalctl --no-pager -u whatssip.service -n 30 >&2 || true

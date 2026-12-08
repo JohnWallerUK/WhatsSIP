@@ -45,7 +45,7 @@ For a VM that connects to a SIP phone or PBX on your LAN, use bridged networking
 
 ## Debian setup
 
-Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in to daily automatic installation on Debian, run the setup script and choose **Automatic updates**. This requires a GitHub CLI version with `gh attestation verify`. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
+Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. You can also change the same schedule using **Automatic updates** in the setup script. If the server is off at the scheduled time, the updater waits until the next day. This requires a GitHub CLI version with `gh attestation verify`. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
 
 Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatSIP.
 

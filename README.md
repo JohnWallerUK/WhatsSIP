@@ -97,6 +97,8 @@ Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICE
 
 ## Manual Docker Compose setup
 
+Docker Compose builds WhatSIP directly from the source checkout using the `Dockerfile`. It does not use `WhatSIP.deb` or `install.sh`. The Debian automatic updater applies only to native `.deb` installations. To update a Compose installation, rebuild the image from the desired source version and recreate the container.
+
 1. In your local checkout, create `private/state`, `private/config`, `private/secrets`, and `private/tls`. Give UID 10001 access to the files it mounts and write access to `private/state`. Keep secrets and private keys at mode 0600, directories at 0700, and the parent protected. Generate `private/secrets/session-key`, `sip-password`, and `admin-password` independently with `openssl rand -hex 32`. Keep the session key in separate custody from the encrypted backups.
 2. Put the LAN server certificate and key in `private/tls/server.crt` and `server.key`. Include the chosen address or hostname in the SAN and establish trust on the browser and SIP device or PBX for SIP TLS. If the SIP leg needs a new outbound TLS connection, the SIP device or PBX certificate must also be verifiable by WhatsSIP. An optional `private/tls/fritz-ca.crt` supplies a dedicated trust anchor for that connection. Put only the public client-issuing CA certificate in `private/tls/admin-ca.crt`. Issue an admin certificate with the client-auth EKU and import its certificate and private key into the admin browser. Keep the client private key and CA signing key off the WhatsSIP host.
 3. Populate `private/config/allowlist.json` with explicit callers, or start with `[]`. Example structure (fixture identities only):

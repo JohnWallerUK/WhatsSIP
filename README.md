@@ -30,6 +30,19 @@ sudo apt install ./WhatSIP.deb
 
 [Release notes and checksum](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
+## System requirements
+
+WhatSIP runs on 64-bit Debian (`amd64` or `arm64`) with systemd, including 64-bit Raspberry Pi OS. A desktop environment is optional.
+
+| Setup | Suggested starting point |
+| --- | --- |
+| Headless VM | Debian 12, 2 vCPUs, 2 GB RAM, and a 10 GB virtual disk |
+| Raspberry Pi | Pi 4 or Pi 5 with 2 GB RAM or more, 64-bit Raspberry Pi OS Lite, and 16 GB or more of storage |
+
+These are starting configurations for one installation, with space for the OS, updates, logs, and backups. They are not measured minimums. Packaging and installation checks run on Debian 12 for both architectures. Physical Raspberry Pi tests are pending. [Debian hardware guide](https://www.debian.org/releases/bookworm/amd64/ch03s04.en.html) · [Raspberry Pi OS guide](https://www.raspberrypi.com/documentation/computers/getting-started.html)
+
+For a VM that connects to a SIP phone or PBX on your LAN, use bridged networking if available so both sides can reach each other. A headless server still needs internet access for WhatsApp and a browser on a device that can reach its Dashboard.
+
 ## Headless Debian setup
 
 Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in to daily automatic installation on Debian, run the setup script and choose **Automatic updates**. This requires a GitHub CLI version with `gh attestation verify`. The updater verifies both the new package and the exact installed version's rollback package before changing anything.

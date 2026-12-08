@@ -261,7 +261,6 @@ case "${1:-}" in
       https://*)
         printf 'Open the WhatsSIP Dashboard from a device that can reach this server.\n'
         printf '  %s\n' "$dashboard"
-        printf 'Use this address from another device if your Linux server is headless.\n'
         ;;
       http://*)
         printf 'Open the WhatsSIP Dashboard in a browser on this Linux PC.\n'

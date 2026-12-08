@@ -415,10 +415,22 @@ jobs:
           set -euo pipefail
           (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           tag="v$(dpkg-deb -f dist/WhatSIP.deb Version)"
-          if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
+          cat > release-notes.md <<'NOTES'
+          One Debian installer for 64-bit Intel and AMD PCs (`amd64`) and 64-bit Raspberry Pi OS (`arm64`).
+
+          ### Install or upgrade using the short link
+
+          ```sh
+          curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+          ```
+
+          To install the downloaded `WhatSIP.deb` directly, run `sudo apt install ./WhatSIP.deb`.
+          NOTES
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
+            gh release edit "$tag" --notes-file release-notes.md
+          else
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatSIP ${tag#v}" \
-            --notes 'One Debian installer for amd64 and 64-bit Raspberry Pi OS (arm64). Install with sudo apt install ./WhatSIP.deb.' \
-            dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/install.sh
+              --notes-file release-notes.md dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/install.sh
           fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb
       - name: Remove retired installer assets

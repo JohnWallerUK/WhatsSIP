@@ -1,4 +1,4 @@
-module whatsip
+module whatssip
 
 go 1.27.4
 

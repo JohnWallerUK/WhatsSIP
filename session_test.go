@@ -9,7 +9,7 @@ import (
 
 func TestSessionDatabaseURIPath(t *testing.T) {
 	for _, test := range []struct{ path, want string }{
-		{"/var/lib/WhatSIP #1/state/session.db", "file:///var/lib/WhatSIP%20%231/state/session.db"},
+		{"/var/lib/WhatsSIP #1/state/session.db", "file:///var/lib/WhatsSIP%20%231/state/session.db"},
 		{"/var/lib/whatssip/state/session.db", "file:///var/lib/whatssip/state/session.db"},
 	} {
 		u := url.URL{Scheme: "file", Path: test.path}

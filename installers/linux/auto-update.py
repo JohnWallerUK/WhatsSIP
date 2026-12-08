@@ -59,19 +59,14 @@ def download_package(release, destination):
     tag = release["tag_name"]
     if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
         return False
-    assets = {item["name"] for item in release["assets"]}
-    filename, bundle_name = FILENAME, BUNDLE
-    if filename not in assets and bundle_name not in assets:
-        filename = "WhatSIP.deb"
-        bundle_name = filename + ".sigstore.json"
-    for name, limit in ((filename, MAX_PACKAGE), (bundle_name, MAX_METADATA)):
+    for name, limit in ((FILENAME, MAX_PACKAGE), (BUNDLE, MAX_METADATA)):
         matching = [item for item in release["assets"] if item["name"] == name]
         if len(matching) != 1 or not 0 < matching[0]["size"] <= limit:
             return False
     url = f"https://github.com/{REPO}/releases/download/{tag}"
     bundle = destination.with_suffix(".sigstore.json")
-    download(f"{url}/{filename}", MAX_PACKAGE, destination)
-    download(f"{url}/{bundle_name}", MAX_METADATA, bundle)
+    download(f"{url}/{FILENAME}", MAX_PACKAGE, destination)
+    download(f"{url}/{BUNDLE}", MAX_METADATA, bundle)
     if VERIFIER_ARCH is None:
         raise RuntimeError("The update verifier is unavailable on this architecture.")
     verifier = f"/usr/lib/whatssip/{VERIFIER_ARCH}/gh"

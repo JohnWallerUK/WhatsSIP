@@ -541,6 +541,10 @@ jobs:
 
           To install the downloaded `WhatSIP.deb` directly, run `sudo apt install ./WhatSIP.deb`.
 
+          ### Experimental outgoing WhatsApp calls
+
+          In the Dashboard, open **Outgoing WhatsApp calls** and enable the feature. Register an approved SIP phone or PBX, then dial through the WhatSIP line using an international number that starts with `+` or `00`. A physical SIP phone to WhatsApp call is still pending validation.
+
           The installer, setup script, and unpacked package passed a ClamAV scan before publication.
 
           Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.

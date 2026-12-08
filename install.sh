@@ -24,7 +24,7 @@ if [ "$#" -eq 0 ] && [ "${0##*/}" = install.sh ] && [ -f "$0" ] && [ ! -L "$0" ]
     setup_identity=$(stat -c '%d:%i:%y:%z:%s' -- "$setup_directory/install.sh" 2>/dev/null || :)
     if [ -n "$setup_identity" ]; then
       setup_copy=$setup_directory/install.sh
-      printf '%s\n' 'This downloaded setup script will be removed when it exits.'
+      printf '\n%s\n' 'This downloaded setup script will be removed when it exits.'
     fi
   fi
 fi

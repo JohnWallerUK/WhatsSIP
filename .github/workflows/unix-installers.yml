@@ -354,9 +354,9 @@ jobs:
           sudo ip -n whatssip-client route add "$lan_address/32" via 198.18.85.1
           for scheme in http https; do
             base="$scheme://$lan_address:8443"
-            sudo ip netns exec whatssip-client curl --noproxy '*' --cacert /tmp/whatssip-web.crt -fsS "$base/login" |
+            sudo ip netns exec whatssip-client curl --max-time 10 --noproxy '*' --cacert /tmp/whatssip-web.crt -fsS "$base/login" |
               grep -i 'sign in' >/dev/null
-            status=$(sudo ip netns exec whatssip-client curl --noproxy '*' --cacert /tmp/whatssip-web.crt -sS -o /dev/null -w '%{http_code}' "$base/")
+            status=$(sudo ip netns exec whatssip-client curl --max-time 10 --noproxy '*' --cacert /tmp/whatssip-web.crt -sS -o /dev/null -w '%{http_code}' "$base/")
             test "$status" = 303
           done
       - name: Enable Fail2Ban through interactive setup and verify cleanup

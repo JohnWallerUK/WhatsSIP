@@ -32,10 +32,10 @@ Then run the installer:
 curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```
 
-[Download WhatSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
+[Download WhatsSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
 
 ```sh
-sudo apt install ./WhatSIP.deb
+sudo apt install ./WhatsSIP.deb
 ```
 
 [Release notes and checksum](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
@@ -63,7 +63,7 @@ Quick setup removes its downloaded `install.sh` when it exits. For the individua
 
 | Task | Command |
 | --- | --- |
-| Install a local package | `sh ./install.sh install ./WhatSIP.deb` |
+| Install a local package | `sh ./install.sh install ./WhatsSIP.deb` |
 | Back up | `sh ./install.sh backup whatssip.wsbackup` |
 | Restore | `sh ./install.sh restore whatssip.wsbackup` |
 | Restore and allow a free port if a saved port is busy | `sh ./install.sh restore whatssip.wsbackup --available-ports` |
@@ -73,7 +73,7 @@ Quick setup removes its downloaded `install.sh` when it exits. For the individua
 
 On supported Debian packages, interactive setup offers optional Fail2Ban protection for direct Dashboard connections. After five failed logins within ten minutes, it blocks new TCP connections from that IP to the host for 15 minutes. Leave it disabled if clients reach the Dashboard through a shared proxy. Check the jail with `sudo fail2ban-client status whatssip-dashboard`.
 
-On a headless Linux server, copy the HTTPS Dashboard address printed by setup into a browser on any device that can reach the server, including over a VPN. The Debian Dashboard supports HTTPS and HTTP. Use HTTPS when connecting remotely. On a fresh install, open the regular Dashboard address to create the admin password. For first-time admin setup over SSH, the installer authorizes the SSH client for 15 minutes. If setup is still pending after that, run `sudo whatssip-allow-setup CLIENT_IP` on the server using the IP address of the computer opening the Dashboard, then use HTTPS. This window applies only to first-time setup. You can sign in normally after creating the admin account. The localhost Dashboard is also available on the Linux PC. If the server uses the generated certificate, your browser may ask you to verify and trust it. Backup and restore use the local Dashboard and prompt for your credentials and backup passphrase.
+On a headless Linux server, open the Dashboard address printed by setup in your browser. The Debian Dashboard serves HTTPS and HTTP on port 8443 by default. If the server uses the generated certificate, your browser may ask you to verify and trust it. On a fresh install, create the admin password directly in the browser from the server, a private LAN, or a VPN using private or shared IPv4 address space. After setup, sign in with the password you created. Use HTTPS to encrypt browser traffic.
 
 Interactive setup offers to install UFW if it is missing. When UFW is active, WhatsSIP manages SIP signalling and RTP audio rules for approved devices. Dashboard access follows the host firewall policy. If it blocks inbound traffic, allow the Dashboard port for the networks that should reach it. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
 
@@ -107,7 +107,7 @@ Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICE
 
 ## Manual Docker Compose setup
 
-Docker Compose builds WhatsSIP directly from the source checkout using the `Dockerfile`. It does not use `WhatSIP.deb` or `install.sh`. The Debian automatic updater applies only to native `.deb` installations. To update a Compose installation, rebuild the image from the desired source version and recreate the container.
+Docker Compose builds WhatsSIP directly from the source checkout using the `Dockerfile`. It does not use `WhatsSIP.deb` or `install.sh`. The Debian automatic updater applies only to native `.deb` installations. To update a Compose installation, rebuild the image from the desired source version and recreate the container.
 
 1. In your local checkout, create `private/state`, `private/config`, `private/secrets`, and `private/tls`. Give UID 10001 access to the files it mounts and write access to `private/state`. Keep secrets and private keys at mode 0600, directories at 0700, and the parent protected. Generate `private/secrets/session-key`, `sip-password`, and `admin-password` independently with `openssl rand -hex 32`. Keep the session key in separate custody from the encrypted backups.
 2. Put the LAN server certificate and key in `private/tls/server.crt` and `server.key`. Include the chosen address or hostname in the SAN and establish trust on the browser and SIP device or PBX for SIP TLS. If the SIP leg needs a new outbound TLS connection, the SIP device or PBX certificate must also be verifiable by WhatsSIP. An optional `private/tls/fritz-ca.crt` supplies a dedicated trust anchor for that connection. Put only the public client-issuing CA certificate in `private/tls/admin-ca.crt`. Issue an admin certificate with the client-auth EKU and import its certificate and private key into the admin browser. Keep the client private key and CA signing key off the WhatsSIP host.

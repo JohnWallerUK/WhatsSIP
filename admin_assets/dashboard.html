@@ -302,7 +302,7 @@
         <input type="hidden" name="token" value="{{.FormToken}}">
         <label class="inline-choice"><input type="checkbox" name="automatic-updates" value="yes" {{if .AutomaticUpdates}}checked{{end}}> Install updates automatically</label>
         <label class="update-time">Daily install time<input type="time" name="update-time" value="{{.AutomaticUpdateTime}}" required></label>
-        <p class="detail">Uses the server’s local time. Verified updates can restart WhatSIP. Automatic installation requires a GitHub CLI version with attestation support.</p>
+        <p class="detail">Uses the server’s local time. Verified updates can restart WhatsSIP. Automatic installation requires a GitHub CLI version with attestation support.</p>
         <button>Save update settings</button>
       </form>
       {{end}}

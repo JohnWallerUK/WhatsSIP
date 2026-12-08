@@ -62,3 +62,67 @@ func TestDashboardFirstRunPassword(t *testing.T) {
 	submit("192.168.0.10:1234", url.Values{"password": {code}}, http.StatusUnauthorized)
 	submit("192.168.0.10:1234", url.Values{"password": {password}}, http.StatusSeeOther)
 }
+
+func TestDebianDashboardFirstRunPassword(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		scheme string
+		remote string
+	}{
+		{"LAN over HTTP", "http", "192.168.1.12:1234"},
+		{"LAN over HTTPS", "https", "192.168.1.12:1234"},
+		{"VPN over HTTPS", "https", "100.102.1.12:1234"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			db, err := openSessionDB(filepath.Join(dir, "session.db"), strings.Repeat("a1", 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			path := filepath.Join(dir, "credentials.json")
+			passwords, err := loadAdminPasswordsForSetup(t.Context(), db, path, "6001", "unused initial password", "distinct SIP password", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			handler := (&pairing{}).dashboardHandler(passwords, nil, nil, nil, dashboardConnection{localAdmin: true, mode: "both"})
+			login := tc.scheme + "://192.168.1.80:8443/login"
+			page := httptest.NewRecorder()
+			get := httptest.NewRequest(http.MethodGet, login, nil)
+			get.RemoteAddr = tc.remote
+			handler.ServeHTTP(page, get)
+			token := regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
+			if len(token) != 2 || strings.Contains(page.Body.String(), `name="setup-code"`) ||
+				!strings.Contains(page.Body.String(), `id="setup-submit">`) {
+				t.Fatal("Dashboard did not expose code-free initial setup")
+			}
+
+			const password = "new independent dashboard password"
+			submit := func(remote string, values url.Values, want int) {
+				t.Helper()
+				values.Set("token", token[1])
+				request := httptest.NewRequest(http.MethodPost, login, strings.NewReader(values.Encode()))
+				request.RemoteAddr = remote
+				request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				recorder := httptest.NewRecorder()
+				handler.ServeHTTP(recorder, request)
+				if recorder.Code != want {
+					t.Fatalf("status %d, want %d", recorder.Code, want)
+				}
+			}
+			setup := url.Values{"replacement": {password}, "confirmation": {password}}
+			submit("203.0.113.12:1234", setup, http.StatusForbidden)
+			submit(tc.remote, setup, http.StatusSeeOther)
+			submit(tc.remote, setup, http.StatusUnauthorized)
+			submit(tc.remote, url.Values{"password": {password}}, http.StatusSeeOther)
+
+			reloaded, err := loadAdminPasswordsForSetup(t.Context(), db, path, "6001", "unused initial password", "distinct SIP password", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reloaded.setupPending() || !reloaded.snapshot().matchesAdmin(password) {
+				t.Fatal("Dashboard did not persist completed setup")
+			}
+		})
+	}
+}

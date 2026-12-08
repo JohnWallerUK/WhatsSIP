@@ -20,7 +20,7 @@
       <div id="setup-password-view"{{if .LinuxSetup}} data-linux-setup{{end}}>
       <h1>Create the admin password</h1>
       <p class="detail">Choose a password of at least 24 characters.</p>
-      <p id="setup-unavailable" class="notice"{{if or (not .LinuxSetup) .SetupAuthorized}} hidden{{end}}>Open the Dashboard on the Linux PC or from the same computer you used to run the installer over SSH.</p>
+      <p id="setup-unavailable" class="notice"{{if or (not .LinuxSetup) .SetupAuthorized}} hidden{{end}}>Open the Dashboard from the server, a private LAN, or a VPN.</p>
       {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
       <form action="/login" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
@@ -35,7 +35,7 @@
       <div id="setup-restore-view" hidden>
         <h1>Restore from backup</h1>
         <p class="detail">Choose an encrypted WhatsSIP backup. After WhatsSIP restarts, sign in with the credentials from the backup. Pair WhatsApp again when restoring to another installation.</p>
-        <p id="restore-unavailable" class="notice"{{if or (not .LinuxSetup) .SetupAuthorized}} hidden{{end}}>Open the Dashboard on the Linux PC or from the same computer you used to run the installer over SSH.</p>
+        <p id="restore-unavailable" class="notice"{{if or (not .LinuxSetup) .SetupAuthorized}} hidden{{end}}>Open the Dashboard from the server, a private LAN, or a VPN.</p>
         {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
         <form action="/restore?setup=restore" method="post" enctype="multipart/form-data">
           <input type="hidden" name="token" value="{{.FormToken}}">

@@ -33,5 +33,5 @@ cp -an "$other/usr/share/doc/whatssip/licenses/." "$base/usr/share/doc/whatssip/
 project=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 install -m 0755 "$project/launch.sh" "$base/$lib/whatssip"
 install -m 0755 "$project/preinst" "$base/DEBIAN/preinst"
-sed -i 's/^Architecture: amd64$/Architecture: all/; s/^Description: WhatsSIP$/Description: WhatSIP/' "$base/DEBIAN/control"
+sed -i 's/^Architecture: amd64$/Architecture: all/' "$base/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$base" "$3"

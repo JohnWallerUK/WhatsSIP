@@ -7,7 +7,7 @@ download_dir=
 
 cleanup() {
   if [ -n "$download_dir" ]; then
-    rm -f -- "$download_dir/WhatSIP.deb" || :
+    rm -f -- "$download_dir/WhatsSIP.deb" || :
     rmdir -- "$download_dir" || :
   fi
   if [ -n "$setup_copy" ] && [ ! -L "$setup_copy" ] &&
@@ -197,7 +197,7 @@ case "${1:-}" in
       exit 1
     fi
     case "$architecture" in
-      amd64|arm64) asset=WhatSIP.deb ;;
+      amd64|arm64) asset=WhatsSIP.deb ;;
       *)
         printf 'WhatsSIP supports amd64 and arm64 Debian-based Linux. This system reports %s.\n' "$architecture" >&2
         if [ "$architecture" = armhf ]; then
@@ -215,7 +215,7 @@ case "${1:-}" in
     else
       command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
       download_dir=$(mktemp -d)
-      package="$download_dir/WhatSIP.deb"
+      package="$download_dir/WhatsSIP.deb"
       releases=https://github.com/JohnWallerUK/WhatsSIP/releases
       latest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest")
       tag=${latest#"$releases/tag/"}
@@ -271,14 +271,7 @@ case "${1:-}" in
         printf 'Could not read the Dashboard address. Check the service with: sudo systemctl status whatssip\n'
         ;;
     esac
-    if [ -n "${SSH_CONNECTION:-}" ]; then
-      client=${SSH_CONNECTION%% *}
-      if run_as_root whatssip-allow-setup "$client" 2>/dev/null; then
-        printf 'For a fresh install, open the Dashboard from this computer within 15 minutes to create your admin password.\n'
-      fi
-    else
-      printf 'On a fresh install, create the admin password in the Dashboard on this Linux PC.\n'
-    fi
+    printf 'On a fresh install, create the admin password in the Dashboard from this server, a private LAN, or a VPN.\n'
     if run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
       printf 'For a new installation, read the initial admin password on the server with:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-password\n'

@@ -27,7 +27,7 @@ RUNTIME = Path("/run/whatssip/connection.json")
 MANAGED_PATHS = (Path("/var/lib/whatssip"), Path("/etc/whatssip"))
 MAX_PACKAGE = 100 * 1024 * 1024
 MAX_METADATA = 2 * 1024 * 1024
-FILENAME = "WhatSIP.deb"
+FILENAME = "WhatsSIP.deb"
 BUNDLE = FILENAME + ".sigstore.json"
 TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9]+)?$")
 
@@ -57,14 +57,19 @@ def download_package(release, destination):
     tag = release["tag_name"]
     if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
         return False
-    for filename, limit in ((FILENAME, MAX_PACKAGE), (BUNDLE, MAX_METADATA)):
-        assets = [item for item in release["assets"] if item["name"] == filename]
-        if len(assets) != 1 or not 0 < assets[0]["size"] <= limit:
+    assets = {item["name"] for item in release["assets"]}
+    filename, bundle_name = FILENAME, BUNDLE
+    if filename not in assets and bundle_name not in assets:
+        filename = "WhatSIP.deb"
+        bundle_name = filename + ".sigstore.json"
+    for name, limit in ((filename, MAX_PACKAGE), (bundle_name, MAX_METADATA)):
+        matching = [item for item in release["assets"] if item["name"] == name]
+        if len(matching) != 1 or not 0 < matching[0]["size"] <= limit:
             return False
     url = f"https://github.com/{REPO}/releases/download/{tag}"
     bundle = destination.with_suffix(".sigstore.json")
-    download(f"{url}/{FILENAME}", MAX_PACKAGE, destination)
-    download(f"{url}/{BUNDLE}", MAX_METADATA, bundle)
+    download(f"{url}/{filename}", MAX_PACKAGE, destination)
+    download(f"{url}/{bundle_name}", MAX_METADATA, bundle)
     run("gh", "attestation", "verify", str(destination), "--repo", REPO,
         "--bundle", str(bundle),
         "--signer-workflow", WORKFLOW, "--source-ref", "refs/heads/main",

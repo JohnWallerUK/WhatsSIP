@@ -71,8 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist
-          sh installers/linux/build-universal-deb.sh native/linux-native-amd64/*.deb native/linux-native-arm64/*.deb dist/WhatSIP.deb
-          (cd dist && sha256sum WhatSIP.deb | cut -d ' ' -f1 > WhatSIP.deb.sha256)
+          sh installers/linux/build-universal-deb.sh native/linux-native-amd64/*.deb native/linux-native-arm64/*.deb dist/WhatsSIP.deb
+          (cd dist && sha256sum WhatsSIP.deb | cut -d ' ' -f1 > WhatsSIP.deb.sha256)
           cp install.sh dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -110,11 +110,15 @@ jobs:
         run: |
           set -euo pipefail
           version=$(cat VERSION)-1
-          package=dist/WhatSIP.deb
-          (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
+          package=dist/WhatsSIP.deb
+          (cd dist && printf '%s  WhatsSIP.deb\n' "$(cat WhatsSIP.deb.sha256)" | sha256sum -c -)
           test "$(dpkg-deb -f "$package" Architecture)" = all
           test "$(dpkg-deb -f "$package" Version)" = "$version"
-          test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
+          description=$(dpkg-deb -f "$package" Description)
+          if [[ ${description%%$'\n'*} != WhatsSIP ]]; then
+            printf 'Unexpected package description: %s\n' "$description" >&2
+            exit 1
+          fi
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/whatssip.desktop" /tmp/whatssip-files
           grep -Fq "./usr/share/icons/hicolor/128x128/apps/whatssip.png" /tmp/whatssip-files
@@ -128,18 +132,26 @@ jobs:
           master, slave = pty.openpty()
           process = subprocess.Popen(["sh", "install.sh"], stdin=slave, stdout=slave, stderr=slave)
           os.close(slave)
-          def wait_menu():
+          def wait_prompt(heading, entries):
               output = b""
               deadline = time.monotonic() + 10
               while b"Choose an option:" not in output:
                   remaining = deadline - time.monotonic()
                   assert remaining > 0 and select.select([master], [], [], remaining)[0], output
                   output += os.read(master, 4096)
+              assert heading in output, output
+              for entry in entries:
+                  assert entry in output, output
               assert b"5) Automatic updates" not in output, output
+          menu = (b"1) Install or upgrade", b"2) Back up", b"3) Restore a backup", b"4) Uninstall", b"0) Exit")
           try:
-              wait_menu()
+              wait_prompt(b"WhatsSIP Setup", menu)
               os.write(master, b"\n")
-              wait_menu()
+              wait_prompt(b"WhatsSIP Setup", menu)
+              os.write(master, b"4\n")
+              wait_prompt(b"Uninstall WhatsSIP", (b"1) Keep settings and data", b"0) Back"))
+              os.write(master, b"0\n")
+              wait_prompt(b"WhatsSIP Setup", menu)
               os.write(master, b"0\n")
               assert process.wait(timeout=10) == 0
           finally:
@@ -170,7 +182,7 @@ jobs:
           esac
           CURL
           chmod +x /tmp/whatssip-test-bin/curl
-          PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET=WhatSIP.deb \
+          PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET=WhatsSIP.deb \
             WHATSSIP_TEST_PACKAGE="$(realpath "$package")" sh install.sh install
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
@@ -285,7 +297,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          package=$(find /tmp/whatssip-package -type f -name WhatSIP.deb)
+          package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
           python3 - <<'PY' &
           import signal
           import socket
@@ -341,14 +353,23 @@ jobs:
           assert not Path("/var/lib/whatssip/secrets/admin-setup-code").exists()
           fields = urlencode({"token": token, "replacement": password,
                               "confirmation": password}).encode()
-          try:
-              browser.open(base + "/login", fields).close()
-          except HTTPError as error:
-              assert error.code == 403
-          else:
-              raise AssertionError("LAN password setup accepted an unauthorized client")
-          subprocess.run(["whatssip-allow-setup", status["adminLan"]], check=True)
-          browser.open(base + "/login", fields).close()
+          assert status["webPort"] == 8443 and status["adminMode"] == "both"
+          assert b"Admin password created" in browser.open(base + "/login", fields).read()
+          for scheme in ("http", "https"):
+              endpoint = f"{scheme}://{status['adminLan']}:{status['webPort']}"
+              client = build_opener(ProxyHandler({}), HTTPSHandler(context=context),
+                                    HTTPCookieProcessor(CookieJar()))
+              signin = client.open(endpoint + "/")
+              assert signin.geturl() == endpoint + "/login"
+              assert b'name="replacement"' not in signin.read()
+              try:
+                  client.open(endpoint + "/login", fields).close()
+              except HTTPError as error:
+                  assert error.code == 401
+              else:
+                  raise AssertionError("Dashboard accepted a second password setup")
+              credentials = urlencode({"token": token, "password": password}).encode()
+              assert b"SIP device or PBX IP address" in client.open(endpoint + "/login", credentials).read()
           invalid = urlencode({"token": token, "password": password + "-wrong"}).encode()
           try:
               browser.open(base + "/login", invalid).close()
@@ -417,7 +438,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          package=/tmp/whatssip-package/WhatSIP.deb
+          package=/tmp/whatssip-package/WhatsSIP.deb
           gh attestation verify --help >/dev/null
           systemctl is-enabled --quiet whatssip-update.timer
           sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
@@ -434,7 +455,7 @@ jobs:
           spec = importlib.util.spec_from_file_location("updater", "/usr/lib/whatssip/auto-update.py")
           updater = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(updater)
-          updater.apply(Path("/tmp/whatssip-package/WhatSIP.deb"), Path("/tmp/whatssip-previous.deb"))
+          updater.apply(Path("/tmp/whatssip-package/WhatsSIP.deb"), Path("/tmp/whatssip-previous.deb"))
           PY
           test "$(dpkg-query -W -f='${Version}' whatssip)" = "$(dpkg-deb -f "$package" Version)"
           test "$(sudo sha256sum /var/lib/whatssip/secrets/session-key)" = "$before"
@@ -446,7 +467,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y expect ufw
-          package=$(find /tmp/whatssip-package -type f -name WhatSIP.deb)
+          package=$(find /tmp/whatssip-package -type f -name WhatsSIP.deb)
           setup=$(find /tmp/whatssip-package -type f -name install.sh)
           expect -f - "$setup" "$package" <<'EXPECT'
           set timeout 90
@@ -506,8 +527,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir scan
-          cp dist/WhatSIP.deb dist/install.sh scan/
-          dpkg-deb --raw-extract scan/WhatSIP.deb scan/unpacked
+          cp dist/WhatsSIP.deb dist/install.sh scan/
+          dpkg-deb --raw-extract scan/WhatsSIP.deb scan/unpacked
           image=clamav/clamav:stable
           docker pull "$image"
           scanner=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
@@ -538,22 +559,22 @@ jobs:
         id: debian-provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
-          subject-path: dist/WhatSIP.deb
+          subject-path: dist/WhatsSIP.deb
       - name: Verify the public attestation bundle
         env:
           BUNDLE_PATH: ${{ steps.debian-provenance.outputs.bundle-path }}
         run: |
           set -euo pipefail
-          install -m 0644 "$BUNDLE_PATH" dist/WhatSIP.deb.sigstore.json
-          env -u GH_TOKEN -u GITHUB_TOKEN gh attestation verify dist/WhatSIP.deb \
-            --bundle dist/WhatSIP.deb.sigstore.json --repo "$GH_REPO" \
+          install -m 0644 "$BUNDLE_PATH" dist/WhatsSIP.deb.sigstore.json
+          env -u GH_TOKEN -u GITHUB_TOKEN gh attestation verify dist/WhatsSIP.deb \
+            --bundle dist/WhatsSIP.deb.sigstore.json --repo "$GH_REPO" \
             --signer-workflow "$GH_REPO/.github/workflows/unix-installers.yml" \
             --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
       - name: Publish the tested package
         run: |
           set -euo pipefail
-          (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
-          tag="v$(dpkg-deb -f dist/WhatSIP.deb Version)"
+          (cd dist && printf '%s  WhatsSIP.deb\n' "$(cat WhatsSIP.deb.sha256)" | sha256sum -c -)
+          tag="v$(dpkg-deb -f dist/WhatsSIP.deb Version)"
           cat > release-notes.md <<'NOTES'
           One Debian installer for 64-bit Intel and AMD PCs (`amd64`) and 64-bit Raspberry Pi OS (`arm64`).
 
@@ -571,7 +592,7 @@ jobs:
           curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
           ```
 
-          To install the downloaded `WhatSIP.deb` directly, run `sudo apt install ./WhatSIP.deb`.
+          To install the downloaded `WhatsSIP.deb` directly, run `sudo apt install ./WhatsSIP.deb`.
 
           ### Experimental outgoing WhatsApp calls
 
@@ -581,12 +602,16 @@ jobs:
 
           Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.
 
-          The Dashboard accepts HTTP and HTTPS from reachable networks, including VPNs. Managed firewall rules apply only to SIP and RTP. Dashboard authentication and MFA remain in place.
+          The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from the server, a private LAN, or a VPN. Dashboard sign-in and MFA remain in place. Managed firewall rules apply only to SIP and RTP.
           NOTES
-          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
+          # Keep the old asset names available for installed updaters and saved links.
+          for suffix in "" .sha256 .sigstore.json; do
+            cp "dist/WhatsSIP.deb$suffix" "dist/WhatSIP.deb$suffix"
+          done
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatsSIP ${tag#v}" \
-              --notes-file release-notes.md dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/WhatSIP.deb.sigstore.json dist/install.sh
+              --notes-file release-notes.md dist/WhatsSIP.deb* dist/WhatSIP.deb* dist/install.sh
           fi
-          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb

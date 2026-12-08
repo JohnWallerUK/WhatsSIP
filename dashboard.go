@@ -127,6 +127,9 @@ func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
 	return snapshot
 }
 
+// Some VPNs use the IPv4 shared address space.
+var dashboardVPNRange = netip.MustParsePrefix("100.64.0.0/10")
+
 func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCallers, registry *registrar, accounts *whatsappAccounts, connection dashboardConnection) http.Handler {
 	mux := http.NewServeMux()
 	formToken := rand.Text()
@@ -214,7 +217,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	}
 	var setupMu sync.Mutex
 	setupRestoring := false
-	localSetup := func(r *http.Request) bool {
+	setupAllowed := func(r *http.Request) bool {
 		remote, err := netip.ParseAddrPort(r.RemoteAddr)
 		if err != nil {
 			return false
@@ -231,21 +234,12 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		if !connection.localAdmin {
 			return ip == connection.address
 		}
-		if r.TLS == nil {
-			return false
-		}
-		const grant = "/run/whatssip-admin-setup"
-		info, err := os.Stat(grant)
-		if err != nil || time.Since(info.ModTime()) < 0 || time.Since(info.ModTime()) > 15*time.Minute {
-			return false
-		}
-		allowed, err := os.ReadFile(grant)
-		return err == nil && strings.TrimSpace(string(allowed)) == ip.String()
+		return ip.IsPrivate() || dashboardVPNRange.Contains(ip)
 	}
 	renderLogin := func(w http.ResponseWriter, r *http.Request, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, SetupAuthorized: connection.localAdmin && localSetup(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
+		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, SetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
 		}
@@ -290,8 +284,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				renderLogin(w, r, http.StatusConflict, "WhatsSIP is restarting to restore the backup.")
 				return
 			}
-			if !passwords.setupPending() || !localSetup(r) {
-				renderLogin(w, r, http.StatusForbidden, "Open the local Dashboard or the HTTPS Dashboard on the same LAN to create the admin password.")
+			if !passwords.setupPending() || !setupAllowed(r) {
+				renderLogin(w, r, http.StatusForbidden, "Open the Dashboard from the server, a private LAN, or a VPN to create the admin password.")
 				return
 			}
 			if !mfaLoginLimit.Allow() {
@@ -302,8 +296,10 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				renderLogin(w, r, http.StatusBadRequest, err.Error())
 				return
 			}
-			if err := os.Remove(passwords.setupCodePath); err != nil && !os.IsNotExist(err) {
-				log.Print("Could not remove the used Dashboard setup code.")
+			if path := passwords.setupCodePath; path != "" {
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					log.Print("Could not remove the used Dashboard setup code.")
+				}
 			}
 			http.Redirect(w, r, "/login?setup=complete", http.StatusSeeOther)
 			return
@@ -596,8 +592,8 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 					return
 				}
 				defer setupMu.Unlock()
-				if setupRestoring || !localSetup(r) || !passwords.setupPending() {
-					show(http.StatusForbidden, "Open Restore from backup on the local WhatsSIP Dashboard.")
+				if setupRestoring || !setupAllowed(r) || !passwords.setupPending() {
+					show(http.StatusForbidden, "Open Restore from backup on the WhatsSIP Dashboard from the server, a private LAN, or a VPN.")
 					return
 				}
 				if !mfaLoginLimit.Allow() || (!connection.localAdmin && !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code"))) {
@@ -692,14 +688,14 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		}
 		message := "Automatic updates are off."
 		if enabled {
-			message = "Automatic updates are on. WhatSIP will check daily at " + at + " server time."
+			message = "Automatic updates are on. WhatsSIP will check daily at " + at + " server time."
 		}
 		render(w, r, http.StatusOK, message, false)
 	})
 	mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
 		message, err := dashboardUpdateStatus(r.Context(), appVersion)
 		if err != nil {
-			render(w, r, http.StatusBadGateway, "Could not check GitHub for a WhatSIP update. Try again later.", false)
+			render(w, r, http.StatusBadGateway, "Could not check GitHub for a WhatsSIP update. Try again later.", false)
 			return
 		}
 		render(w, r, http.StatusOK, message, false)
@@ -807,7 +803,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		public := (r.URL.Path == "/login" && (r.Method == http.MethodGet || r.Method == http.MethodPost)) ||
 			((r.URL.Path == "/dashboard.css" || r.URL.Path == "/setup.js") && r.Method == http.MethodGet)
 		setupRestore := r.Method == http.MethodPost && r.URL.Path == "/restore" && r.URL.Query().Get("setup") == "restore" &&
-			connection.backup != nil && localSetup(r) && passwords.setupPending()
+			connection.backup != nil && setupAllowed(r) && passwords.setupPending()
 		if !public && !setupRestore && !sessions.authorized(r, passwords.snapshot().sessionCredential()) {
 			if r.Method == http.MethodGet && r.URL.Path == "/" {
 				http.Redirect(w, r, "/login", http.StatusSeeOther)

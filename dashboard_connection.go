@@ -18,6 +18,7 @@ type dashboardConnection struct {
 	mode         string
 	certificates string
 	address      netip.Addr
+	lanAddress   netip.Addr
 	localAdmin   bool
 	ports        servicePorts
 	sipProtocol  string

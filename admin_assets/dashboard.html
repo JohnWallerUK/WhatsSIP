@@ -24,7 +24,7 @@
     {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
     <div class="status-grid" aria-live="polite">
       <section class="status-card"><h2>WhatsApp</h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p></section>
-      <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span>Extension {{.SIPExtension}} · {{.SIPMode}}</span>{{if .SIPAddress}}<p><a href="#sip-setup">SIP server {{.SIPAddress}}</a></p>{{end}}{{end}}</section>
+      <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span>Extension {{.SIPExtension}} · {{.SIPMode}}</span>{{if .SIPAddress}}<p><a href="#sip-setup">SIP server {{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}}</a>{{if .SIPNetworkAddress}} <small>Network setup required</small>{{end}}</p>{{end}}{{end}}</section>
       <section class="status-card"><h2>Call policy</h2><p class="count">{{if .AllowAll}}Allow all{{else}}Allow list{{end}}</p></section>
     </div>
     <section class="panel" id="callers">
@@ -198,7 +198,7 @@
     <details class="panel" id="sip-setup">
       <summary class="password-summary"><h2>Set up a SIP device</h2></summary>
       {{if .SIPLocalOnly}}
-      <p class="detail">Use the loopback address for a softphone on this PC. Local-only mode adds no inbound firewall rules. To connect a phone or PBX on the network, enter its IP below. WhatsSIP adds the rules when it restarts.</p>
+      <p class="detail">SIP currently accepts registrations on this server only. To connect a phone or PBX over the network, enter the device’s IP address below and save. Use the loopback address for a softphone running on this server.</p>
       {{else}}
       <p class="detail">This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, enter its IP below. WhatsSIP updates the listening address and firewall rules.</p>
       {{end}}
@@ -206,7 +206,7 @@
       <form action="/sip-devices" method="post" class="add">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
-          <label>SIP device or PBX IP address<input name="default-peer" value="{{.SIPPeer}}" required></label>
+          <label>SIP device or PBX IP address<input name="default-peer" value="{{.SIPDeviceIP}}" required></label>
           <label>Additional SIP device IPs<input name="additional-peers" value="{{.AdditionalSIPPeerText}}" placeholder="Separate multiple addresses with commas"></label>
           <label>Current admin password<input name="password" type="password" autocomplete="current-password" required></label>
         </div>
@@ -215,7 +215,7 @@
       {{end}}
       <ol class="sip-steps">
         <li>Before registering your first SIP device, open <a href="#passwords">Passwords</a> and set a password under <strong>SIP credentials</strong>. If your device already has a working SIP password, use it.</li>
-        <li>On the device, add a SIP account. Set the registrar or SIP server to <strong>{{.SIPAddress}}</strong>.</li>
+        <li>On the device, add a SIP account. {{if .SIPNetworkAddress}}After saving the device IP and restarting WhatsSIP, use the SIP server address shown on this page.{{else}}Set the registrar or SIP server to <strong>{{.SIPAddress}}</strong>.{{end}}</li>
         <li>Use the shared SIP username and password, or the dedicated credentials under the linked WhatsApp account. If the device asks for an authentication name, use the same SIP username.</li>
         <li>Match the transport and media settings shown in the SIP registration card. Enable G.711 A-law (PCMA) or G.711 μ-law (PCMU). For TLS, configure trust for the registrar certificate.</li>
         <li>Save and wait for <strong>Registered</strong>. If you use a PBX, assign the SIP number to the phones that should ring.</li>

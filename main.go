@@ -255,7 +255,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if linuxSetup && mode == "http" {
 		mode = "both"
 	}
-	connection := dashboardConnection{localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection := dashboardConnection{localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err

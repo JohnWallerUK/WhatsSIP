@@ -89,6 +89,8 @@ type dashboardView struct {
 	Callers               []caller
 	SIPMode               string
 	SIPAddress            string
+	SIPNetworkAddress     string
+	SIPDeviceIP           string
 	SIPLocalOnly          bool
 	SIPPeer               string
 	AdditionalSIPPeers    []netip.Addr
@@ -196,6 +198,12 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			view.SIPAddress = registry.listenAddress
 			view.SIPLocalOnly = connection.address.IsLoopback()
 			view.SIPPeer = registry.peer.String()
+			if !registry.peer.IsLoopback() {
+				view.SIPDeviceIP = view.SIPPeer
+			}
+			if view.SIPLocalOnly && connection.canConfigureSIP() && connection.lanAddress.IsValid() {
+				view.SIPNetworkAddress = netip.AddrPortFrom(connection.lanAddress, uint16(connection.ports.SIP)).String()
+			}
 			view.AdditionalSIPPeers = registry.approvedPeers
 			view.ManagedSIPDevices = connection.canConfigureSIP()
 			peers := make([]string, len(registry.approvedPeers))

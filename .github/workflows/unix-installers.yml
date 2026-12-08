@@ -382,6 +382,9 @@ jobs:
           package_version = subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "whatssip"]).strip()
           assert b"WhatsSIP v" + package_version in page
           assert b"Check for updates" in page
+          assert f"SIP server {status['adminLan']}:{status['sipPort']}".encode() in page
+          assert b"Network setup required" in page
+          assert b'name="default-peer" value=""' in page
           assert b"United Kingdom" in page and b"United States" in page
           dialling = urlencode({"token": token, "outgoing-region": "GB", "password": password}).encode()
           browser.open(base + "/outgoing", dialling).close()

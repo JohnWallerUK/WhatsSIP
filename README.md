@@ -29,7 +29,7 @@ sudo apt install ./WhatSIP.deb
 Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo install.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/install.sh && sh ./install.sh
+curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```
 
 Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy.

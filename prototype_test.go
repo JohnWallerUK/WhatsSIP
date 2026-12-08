@@ -334,8 +334,7 @@ func exerciseSIP(t *testing.T, transport string, tlsConfig *tls.Config) {
 		t.Fatal(ctx.Err())
 	}
 	fake := testAudioCall{sinks: make(chan meowcaller.AudioSink, 1), sources: make(chan meowcaller.AudioSource, 1)}
-	b := bridge{}
-	go b.pump(ctx, dialog.Context(), fake, med)
+	go pumpCallAudio(ctx, dialog.Context(), fake, med)
 	var sink meowcaller.AudioSink
 	var source meowcaller.AudioSource
 	select {

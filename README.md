@@ -136,6 +136,12 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 4. For a LAN device, enter its private IP in the dashboard's SIP setup and save the changes. Apply the host firewall rules for that peer if your installation manages them manually.
 5. Confirm **Registered**, pair the receiving WhatsApp account, and make a voice call from an allowed caller. Check ringing and audio both ways.
 
+## Outgoing WhatsApp calls
+
+Outgoing voice calls are experimental and off by default. In the Dashboard, open **Outgoing WhatsApp calls**, enable the feature, and enter your current admin password. Have the approved SIP device register with its WhatSIP SIP username and password, then send an international number starting with `+` or `00` to WhatSIP. Configure the SIP phone or PBX to select the WhatSIP line for that call.
+
+A shared SIP line can place a call when exactly one linked WhatsApp account uses it. If several linked accounts share the line, configure a dedicated SIP login for the account you want to call from. WhatSIP uses WhatsApp voice calling for this route. Keep your normal phone service for emergency calls.
+
 ## Dashboard backup and restore
 
 Open **Backup and restore** in the dashboard. Use HTTPS when connecting over the network. Download an encrypted backup using a separate passphrase of at least 16 characters. This includes linked WhatsApp sessions, admin and SIP credentials, MFA, both caller lists, call policy, and ports. The download is limited to 64 MiB. Host-specific installation settings, firewall rules, and TLS certificate files are maintained separately.

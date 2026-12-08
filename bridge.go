@@ -89,7 +89,7 @@ type admittedCall struct {
 	group  bool
 }
 
-func (b *bridge) install(ctx context.Context, slot chan struct{}) {
+func (b *bridge) install(ctx context.Context, slot chan struct{}) *meowcaller.Client {
 	var admitted sync.Map
 	// Earlier handlers can stop dispatch. whatsmeow still acknowledges the
 	// stanza at the transport level, but MeowCaller never preaccepts it.
@@ -155,6 +155,7 @@ func (b *bridge) install(ctx context.Context, slot chan struct{}) {
 		default:
 		}
 	})
+	return client
 }
 
 func (b *bridge) forward(parent context.Context, call *meowcaller.Call, identity caller) {
@@ -217,7 +218,7 @@ func (b *bridge) forward(parent context.Context, call *meowcaller.Call, identity
 		}
 	}()
 	b.note("Starting the two-way audio bridge")
-	b.pump(ctx, dialog.Context(), call, med)
+	pumpCallAudio(ctx, dialog.Context(), call, med)
 }
 
 const sipSamples = 160
@@ -249,7 +250,7 @@ type pcmCall interface {
 	Play(meowcaller.AudioSource) *meowcaller.Player
 }
 
-func (b *bridge) pump(parent, sipContext context.Context, call pcmCall, med *diago.DialogMedia) {
+func pumpCallAudio(parent, sipContext context.Context, call pcmCall, med *diago.DialogMedia) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stop := context.AfterFunc(sipContext, cancel)

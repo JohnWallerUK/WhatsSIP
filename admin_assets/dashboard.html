@@ -247,6 +247,18 @@
         </form>
       </div>
     </details>
+    <details class="panel" id="outgoing" {{if .ShowOutgoing}}open{{end}}>
+      <summary class="password-summary"><h2>Outgoing WhatsApp calls</h2></summary>
+      <form class="add" action="/outgoing" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <label class="inline-choice"><input type="checkbox" name="outgoing-calls" value="yes" {{if .OutgoingCalls}}checked{{end}}> Enable outgoing calls from SIP</label>
+        <p class="detail">Experimental. Dial an international number starting with + or 00 from an approved, registered SIP device. Use a dedicated SIP login if several linked accounts share the same line.</p>
+        <div class="fields">
+          <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+        </div>
+        <button>Save outgoing call settings</button>
+      </form>
+    </details>
     <details class="panel" id="connection" {{if .ShowPorts}}open{{end}}>
       <summary class="password-summary"><h2>Connection and ports</h2></summary>
       {{if eq .ConnectionMode "both"}}

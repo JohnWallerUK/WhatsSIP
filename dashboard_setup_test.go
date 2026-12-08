@@ -81,7 +81,7 @@ func TestDebianDashboardFirstRunPassword(t *testing.T) {
 			}
 			defer db.Close()
 			path := filepath.Join(dir, "credentials.json")
-			passwords, err := loadAdminPasswordsForSetup(t.Context(), db, path, "6001", "unused initial password", "distinct SIP password", true)
+			passwords, err := loadAdminPasswordsForSetup(t.Context(), db, path, "6001", "disposable initial admin password", "distinct initial SIP password", true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,7 +116,7 @@ func TestDebianDashboardFirstRunPassword(t *testing.T) {
 			submit(tc.remote, setup, http.StatusUnauthorized)
 			submit(tc.remote, url.Values{"password": {password}}, http.StatusSeeOther)
 
-			reloaded, err := loadAdminPasswordsForSetup(t.Context(), db, path, "6001", "unused initial password", "distinct SIP password", true)
+			reloaded, err := loadAdminPasswordsForSetup(t.Context(), db, path, "6001", "disposable initial admin password", "distinct initial SIP password", true)
 			if err != nil {
 				t.Fatal(err)
 			}

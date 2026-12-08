@@ -614,4 +614,10 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatsSIP ${tag#v}" \
               --notes-file release-notes.md dist/WhatsSIP.deb* dist/WhatSIP.deb* dist/install.sh
           fi
-          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          for asset in WhatsSIP.deb WhatSIP.deb; do
+            for suffix in "" .sha256 .sigstore.json; do
+              grep -Fxq "$asset$suffix" <<< "$assets"
+            done
+          done
+          grep -Fxq install.sh <<< "$assets"

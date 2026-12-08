@@ -19,9 +19,6 @@ type dashboardConnection struct {
 	certificates string
 	address      netip.Addr
 	localAdmin   bool
-	lanSubnet    netip.Prefix
-	lanAddress   netip.Addr
-	subnet       netip.Prefix
 	ports        servicePorts
 	sipProtocol  string
 	savedDevices *sipDevices
@@ -31,6 +28,13 @@ type dashboardConnection struct {
 func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {
 	if c.localAdmin {
 		return netip.MustParseAddr("127.0.0.1")
+	}
+	return sipAddress
+}
+
+func (c dashboardConnection) webListenAddress(sipAddress netip.Addr) netip.Addr {
+	if c.localAdmin {
+		return netip.IPv4Unspecified()
 	}
 	return sipAddress
 }
@@ -47,12 +51,7 @@ func (c dashboardConnection) checkPorts(ports servicePorts, sipAddress netip.Add
 			current.Web = 0
 		}
 	}
-	if c.lanAddress.IsValid() && ports.Web != c.ports.Web {
-		if err := ports.checkAvailableAt(servicePorts{SIP: ports.SIP}, c.lanAddress, sipAddress, c.sipProtocol); err != nil {
-			return err
-		}
-	}
-	return ports.checkAvailableAt(current, c.webAddress(sipAddress), sipAddress, c.sipProtocol)
+	return ports.checkAvailableAt(current, c.webListenAddress(sipAddress), sipAddress, c.sipProtocol)
 }
 
 func (c dashboardConnection) restorePorts(ports servicePorts, sipAddress netip.Addr, useFreePorts bool) (servicePorts, error) {

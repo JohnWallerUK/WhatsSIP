@@ -197,9 +197,6 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 	}
 	var setupMu sync.Mutex
 	setupRestoring := false
-	lanAdmin := func(r *http.Request, remote netip.Addr) bool {
-		return r.TLS != nil && connection.lanSubnet.Contains(remote)
-	}
 	localSetup := func(r *http.Request) bool {
 		remote, err := netip.ParseAddrPort(r.RemoteAddr)
 		if err != nil {
@@ -215,9 +212,9 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			return strings.EqualFold(host, "localhost") || err == nil && address.IsLoopback()
 		}
 		if !connection.localAdmin {
-			return ip == connection.address || lanAdmin(r, ip)
+			return ip == connection.address
 		}
-		if !lanAdmin(r, ip) {
+		if r.TLS == nil {
 			return false
 		}
 		const grant = "/run/whatssip-admin-setup"
@@ -744,13 +741,6 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		render(w, r, 200, message, account == "admin")
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if connection.subnet.IsValid() {
-			remote, err := netip.ParseAddrPort(r.RemoteAddr)
-			if err != nil || (!connection.subnet.Contains(remote.Addr().Unmap()) && !lanAdmin(r, remote.Addr().Unmap())) {
-				http.Error(w, "Dashboard access is limited to the local network.", http.StatusForbidden)
-				return
-			}
-		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")

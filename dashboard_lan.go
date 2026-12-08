@@ -117,3 +117,25 @@ func lanDashboardTLS(directory string, address netip.Addr) (*tls.Config, error) 
 	}
 	return configuration(pair), nil
 }
+
+func useLANDashboardCertificate(config *tls.Config, directory string, address netip.Addr) error {
+	lanTLS, err := lanDashboardTLS(directory, address)
+	if err != nil {
+		return err
+	}
+	primary := config.Certificates[0]
+	leaf, err := x509.ParseCertificate(primary.Certificate[0])
+	if err != nil {
+		return err
+	}
+	config.Certificates = nil
+	config.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		local, err := netip.ParseAddrPort(hello.Conn.LocalAddr().String())
+		if hello.ServerName != "" && leaf.VerifyHostname(hello.ServerName) == nil ||
+			err == nil && local.Addr().Unmap() != address {
+			return &primary, nil
+		}
+		return &lanTLS.Certificates[0], nil
+	}
+	return nil
+}

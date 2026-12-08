@@ -56,16 +56,6 @@ def connection(pid=None):
 
 
 def rules(config):
-    if config.get("adminLan"):
-        web = ipaddress.IPv4Address(config["adminLan"])
-        subnet = ipaddress.IPv4Network(config["adminLanSubnet"])
-        port = config["webPort"]
-        if web not in subnet or not any(subnet.subnet_of(network) for network in PRIVATE_NETWORKS):
-            raise ValueError("WhatsSIP web admin requires a private IPv4 subnet.")
-        if type(port) is not int or not 1024 <= port <= 65535 or 17000 <= port <= 17015:
-            raise ValueError("Invalid web admin port.")
-        yield ("allow", "in", "proto", "tcp", "from", str(subnet), "to", str(web),
-               "port", str(port), "comment", TAG)
     address = ipaddress.IPv4Address(config["bind"])
     if address.is_loopback:
         return

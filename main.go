@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
@@ -250,36 +249,27 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		saveLocalSIPPort = ports.SIP != original
 	}
 	sipPort, adminPort = ports.SIP, strconv.Itoa(ports.Web)
-	connection := dashboardConnection{address: bind, localAdmin: linuxSetup}
-	webAddress := connection.webAddress(bind)
-	subnet, err := dashboardSubnet(webAddress)
-	if err != nil {
-		return err
-	}
-
 	var lanAddress netip.Addr
-	var lanSubnet netip.Prefix
-	var lanTLS *tls.Config
 	if linuxSetup {
 		lanAddress = defaultAdminLANAddress()
 		if !lanAddress.IsValid() && bind.IsPrivate() {
 			lanAddress = bind
 		}
-		if lanAddress.IsValid() {
-			lanSubnet, err = dashboardSubnet(lanAddress)
-			if err != nil {
-				return err
-			}
-			lanTLS, err = lanDashboardTLS(certificates, lanAddress)
-			if err != nil {
-				return fmt.Errorf("could not prepare the LAN Dashboard certificate: %w", err)
-			}
-		}
 	}
-	connection = dashboardConnection{localAdmin: linuxSetup, lanAddress: lanAddress, lanSubnet: lanSubnet, mode: os.Getenv("WHATSSIP_ADMIN_MODE"), certificates: certificates, address: bind, subnet: subnet, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	mode := os.Getenv("WHATSSIP_ADMIN_MODE")
+	// Debian's legacy http setting served HTTP on localhost and HTTPS on the LAN.
+	if linuxSetup && mode == "http" {
+		mode = "both"
+	}
+	connection := dashboardConnection{localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, ports: ports, sipProtocol: protocol, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
+	}
+	if lanAddress.IsValid() && adminTLS != nil {
+		if err := useLANDashboardCertificate(adminTLS, certificates, lanAddress); err != nil {
+			return fmt.Errorf("could not prepare the network Dashboard certificate: %w", err)
+		}
 	}
 
 	store := sqlstore.NewWithDB(db, "sqlite3", nil)
@@ -441,22 +431,12 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			account.client.Disconnect()
 		}
 	}()
-	admin := &http.Server{Addr: net.JoinHostPort(webAddress.String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	admin := &http.Server{Addr: net.JoinHostPort(connection.webListenAddress(bind).String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	listener, err := net.Listen("tcp", admin.Addr)
 	if err != nil {
 		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
 	}
 	defer listener.Close()
-	var lanListener net.Listener
-	if lanTLS != nil {
-		address := net.JoinHostPort(lanAddress.String(), adminPort)
-		socket, err := net.Listen("tcp4", address)
-		if err != nil {
-			return fmt.Errorf("LAN Dashboard listener failed on %s: %w", address, err)
-		}
-		lanListener = tls.NewListener(socket, lanTLS)
-		defer lanListener.Close()
-	}
 	if err := applyManagedFirewall(ctx, firewallSettings{Bind: bind, Peer: peer, Peers: approvedPeers, Ports: ports, Protocol: protocol, AdminMode: connection.mode}); err != nil {
 		return err
 	}
@@ -480,22 +460,16 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			SIPProtocol     string       `json:"sipProtocol"`
 			AdminMode       string       `json:"adminMode"`
 			AdminLAN        string       `json:"adminLan,omitempty"`
-			AdminLANSubnet  string       `json:"adminLanSubnet,omitempty"`
-		}{os.Getpid(), bind.String(), peer.String(), approvedPeers, ports.Web, ports.SIP, protocol, connection.mode, "", ""}
-		if lanListener != nil {
+		}{os.Getpid(), bind.String(), peer.String(), approvedPeers, ports.Web, ports.SIP, protocol, connection.mode, ""}
+		if lanAddress.IsValid() {
 			status.AdminLAN = lanAddress.String()
-			status.AdminLANSubnet = lanSubnet.Masked().String()
 		}
 		if err := saveAdminFile(runtimeFile, status); err != nil {
 			return fmt.Errorf("could not record service readiness: %w", err)
 		}
 		defer os.Remove(runtimeFile)
 	}
-	errc := make(chan error, 2)
-	if lanListener != nil {
-		go func() { errc <- admin.Serve(lanListener) }()
-		log.Printf("LAN Dashboard: https://%s", lanListener.Addr())
-	}
+	errc := make(chan error, 1)
 	switch {
 	case connection.mode == "both":
 		go func() { errc <- admin.Serve(newDashboardListener(listener, adminTLS)) }()

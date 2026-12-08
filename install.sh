@@ -64,8 +64,8 @@ check_ufw() {
 
   status=$(run_as_root env LC_ALL=C ufw status 2>/dev/null || true)
   case "$status" in
-    'Status: active'*) printf 'UFW is active. WhatsSIP will manage its own firewall rules.\n' ;;
-    'Status: inactive'*) printf 'UFW is installed and inactive. WhatsSIP manages its rules when UFW is active.\n' ;;
+    'Status: active'*) printf 'UFW is active. WhatSIP will manage SIP and RTP firewall rules.\n' ;;
+    'Status: inactive'*) printf 'UFW is installed and inactive. WhatSIP manages SIP and RTP rules when UFW is active.\n' ;;
     *) printf 'UFW is installed. Its status could not be checked.\n' ;;
   esac
 }
@@ -248,7 +248,7 @@ case "${1:-}" in
     dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); ip=p.get("adminLan"); print("https://%s:%d/" % (ip, p["webPort"]) if ip else "http://127.0.0.1:%d/" % p["webPort"])' 2>/dev/null || true)
     case "$dashboard" in
       https://*)
-        printf 'Open the WhatsSIP Dashboard in a browser on any device on the same local network.\n'
+        printf 'Open the WhatSIP Dashboard from a device that can reach this server.\n'
         printf '  %s\n' "$dashboard"
         printf 'Use this address from another device if your Linux server is headless.\n'
         ;;

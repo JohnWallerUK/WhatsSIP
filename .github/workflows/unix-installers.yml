@@ -50,7 +50,7 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)-2
+          version=$(cat VERSION)-1
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
       - uses: actions/upload-artifact@v4
         with:
@@ -109,7 +109,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(cat VERSION)-2
+          version=$(cat VERSION)-1
           package=dist/WhatSIP.deb
           (cd dist && printf '%s  WhatSIP.deb\n' "$(cat WhatSIP.deb.sha256)" | sha256sum -c -)
           test "$(dpkg-deb -f "$package" Architecture)" = all
@@ -223,13 +223,14 @@ jobs:
           JSON
           sudo ufw allow in proto udp from 192.168.50.20 to 192.168.50.10 port 5060 comment 'Existing test rule'
           sudo ufw allow in proto udp from 192.168.50.21 to 192.168.50.10 port 5060 comment 'WhatsSIP managed'
+          sudo ufw allow in proto tcp from 192.168.50.0/24 to 192.168.50.10 port 8443 comment WhatsSIP
           sudo python3 installers/linux/firewall.py
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
-          test "$(grep -c '# WhatsSIP$' <<< "$status")" -eq 4
+          test "$(grep -c '# WhatsSIP$' <<< "$status")" -eq 3
           if grep -q '# WhatsSIP managed$' <<< "$status"; then exit 1; fi
-          grep -Eq '192\.168\.50\.10 8443/tcp +ALLOW IN +192\.168\.50\.0/24 +# WhatsSIP$' <<< "$status"
+          if grep -Eq '8443/tcp.*# WhatsSIP$' <<< "$status"; then exit 1; fi
           sudo python3 installers/linux/firewall.py --remove
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"
@@ -343,6 +344,21 @@ jobs:
           sudo openssl x509 -in /var/lib/whatssip/tls/dashboard-lan.pem -out /tmp/whatssip-web.crt
           curl --noproxy "*" --cacert /tmp/whatssip-web.crt -fsS "https://$lan_address:8443/login" -o /tmp/whatssip-https.html
           grep -qi 'sign in' /tmp/whatssip-https.html
+          sudo ip netns add whatssip-client
+          trap 'sudo ip netns delete whatssip-client' EXIT
+          sudo ip link add ws-host type veth peer name ws-client netns whatssip-client
+          sudo ip addr add 198.18.85.1/30 dev ws-host
+          sudo ip link set ws-host up
+          sudo ip -n whatssip-client addr add 198.18.85.2/30 dev ws-client
+          sudo ip -n whatssip-client link set ws-client up
+          sudo ip -n whatssip-client route add "$lan_address/32" via 198.18.85.1
+          for scheme in http https; do
+            base="$scheme://$lan_address:8443"
+            sudo ip netns exec whatssip-client curl --noproxy '*' --cacert /tmp/whatssip-web.crt -fsS "$base/login" |
+              grep -i 'sign in' >/dev/null
+            status=$(sudo ip netns exec whatssip-client curl --noproxy '*' --cacert /tmp/whatssip-web.crt -sS -o /dev/null -w '%{http_code}' "$base/")
+            test "$status" = 303
+          done
       - name: Enable Fail2Ban through interactive setup and verify cleanup
         shell: bash
         timeout-minutes: 4
@@ -425,6 +441,8 @@ jobs:
           ```
 
           To install the downloaded `WhatSIP.deb` directly, run `sudo apt install ./WhatSIP.deb`.
+
+          The Dashboard accepts HTTP and HTTPS from reachable networks, including VPNs. Managed firewall rules apply only to SIP and RTP. Dashboard authentication and MFA remain in place.
           NOTES
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md

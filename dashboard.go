@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,7 @@ type dashboardView struct {
 	AutomaticUpdates      bool
 	AutomaticUpdateTime   string
 	UpdatesOpen           bool
+	AvailableUpdate       string
 }
 
 func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
@@ -167,13 +169,14 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		}
 		return accounts.find(id)
 	}
-	render := func(w http.ResponseWriter, r *http.Request, status int, message string, passwordChanged bool, nextAddress ...string) {
+	renderDashboard := func(w http.ResponseWriter, r *http.Request, status int, message string, passwordChanged bool, updateTag string, nextAddress ...string) {
 		rows, overview := listStatus()
 		view := dashboardView{Version: appVersion, Accounts: rows, CanAddAccount: accounts != nil, FormToken: formToken, CanRestart: p.restart != nil, AllowListWarning: callers.invalidFile(), Status: overview, Callers: callers.list(), Message: message, Failed: status >= 400, PasswordChanged: passwordChanged, ShowPasswords: r.URL.Path == "/password"}
 		view.ConnectionMode = connection.mode
-		view.UpdatesOpen = r.URL.Path == "/updates/settings" || r.URL.Path == "/updates/check"
+		view.UpdatesOpen = strings.HasPrefix(r.URL.Path, "/updates/")
 		if connection.localAdmin {
 			view.CanScheduleUpdates = true
+			view.AvailableUpdate = updateTag
 			view.AutomaticUpdates, view.AutomaticUpdateTime = savedUpdateSchedule()
 		}
 		view.CanBackup = connection.backup != nil
@@ -233,6 +236,9 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		_ = dashboardTemplate.Execute(w, view)
+	}
+	render := func(w http.ResponseWriter, r *http.Request, status int, message string, passwordChanged bool, nextAddress ...string) {
+		renderDashboard(w, r, status, message, passwordChanged, "", nextAddress...)
 	}
 	var setupMu sync.Mutex
 	setupRestoring := false
@@ -732,12 +738,40 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 		render(w, r, http.StatusOK, message, false)
 	})
 	mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
-		message, err := dashboardUpdateStatus(r.Context(), appVersion)
+		message, tag, err := dashboardUpdateStatus(r.Context(), appVersion)
 		if err != nil {
 			render(w, r, http.StatusBadGateway, "Could not check GitHub for a WhatsSIP update. Try again later.", false)
 			return
 		}
-		render(w, r, http.StatusOK, message, false)
+		renderDashboard(w, r, http.StatusOK, message, false, tag)
+	})
+	mux.HandleFunc("POST /updates/install", func(w http.ResponseWriter, r *http.Request) {
+		if !connection.localAdmin {
+			http.NotFound(w, r)
+			return
+		}
+		if !passwords.snapshot().matchesAdmin(r.PostForm.Get("password")) {
+			render(w, r, http.StatusUnauthorized, "The current admin password is incorrect.", false)
+			return
+		}
+		message, latest, err := dashboardUpdateStatus(r.Context(), appVersion)
+		if err != nil {
+			render(w, r, http.StatusBadGateway, "Could not confirm the latest WhatsSIP release. Try again later.", false)
+			return
+		}
+		if latest == "" || r.PostForm.Get("version") != latest {
+			renderDashboard(w, r, http.StatusConflict, message, false, latest)
+			return
+		}
+		if err := exec.CommandContext(r.Context(), "gh", "attestation", "verify", "--help").Run(); err != nil {
+			renderDashboard(w, r, http.StatusServiceUnavailable, "Install a GitHub CLI version with attestation support, or upgrade using the Debian installer.", false, latest)
+			return
+		}
+		if err := saveAdminFile(manualUpdatePath, latest); err != nil {
+			renderDashboard(w, r, http.StatusInternalServerError, "Could not schedule the update. Try again later.", false, latest)
+			return
+		}
+		render(w, r, http.StatusAccepted, "Update requested. Verification starts within a minute. WhatsSIP will restart if the update installs.", false)
 	})
 	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
 		if p.restart == nil {

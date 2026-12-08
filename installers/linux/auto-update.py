@@ -21,6 +21,7 @@ WORKFLOW = f"{REPO}/.github/workflows/unix-installers.yml"
 API = f"https://api.github.com/repos/{REPO}"
 ROOT = Path("/var/lib/whatssip-updater")
 SCHEDULE = Path("/var/lib/whatssip-update-settings/schedule.json")
+MANUAL_UPDATE = Path("/var/lib/whatssip-update-settings/manual-update.json")
 TRANSACTION = ROOT / "pending"
 SERVICE = "whatssip.service"
 RUNTIME = Path("/run/whatssip/connection.json")
@@ -92,7 +93,8 @@ def dashboard_ready():
                 status = json.loads(runtime.read(16384))
             port = status["webPort"]
             pid = run("systemctl", "show", "-p", "MainPID", "--value", SERVICE, capture=True).strip()
-            if type(port) is not int or not 1024 <= port <= 65535 or not pid.isdecimal() or int(pid) != status["pid"] or pid == "0":
+            if (type(port) is not int or (port not in (80, 443) and not 1024 <= port <= 65535)
+                    or not pid.isdecimal() or int(pid) != status["pid"] or pid == "0"):
                 raise ValueError("Dashboard runtime is not current.")
             mode = status["adminMode"]
             if mode in ("https", "https-mtls"):
@@ -170,21 +172,41 @@ def find_rollback(releases, destination, current):
     raise RuntimeError("No attested package for the installed version is available for rollback.")
 
 
-def configured_time():
+def read_update_setting(path, size):
     try:
-        fd = os.open(SCHEDULE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return None
     with os.fdopen(fd, "rb") as file:
         info = os.fstat(file.fileno())
         owner = pwd.getpwnam("whatssip").pw_uid
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner
-                or stat.S_IMODE(info.st_mode) != 0o600 or not 0 < info.st_size <= 32):
-            raise ValueError("Invalid automatic update schedule file.")
-        scheduled = json.loads(file.read(32))
-    if not isinstance(scheduled, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", scheduled):
+                or stat.S_IMODE(info.st_mode) != 0o600 or not 0 < info.st_size <= size):
+            raise ValueError("Invalid WhatsSIP update settings file.")
+        return json.loads(file.read(size))
+
+
+def configured_time():
+    scheduled = read_update_setting(SCHEDULE, 32)
+    if scheduled is not None and (not isinstance(scheduled, str)
+            or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", scheduled)):
         raise ValueError("Invalid automatic update time.")
     return scheduled
+
+
+def take_manual_update():
+    request = MANUAL_UPDATE.with_name(".manual-update-running.json")
+    try:
+        MANUAL_UPDATE.replace(request)
+    except FileNotFoundError:
+        return None
+    try:
+        tag = read_update_setting(request, 128)
+    finally:
+        request.unlink(missing_ok=True)
+    if not isinstance(tag, str) or not TAG.fullmatch(tag):
+        raise ValueError("Invalid requested WhatsSIP release.")
+    return tag
 
 
 def scheduled_today(at, now, last_check):
@@ -203,13 +225,16 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if TRANSACTION.exists():
             rollback()
-        at = configured_time()
-        now = datetime.now().astimezone()
-        last = ROOT / "last-check"
-        last_check = last.read_text().strip() if last.exists() else ""
-        if not scheduled_today(at, now, last_check):
-            return
-        last.write_text(now.date().isoformat() + "\n")
+        manual = take_manual_update()
+        at = None
+        if manual is None:
+            at = configured_time()
+            now = datetime.now().astimezone()
+            last = ROOT / "last-check"
+            last_check = last.read_text().strip() if last.exists() else ""
+            if not scheduled_today(at, now, last_check):
+                return
+            last.write_text(now.date().isoformat() + "\n")
         architecture = run("dpkg", "--print-architecture", capture=True).strip()
         if architecture not in ("amd64", "arm64"):
             raise RuntimeError("This Debian architecture has no automatic update package.")
@@ -218,6 +243,8 @@ def main():
         tag = release["tag_name"]
         if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
             raise RuntimeError("No stable WhatsSIP release is available.")
+        if manual is not None and manual != tag:
+            raise RuntimeError("The requested release is no longer the latest stable version. Check for updates again.")
         published = tag.removeprefix("v")
         if subprocess.run(("dpkg", "--compare-versions", published, "le", current), check=False).returncode == 0:
             return
@@ -228,7 +255,7 @@ def main():
             previous = Path(temp) / "previous.deb"
             find_rollback(available_releases(), previous, current)
             dashboard_ready()
-            if configured_time() == at:
+            if manual is not None or configured_time() == at:
                 apply(candidate, previous)
 
 
@@ -236,4 +263,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        raise SystemExit(f"WhatsSIP automatic update stopped: {error}") from None
+        raise SystemExit(f"WhatsSIP update stopped: {error}") from None

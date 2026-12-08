@@ -281,10 +281,10 @@ jobs:
           if grep -q '# WhatsSIP managed$' <<< "$status"; then exit 1; fi
           if grep -Eq '192\.168\.50\.10 8443/tcp.*# WhatsSIP$' <<< "$status"; then exit 1; fi
           grep -Eq '8443/tcp +ALLOW IN +Anywhere +# WhatsSIP$' <<< "$status"
-          sudo sed -i 's/"webPort":8443/"webPort":9443/' /run/whatssip/connection.json
+          sudo sed -i 's/"webPort":8443/"webPort":443/' /run/whatssip/connection.json
           sudo python3 installers/linux/firewall.py
           status=$(sudo ufw status numbered)
-          grep -Eq '9443/tcp +ALLOW IN +Anywhere +# WhatsSIP$' <<< "$status"
+          grep -Eq '443/tcp +ALLOW IN +Anywhere +# WhatsSIP$' <<< "$status"
           if grep -Eq '8443/tcp.*# WhatsSIP$' <<< "$status"; then exit 1; fi
           sudo python3 installers/linux/firewall.py --remove
           status=$(sudo ufw status numbered)
@@ -464,7 +464,7 @@ jobs:
             status=$(sudo ip netns exec whatssip-client curl --max-time 10 --noproxy '*' --cacert /tmp/whatssip-web.crt -sS -o /dev/null -w '%{http_code}' "$base/")
             test "$status" = 303
           done
-      - name: Switch SIP transport to TLS and back to UDP
+      - name: Switch SIP transport and verify both Dashboard protocols on ports 80 and 443
         shell: bash
         run: |
           set -euo pipefail
@@ -484,16 +484,16 @@ jobs:
               return json.loads(runtime.read_text())
 
           config = status()
-          base = f"https://{config['adminLan']}:{config['webPort']}"
           cert = subprocess.check_output(["openssl", "x509", "-in", "/var/lib/whatssip/tls/dashboard-lan.pem"], text=True)
           context = ssl.create_default_context(cadata=cert)
           password = "CI-only Debian LAN setup password"
-          for protocol in ("tls", "udp"):
+          for protocol, web_port in (("tls", 80), ("udp", 443), ("udp", 8443)):
+              base = f"https://{config['adminLan']}:{config['webPort']}"
               client = build_opener(ProxyHandler({}), HTTPSHandler(context=context), HTTPCookieProcessor(CookieJar()))
               login = client.open(base + "/login").read()
               token = re.search(rb'name="token" value="([^"]+)"', login)[1].decode()
               client.open(base + "/login", urlencode({"token": token, "password": password}).encode()).close()
-              settings = {"token": token, "password": password, "web": config["webPort"],
+              settings = {"token": token, "password": password, "web": web_port,
                           "sip": config["sipPort"], "sip-transport": protocol}
               with client.open(base + "/ports", urlencode(settings).encode()) as result:
                   assert result.status == 202
@@ -502,15 +502,19 @@ jobs:
                       current = status()
                   except FileNotFoundError:
                       current = {}
-                  if current.get("sipProtocol") == protocol and subprocess.run(
+                  if (current.get("sipProtocol"), current.get("webPort")) == (protocol, web_port) and subprocess.run(
                           ["systemctl", "is-active", "--quiet", "whatssip.service"]).returncode == 0:
                       break
                   time.sleep(0.25)
               else:
-                  raise AssertionError(f"SIP transport did not switch to {protocol}")
+                  raise AssertionError(f"SIP transport {protocol} or Dashboard port {web_port} did not take effect")
               subprocess.run(["systemctl", "is-active", "--quiet", "whatssip.service"], check=True)
               sockets = subprocess.check_output(["ss", "-Hlt" if protocol == "tls" else "-Hlu"], text=True)
               assert f"192.168.53.1:{config['sipPort']}" in sockets
+              config = current
+              for scheme in ("http", "https"):
+                  login = f"{scheme}://{config['adminLan']}:{web_port}/login"
+                  assert b"Sign in" in client.open(login, timeout=5).read()
           PY
       - name: Verify opt-in and apply a real Debian upgrade
         shell: bash
@@ -671,6 +675,8 @@ jobs:
           ```
 
           To install the downloaded `WhatsSIP.deb` directly, run `sudo apt install ./WhatsSIP.deb`.
+
+          The Dashboard defaults to port 8443. To use port 80 or 443, select it under **Connection and ports**. HTTP and HTTPS share the selected port, and WhatsSIP updates the managed UFW rule.
 
           New Debian installations use standard SIP over UDP. Under **Connection and ports**, choose UDP or TLS and save to restart. Upgrades keep their current transport until you change it. When using TLS, configure your SIP device to trust the server certificate.
 

@@ -283,7 +283,7 @@
       <form class="add" action="/ports" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
-          <label>Web port<input type="number" name="web" min="1024" max="65535" value="{{.Ports.Web}}" required></label>
+          <label>Web port<input type="number" name="web" min="80" max="65535" aria-describedby="dashboard-port-help" value="{{.Ports.Web}}" required></label>
           <label>SIP port<input type="number" name="sip" min="1024" max="65535" value="{{.Ports.SIP}}" required></label>
           {{if .ManagedSIPDevices}}
           <label>SIP transport
@@ -295,6 +295,7 @@
           {{end}}
           <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
         </div>
+        <p class="detail" id="dashboard-port-help">You can use web port 80, 443, or an available port above 1023. In HTTP and HTTPS mode, both use the selected port.</p>
         {{if .ManagedSIPDevices}}<p class="detail" id="sip-transport-help">UDP uses unencrypted RTP audio. TLS uses encrypted SRTP audio and requires a trusted SIP server certificate on the device.</p>{{end}}
         <button>Save ports and restart</button>
       </form>
@@ -307,6 +308,15 @@
         <input type="hidden" name="token" value="{{.FormToken}}">
         <button>Check for updates</button>
       </form>
+      {{if .AvailableUpdate}}
+      <form class="add" action="/updates/install" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <input type="hidden" name="version" value="{{.AvailableUpdate}}">
+        <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+        <p class="detail">Installing {{.AvailableUpdate}} requires GitHub CLI with attestation support. WhatsSIP restarts after installation.</p>
+        <button>Install update</button>
+      </form>
+      {{end}}
       {{if .CanScheduleUpdates}}
       <form class="update-schedule" action="/updates/settings" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">

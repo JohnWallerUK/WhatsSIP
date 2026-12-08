@@ -18,11 +18,16 @@ type servicePorts struct {
 	SIP int
 }
 
+func validHighPort(port int) bool {
+	return port >= 1024 && port <= 65535 && (port < 17000 || port > 17015)
+}
+
 func (p servicePorts) validate() error {
-	for _, port := range []int{p.Web, p.SIP} {
-		if port < 1024 || port > 65535 || (port >= 17000 && port <= 17015) {
-			return errors.New("Choose ports between 1024 and 65535, outside the audio range 17000–17015.")
-		}
+	if p.Web != 80 && p.Web != 443 && !validHighPort(p.Web) {
+		return errors.New("Choose Dashboard port 80, 443, or a port from 1024 to 65535 outside the audio range 17000–17015.")
+	}
+	if !validHighPort(p.SIP) {
+		return errors.New("Choose a SIP port from 1024 to 65535 outside the audio range 17000–17015.")
 	}
 	if p.Web == p.SIP {
 		return errors.New("Web and SIP must use different ports.")

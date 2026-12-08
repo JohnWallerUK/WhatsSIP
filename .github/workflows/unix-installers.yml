@@ -694,20 +694,13 @@ jobs:
 
           The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from any network that can reach the Dashboard. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
           NOTES
-          # Keep the old asset names available for installed updaters and saved links.
-          for suffix in "" .sha256 .sigstore.json; do
-            cp "dist/WhatsSIP.deb$suffix" "dist/WhatSIP.deb$suffix"
-          done
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatsSIP ${tag#v}" \
-              --notes-file release-notes.md dist/WhatsSIP.deb* dist/WhatSIP.deb* dist/install.sh
+              --notes-file release-notes.md dist/WhatsSIP.deb dist/WhatsSIP.deb.sha256 dist/WhatsSIP.deb.sigstore.json dist/install.sh
           fi
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          for asset in WhatsSIP.deb WhatSIP.deb; do
-            for suffix in "" .sha256 .sigstore.json; do
-              grep -Fxq "$asset$suffix" <<< "$assets"
-            done
+          for asset in WhatsSIP.deb WhatsSIP.deb.sha256 WhatsSIP.deb.sigstore.json install.sh; do
+            grep -Fxq "$asset" <<< "$assets"
           done
-          grep -Fxq install.sh <<< "$assets"

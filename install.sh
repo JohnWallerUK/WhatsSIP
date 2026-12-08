@@ -271,7 +271,6 @@ case "${1:-}" in
         printf 'Could not read the Dashboard address. Check the service with: sudo systemctl status whatssip\n'
         ;;
     esac
-    printf 'On a fresh install, create the admin password in the Dashboard from this server, a private LAN, or a VPN.\n'
     if run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
       printf 'For a new installation, read the initial admin password on the server with:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-password\n'

@@ -207,9 +207,10 @@
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">
           <label>SIP device or PBX IP address<input name="default-peer" value="{{.SIPDeviceIP}}" required></label>
-          <label>Additional SIP device IPs<input name="additional-peers" value="{{.AdditionalSIPPeerText}}" placeholder="Separate multiple addresses with commas"></label>
+          <label>Additional SIP device IPs<input name="additional-peers" value="{{.AdditionalSIPPeerText}}" aria-describedby="additional-sip-help" placeholder="192.168.1.25, 10.20.30.40"></label>
           <label>Current admin password<input name="password" type="password" autocomplete="current-password" required></label>
         </div>
+        <p id="additional-sip-help" class="detail">Enter the IP addresses of any extra phones, softphones, or PBXs, separated by commas. For VPN connections, use the IP that WhatsSIP sees.{{if .SIPBrowserIP}} This browser connects from <strong>{{.SIPBrowserIP}}</strong>. Use that IP if your softphone is on this device and uses the same network route.{{end}} Save and restart, then open <strong>SIP settings</strong> on the linked WhatsApp account to assign an added device to a dedicated SIP extension. The shared extension uses the primary SIP device.</p>
         <button>Save SIP devices and restart</button>
       </form>
       {{end}}

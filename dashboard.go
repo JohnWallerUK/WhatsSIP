@@ -91,6 +91,7 @@ type dashboardView struct {
 	SIPAddress            string
 	SIPNetworkAddress     string
 	SIPDeviceIP           string
+	SIPBrowserIP          string
 	SIPLocalOnly          bool
 	SIPPeer               string
 	AdditionalSIPPeers    []netip.Addr
@@ -206,6 +207,14 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			}
 			view.AdditionalSIPPeers = registry.approvedPeers
 			view.ManagedSIPDevices = connection.canConfigureSIP()
+			if view.ManagedSIPDevices {
+				if remote, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+					ip := remote.Addr().Unmap()
+					if ip.Is4() && ip.IsPrivate() {
+						view.SIPBrowserIP = ip.String()
+					}
+				}
+			}
 			peers := make([]string, len(registry.approvedPeers))
 			for i, addr := range registry.approvedPeers {
 				peers[i] = addr.String()

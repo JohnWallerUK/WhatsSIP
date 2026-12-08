@@ -12,9 +12,15 @@ If WhatSIP is useful to you, a donation helps fund development, installer mainte
 
 [**Donate to support WhatSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
 
-[**Vote on platform support**](https://strawpoll.com/r/sLB43De5) to help decide which installers to keep. No account is required to vote. Share feedback about a possible Umbrel app in [GitHub Discussions](https://github.com/JohnWallerUK/WhatsSIP/discussions/1).
+[Share feedback about Linux support or a possible Umbrel app](https://github.com/JohnWallerUK/WhatsSIP/discussions/1).
 
 ## Downloads
+
+Install or upgrade on a Debian PC (`amd64`) or a Raspberry Pi running 64-bit Raspberry Pi OS (`arm64`).
+
+```sh
+curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+```
 
 [Download WhatSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
 
@@ -26,11 +32,7 @@ sudo apt install ./WhatSIP.deb
 
 ## Headless Debian setup
 
-Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
-
-```sh
-curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
-```
+Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatSIP.
 
 Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy.
 

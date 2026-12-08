@@ -1,50 +1,42 @@
-# WhatsSIP
+# WhatSIP
 
-<img src="installers/linux/uk.waller.WhatsSIP.png" alt="WhatsSIP logo" width="96" height="96">
+<img src="installers/linux/uk.waller.WhatsSIP.png" alt="WhatSIP logo" width="96" height="96">
 
-WhatsSIP is an open-source, experimental bridge for incoming WhatsApp voice calls. It runs on your own computer and rings a compatible SIP phone, softphone, or PBX when an allowed caller calls your linked WhatsApp account. WhatsSIP waits for the SIP phone to answer before answering the WhatsApp call.
+WhatSIP is an open-source, experimental bridge for incoming WhatsApp voice calls. It runs on your own computer and rings a compatible SIP phone, softphone, or PBX when an allowed caller calls your linked WhatsApp account. WhatSIP waits for the SIP phone to answer before answering the WhatsApp call.
 
 Use the web Dashboard to link your WhatsApp account, set up your SIP device, and choose which callers can ring through. The project uses an unofficial WhatsApp linked-device integration and is independent of WhatsApp and Meta.
 
-## Support WhatsSIP
+## Support WhatSIP
 
-If WhatsSIP is useful to you, a donation helps fund development, installer maintenance, and testing on Debian Linux and Raspberry Pi.
+If WhatSIP is useful to you, a donation helps fund development, installer maintenance, and testing on Debian Linux and Raspberry Pi.
 
-[**Donate to support WhatsSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
+[**Donate to support WhatSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
 
 [**Vote on platform support**](https://strawpoll.com/r/sLB43De5) to help decide which installers to keep. No account is required to vote. Share feedback about a possible Umbrel app in [GitHub Discussions](https://github.com/JohnWallerUK/WhatsSIP/discussions/1).
 
 ## Downloads
 
-Development and new installer releases focus on Debian Linux and 64-bit Raspberry Pi OS.
+[Download WhatSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
 
-- [Debian amd64 installer (v0.1.13-1)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) · [Headless install and upgrade instructions](#headless-debian-setup)
-- [Debian arm64 installer for 64-bit Raspberry Pi OS (v0.1.12-3)](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP-arm64.deb)
-- [Release notes and downloads](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
+```sh
+sudo apt install ./WhatSIP.deb
+```
 
-### Windows and macOS previews
-
-Existing preview installers remain available. New Windows and macOS releases are paused.
-
-- [Windows x64 maintenance preview (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP.exe?build=7a2eba81) · [Setup instructions](#windows-x64-setup)
-- [macOS 15+ Apple Silicon maintenance installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP-0.1.12-macos-apple-silicon-maintenance.pkg)
-- [macOS 15+ Intel maintenance installer (v0.1.12)](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP-0.1.12-macos-intel-maintenance.pkg)
+[Release notes and checksum](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
 
 ## Headless Debian setup
 
-Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. Setup picks the package for your architecture. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
+Open a terminal on a Debian-based amd64 or arm64 machine, including a Raspberry Pi running 64-bit Raspberry Pi OS, and paste this command. The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
 ```sh
-curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+curl -fsSLo install.sh https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/install.sh && sh ./install.sh
 ```
 
-On Debian amd64 `0.1.13-1`, the **Automatic updates** menu lets you opt in to installing verified release packages. The dashboard can also check for updates. Automatic installation is off by default. The current arm64 package is still `0.1.12-3`.
-
-Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy. For a local arm64 install, use `WhatsSIP-arm64.deb` in the first command.
+Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy.
 
 | Task | Command |
 | --- | --- |
-| Install a local package | `sh ./install.sh install ./WhatsSIP.deb` |
+| Install a local package | `sh ./install.sh install ./WhatSIP.deb` |
 | Back up | `sh ./install.sh backup whatssip.wsbackup` |
 | Restore | `sh ./install.sh restore whatssip.wsbackup` |
 | Restore and allow a free port if a saved port is busy | `sh ./install.sh restore whatssip.wsbackup --available-ports` |
@@ -62,34 +54,11 @@ Full uninstall also purges WhatsSIP’s local settings, data, and dedicated syst
 
 For non-Debian Linux distributions, see the [Docker Compose setup](#manual-docker-compose-setup). Manage the firewall on the host.
 
-## Windows x64 setup
-
-Download and run the [maintenance preview installer](https://github.com/JohnWallerUK/WhatsSIP/releases/download/v0.1.12-3/WhatsSIP.exe?build=7a2eba81) for the localhost shortcut, network-change handling, and firewall helper fixes. Windows install and build provenance checks passed in [GitHub Actions](https://github.com/JohnWallerUK/WhatsSIP/actions/runs/47899312797).
-
-The PowerShell setup script downloads and verifies the same maintenance build. Open 64-bit PowerShell as administrator and run:
-
-```powershell
-Invoke-WebRequest -UseBasicParsing -Uri 'https://whatssip.waller.uk/install.ps1' -OutFile '.\install.ps1'
-if ($?) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\install.ps1' }
-```
-
-Choose **Open the Windows installer** to install or upgrade. On a fresh install, have the private IPv4 address of your SIP phone or PBX ready. The script verifies the installer checksum before opening Windows Setup.
-
-| Task | Menu option |
-| --- | --- |
-| Check the Windows services | Service status |
-| Restart WhatsSIP | Restart WhatsSIP |
-| Create an encrypted backup or restore one | Open Dashboard for setup, backup or restore |
-| Remove WhatsSIP and retain its settings | Uninstall and keep data |
-| Remove WhatsSIP and permanently delete its settings and linked accounts | Uninstall and delete data |
-
 ## Platform status
 
 | Platform | Personal prototype |
 | --- | --- |
 | Debian Linux (amd64 and arm64) | Native packages. CI covers installation, Dashboard startup, encrypted backup and restore, firewall setup, and uninstall. Raspberry Pi hardware testing is pending. |
-| Windows (x64) | Preview. Unsigned v0.1.12 installer. Setup requires the SIP device IP on a fresh install and creates Windows Firewall rules. The service updates those rules when settings change. |
-| macOS 15+ | Preview. Apple Silicon and Intel v0.1.12 service installers passed installation and Dashboard startup on GitHub runners. Firewall setup is manual. Live calls still need testing. |
 
 ## Before you pair an account
 

@@ -7,7 +7,7 @@ download_dir=
 
 cleanup() {
   if [ -n "$download_dir" ]; then
-    rm -f -- "$download_dir/WhatsSIP.deb" || :
+    rm -f -- "$download_dir/WhatSIP.deb" || :
     rmdir -- "$download_dir" || :
   fi
   if [ -n "$setup_copy" ] && [ ! -L "$setup_copy" ] &&
@@ -186,8 +186,7 @@ case "${1:-}" in
       exit 1
     fi
     case "$architecture" in
-      amd64) asset=WhatsSIP.deb ;;
-      arm64) asset=WhatsSIP-arm64.deb ;;
+      amd64|arm64) asset=WhatSIP.deb ;;
       *)
         printf 'WhatsSIP supports amd64 and arm64 Debian-based Linux. This system reports %s.\n' "$architecture" >&2
         if [ "$architecture" = armhf ]; then
@@ -205,7 +204,7 @@ case "${1:-}" in
     else
       command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
       download_dir=$(mktemp -d)
-      package="$download_dir/WhatsSIP.deb"
+      package="$download_dir/WhatSIP.deb"
       releases=https://github.com/JohnWallerUK/WhatsSIP/releases
       latest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest")
       tag=${latest#"$releases/tag/"}
@@ -231,7 +230,7 @@ case "${1:-}" in
     esac
     package_id=$(dpkg-deb -f "$package" Package)
     package_architecture=$(dpkg-deb -f "$package" Architecture)
-    if [ "$package_architecture" != "$architecture" ]; then
+    if [ "$package_architecture" != all ] && [ "$package_architecture" != "$architecture" ]; then
       printf 'This package is for %s. Download the WhatsSIP package for %s.\n' "$package_architecture" "$architecture" >&2
       exit 1
     fi

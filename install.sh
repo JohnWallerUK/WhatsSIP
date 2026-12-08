@@ -270,6 +270,14 @@ case "${1:-}" in
         printf 'Could not read the Dashboard address. Check the service with: sudo systemctl status whatssip\n'
         ;;
     esac
+    if [ -t 0 ] && [ -x /usr/sbin/ufw ]; then
+      case "$(run_as_root env LC_ALL=C ufw status 2>/dev/null || true)" in
+        'Status: inactive'*)
+          printf '\nTo enable UFW, run this from the server console.\n'
+          printf '  sudo ufw enable\n'
+          ;;
+      esac
+    fi
     if run_as_root test -s /var/lib/whatssip/secrets/admin-password; then
       printf 'For a new installation, read the initial admin password on the server with:\n'
       printf '  sudo cat /var/lib/whatssip/secrets/admin-password\n'

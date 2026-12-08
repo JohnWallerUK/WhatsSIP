@@ -273,7 +273,9 @@ case "${1:-}" in
     if [ -t 0 ] && [ -x /usr/sbin/ufw ]; then
       case "$(run_as_root env LC_ALL=C ufw status 2>/dev/null || true)" in
         'Status: inactive'*)
-          printf '\nTo enable UFW, run this from the server console.\n'
+          printf '\nUFW is a firewall that controls which incoming connections the server accepts.\n'
+          printf 'WhatsSIP saves a rule for its Dashboard port. If you connect over SSH, allow your SSH port before enabling UFW.\n'
+          printf 'To enable UFW, run this from the server console.\n'
           printf '  sudo ufw enable\n'
           ;;
       esac

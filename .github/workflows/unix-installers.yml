@@ -401,6 +401,7 @@ jobs:
           assert f"SIP server {status['adminLan']}:{status['sipPort']}".encode() in page
           assert b"Network setup required" in page
           assert b'<option value="udp" selected>' in page
+          assert "UDP / RTP · MD5 Digest".encode() in page
           assert b'<option value="tls">' in page
           assert b'name="default-peer" value=""' in page
           assert b'aria-describedby="additional-sip-help"' in page
@@ -678,7 +679,7 @@ jobs:
 
           The Dashboard defaults to port 8443. To use port 80 or 443, select it under **Connection and ports**. HTTP and HTTPS share the selected port, and WhatsSIP updates the managed UFW rule.
 
-          New Debian installations use standard SIP over UDP. Under **Connection and ports**, choose UDP or TLS and save to restart. Upgrades keep their current transport until you change it. When using TLS, configure your SIP device to trust the server certificate.
+          New Debian installations use standard SIP over UDP. Debian UDP uses MD5 Digest for softphones that require it, including Zoiper versions without SHA-256 Digest support. Under **Connection and ports**, choose UDP or TLS and save to restart. Upgrades keep their current transport until you change it. When using TLS, configure your SIP device to trust the server certificate.
 
           ### Experimental outgoing WhatsApp calls
 

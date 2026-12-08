@@ -228,7 +228,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			view.SIPMode = "TLS / SRTP"
 			if registry.protocol == "udp" {
 				view.SIPMode = "UDP / RTP"
-				if os.Getenv("WHATSSIP_SIP_LAB_MD5") == "1" {
+				if sipDigestAlgorithm(registry.protocol) == "MD5" {
 					view.SIPMode += " · MD5 Digest"
 				}
 			}

@@ -96,6 +96,15 @@ func (r *registrar) target() (sip.Uri, bool) {
 	return sip.Uri{User: r.user, Host: r.peer.String(), Port: int(r.address.Port())}, r.peer.IsValid() && time.Now().Before(r.bindingExpiry)
 }
 
+func sipDigestAlgorithm(protocol string) string {
+	compatibility := os.Getenv("WHATSSIP_SIP_LAB_MD5")
+	if protocol == "udp" && (compatibility == "1" ||
+		compatibility == "" && os.Getenv("WHATSSIP_DEBIAN_SETUP") == "1") {
+		return "MD5"
+	}
+	return "SHA-256"
+}
+
 func (r *registrar) register(req *sip.Request, tx sip.ServerTransaction) {
 	source, err := netip.ParseAddrPort(req.Source())
 	if err != nil || source.Addr().Unmap() != r.peer {
@@ -114,10 +123,7 @@ func (r *registrar) register(req *sip.Request, tx sip.ServerTransaction) {
 		return
 	}
 	now := time.Now()
-	algorithm := "SHA-256"
-	if r.protocol == "udp" && os.Getenv("WHATSSIP_SIP_LAB_MD5") == "1" {
-		algorithm = "MD5"
-	}
+	algorithm := sipDigestAlgorithm(r.protocol)
 	challenge := digest.Challenge{Realm: sipRealm, Algorithm: algorithm, QOP: []string{"auth"}, Nonce: r.nonce}
 	auth := req.GetHeader("Authorization")
 	if auth == nil || !now.Before(r.nonceExpiry) || r.nonce == "" {

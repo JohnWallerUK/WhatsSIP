@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"net/netip"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -75,10 +74,7 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		respond(484, "Use a full number")
 		return
 	}
-	algorithm := "SHA-256"
-	if o.shared.protocol == "udp" && os.Getenv("WHATSSIP_SIP_LAB_MD5") == "1" {
-		algorithm = "MD5"
-	}
+	algorithm := sipDigestAlgorithm(o.shared.protocol)
 	auth := req.GetHeader("Authorization")
 	if auth == nil {
 		nonce, ok := o.challenge(peer, id.Value(), req.Recipient.String())

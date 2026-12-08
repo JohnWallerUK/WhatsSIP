@@ -22,33 +22,18 @@ def ufw(*args):
     ).stdout
 
 
-def status_rules(status):
-    pattern = r"^\[\s*(\d+)\]\s+(\S+)\s+(\S+)/(tcp|udp)\s+ALLOW IN\s+(\S+)(?:\s+# (.*))?\s*$"
-    return [(number, (source, destination, port, protocol), comment.strip())
-            for number, destination, port, protocol, source, comment
-            in re.findall(pattern, status, re.MULTILINE)]
-
-
-def remove_rules(status):
-    for number, _, comment in reversed(status_rules(status)):
-        if comment in MANAGED_TAGS:
-            ufw("--force", "delete", number)
-
-
 def saved_rules():
-    pattern = r"^ufw allow from (\S+) to (\S+) port (\S+) proto (tcp|udp)(?: comment '([^']*)')?$"
-    return [
-        ((source, destination, port, protocol), comment)
-        for source, destination, port, protocol, comment
-        in re.findall(pattern, ufw("show", "added"), re.MULTILINE)
-    ]
+    output = ufw("show", "added")
+    scoped = r"^ufw (allow from \S+ to \S+ port \S+ proto (?:tcp|udp))(?: comment '([^']*)')?$"
+    by_port = r"^ufw (allow \d+/tcp)(?: comment '([^']*)')?$"
+    return re.findall(scoped, output, re.MULTILINE) + re.findall(by_port, output, re.MULTILINE)
 
 
 def remove_saved_rules(saved):
-    for (source, destination, port, protocol), comment in saved:
+    for command, comment in saved:
         if comment in MANAGED_TAGS:
-            ufw("--force", "delete", "allow", "in", "proto", protocol, "from", source,
-                "to", destination, "port", port)
+            ufw("--force", "delete", *command.split())
+
 
 def connection(pid=None):
     for _ in range(100):
@@ -71,17 +56,10 @@ def connection(pid=None):
 
 
 def dashboard_rules(config):
-    if not config.get("adminLanSubnet"):
-        return
-    web = ipaddress.IPv4Address(config["adminLan"])
-    subnet = ipaddress.IPv4Network(config["adminLanSubnet"])
-    if web not in subnet or not any(subnet.subnet_of(network) for network in PRIVATE_NETWORKS):
-        return
     port = config["webPort"]
     if type(port) is not int or not 1024 <= port <= 65535 or 17000 <= port <= 17015:
         raise ValueError("Invalid Dashboard port.")
-    yield ("allow", "in", "proto", "tcp", "from", str(subnet), "to", str(web),
-           "port", str(port), "comment", TAG)
+    yield ("allow", f"{port}/tcp")
 
 
 def rules(config):
@@ -102,8 +80,7 @@ def rules(config):
     protocol = {"tls": "tcp", "udp": "udp"}[config["sipProtocol"]]
     for peer in peers:
         for transport, ports in ((protocol, str(port)), ("udp", "17000:17015")):
-            yield ("allow", "in", "proto", transport, "from", str(peer), "to", str(address),
-                   "port", ports, "comment", TAG)
+            yield ("allow", "from", str(peer), "to", str(address), "port", ports, "proto", transport)
 
 
 def main():
@@ -120,31 +97,20 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         status = ufw("status", "numbered")
         active = status.startswith("Status: active")
-        if active:
-            existing = {key for _, key, comment in status_rules(status) if comment not in MANAGED_TAGS}
-        else:
-            saved = saved_rules()
-            existing = {key for key, comment in saved if comment not in MANAGED_TAGS}
-
-        def remove_managed():
-            if active:
-                remove_rules(ufw("status", "numbered"))
-            else:
-                remove_saved_rules(saved_rules())
-
+        saved = saved_rules()
         if args == ["--remove"]:
-            remove_managed()
+            remove_saved_rules(saved)
             return
         config = config if config is not None else connection()
         desired = list(rules(config) if active else dashboard_rules(config))
-        remove_managed()
+        existing = {command for command, comment in saved if comment not in MANAGED_TAGS}
+        remove_saved_rules(saved)
         try:
             for rule in desired:
-                key = (rule[5], rule[7], rule[9], rule[3])
-                if key not in existing:
-                    ufw(*rule)
+                if " ".join(rule) not in existing:
+                    ufw(*rule, "comment", TAG)
         except (OSError, subprocess.SubprocessError):
-            remove_managed()
+            remove_saved_rules(saved_rules())
             raise
 
 

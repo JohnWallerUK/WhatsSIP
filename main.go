@@ -453,16 +453,12 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			SIPProtocol     string       `json:"sipProtocol"`
 			AdminMode       string       `json:"adminMode"`
 			AdminLAN        string       `json:"adminLan,omitempty"`
-			AdminLANSubnet  string       `json:"adminLanSubnet,omitempty"`
 		}{
 			PID: os.Getpid(), Bind: bind.String(), Peer: peer.String(), AdditionalPeers: approvedPeers,
 			WebPort: ports.Web, SIPPort: ports.SIP, SIPProtocol: protocol, AdminMode: connection.mode,
 		}
 		if lanAddress.IsValid() {
 			status.AdminLAN = lanAddress.String()
-			if subnet, err := dashboardSubnet(lanAddress); err == nil {
-				status.AdminLANSubnet = subnet.String()
-			}
 		}
 		if err := saveAdminFile(runtimeFile, status); err != nil {
 			return fmt.Errorf("could not record service readiness: %w", err)

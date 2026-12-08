@@ -1,188 +1,30 @@
-name: Build Linux and macOS installers
+name: Build and test WhatSIP for Debian
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested Debian installer
+        type: boolean
+        default: false
   push:
     branches: [main]
-    paths: [.github/workflows/unix-installers.yml]
+    paths: [VERSION, .github/workflows/unix-installers.yml]
+  pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: amd64
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Build and smoke-test native application
-        env:
-          GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: 1
-          MACOSX_DEPLOYMENT_TARGET: '15.0'
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 https://codeload.github.com/sqlcipher/sqlcipher/tar.gz/367f8d64f4252a7c1dd478a56ebe4b31c66b1867 -o sqlcipher.tgz
-          echo 'caa05dc47d87800af28ae83c7185d4adbcb9406ec3f66b8e4c9110b6687a11ca  sqlcipher.tgz' | shasum -a 256 -c -
-          mkdir sqlcipher-amalgamation
-          tar -xzf sqlcipher.tgz -C sqlcipher-amalgamation --strip-components=1
-          sqlcipher="$PWD/sqlcipher-amalgamation"
-          (cd "$sqlcipher" && ./configure --disable-tcl --disable-readline && make sqlite3.c)
-          clang -O2 -Wno-deprecated-declarations -DSQLCIPHER_CRYPTO_CC -DSQLITE_HAS_CODEC -DSQLITE_TEMP_STORE=2 \
-            -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init \
-            -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -c "$sqlcipher/sqlite3.c" -o "$sqlcipher/sqlite3.o"
-          ar rcs "$sqlcipher/libsqlite3.a" "$sqlcipher/sqlite3.o"
-          export CGO_CFLAGS="-I$sqlcipher"
-          export CGO_LDFLAGS="-L$sqlcipher -framework Security -framework CoreFoundation"
-          go test -mod=readonly -tags libsqlite3 ./...
-          mkdir -p 'stage/WhatsSIP Personal.app/Contents/MacOS' 'stage/WhatsSIP Personal.app/Contents/Resources'
-          contents="$PWD/stage/WhatsSIP Personal.app/Contents"
-          version=$(cat VERSION)
-          go build -mod=readonly -tags libsqlite3 -trimpath -ldflags="-X=main.appVersion=$version" -o "$contents/MacOS/whatssip" .
-          cp LICENSE "$contents/Resources/LICENSE"
-          cp "$sqlcipher/LICENSE.md" "$contents/Resources/SQLCipher-LICENSE.md"
-          go mod vendor
-          find vendor -type f \( -name 'LICENSE*' -o -name 'COPYING*' -o -name 'NOTICE*' \) -print0 | tar --null -cf "$contents/Resources/Dependency-notices.tar" -T -
-          smoke=$(mktemp -d)
-          mkdir -p "$smoke/"{secrets,state,tls,config}
-          for secret in session-key admin-password sip-password; do
-            openssl rand -hex 32 > "$smoke/secrets/$secret"
-          done
-          env WHATSSIP_DATA_DIR="$smoke" WHATSSIP_BIND=127.0.0.1 WHATSSIP_FRITZ_IP=127.0.0.1 \
-            WHATSSIP_SIP_USER=6001 WHATSSIP_SIP_PORT=25061 WHATSSIP_WEB_PORT=28443 \
-            WHATSSIP_SIP_MODE=udp-lab WHATSSIP_ADMIN_MODE=http "$contents/MacOS/whatssip" > "$smoke/log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; rm -rf "$smoke"' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:28443/ -o "$smoke/page" || { cat "$smoke/log"; exit 1; }
-          grep -qi 'sign in' "$smoke/page"
-          test -s "$smoke/state/session.db"
-      - name: Package macOS app
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          contents="$PWD/stage/WhatsSIP Personal.app/Contents"
-          root="$PWD/payload"
-          mkdir -p "$root/Library/Application Support/WhatsSIP Personal" "$root/Library/LaunchDaemons" scripts
-          program="$root/Library/Application Support/WhatsSIP Personal"
-          mv "$contents/MacOS/whatssip" "$program/"
-          mv "$contents/Resources/"* "$program/"
-          codesign --force --sign - "$program/whatssip"
-          cat > "$root/Library/LaunchDaemons/uk.waller.whatssip.personal.plist" <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>Label</key><string>uk.waller.whatssip.personal</string>
-          <key>ProgramArguments</key><array><string>/Library/Application Support/WhatsSIP Personal/whatssip</string></array>
-          <key>UserName</key><string>_whatssip</string>
-          <key>RunAtLoad</key><true/>
-          <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-          <key>ThrottleInterval</key><integer>8</integer>
-          <key>EnvironmentVariables</key><dict>
-          <key>WHATSSIP_DATA_DIR</key><string>/var/db/whatssip-personal</string>
-          <key>WHATSSIP_BIND</key><string>127.0.0.1</string>
-          <key>WHATSSIP_FRITZ_IP</key><string>127.0.0.1</string>
-          <key>WHATSSIP_SIP_USER</key><string>6001</string>
-          <key>WHATSSIP_SIP_MODE</key><string>udp-lab</string>
-          <key>WHATSSIP_ADMIN_MODE</key><string>http</string>
-          </dict></dict></plist>
-          PLIST
-          cat > scripts/postinstall <<'POSTINSTALL'
-          #!/bin/bash
-          set -euo pipefail
-          label=uk.waller.whatssip.personal
-          user=_whatssip
-          data=/var/db/whatssip-personal
-          if ! /usr/bin/id "$user" >/dev/null 2>&1; then
-            used=$(/usr/bin/dscl . -list /Users UniqueID | awk '{print $NF}')
-            for uid in {499..400}; do
-              if ! grep -qx "$uid" <<< "$used"; then break; fi
-            done
-            if grep -qx "$uid" <<< "$used"; then exit 1; fi
-            /usr/bin/dscl . -create "/Users/$user"
-            /usr/bin/dscl . -create "/Users/$user" UniqueID "$uid"
-            /usr/bin/dscl . -create "/Users/$user" PrimaryGroupID 1
-            /usr/bin/dscl . -create "/Users/$user" UserShell /usr/bin/false
-            /usr/bin/dscl . -create "/Users/$user" NFSHomeDirectory /var/empty
-            /usr/bin/dscl . -create "/Users/$user" IsHidden 1
-          fi
-          /bin/launchctl bootout "system/$label" 2>/dev/null || true
-          /usr/bin/install -d -m 0700 -o "$user" "$data"
-          /usr/bin/sudo -u "$user" /bin/bash -s "$data" <<'BOOTSTRAP'
-          set -euo pipefail
-          umask 077
-          data=$1
-          mkdir -p "$data/"{secrets,config,state,tls}
-          if [ ! -e "$data/state/session.db" ]; then
-            for secret in session-key admin-password sip-password; do
-              path="$data/secrets/$secret"
-              if [ ! -e "$path" ]; then
-                tmp=$(mktemp "$data/secrets/.key.XXXXXXXX")
-                /usr/bin/openssl rand -hex 32 > "$tmp"
-                ln "$tmp" "$path"
-                rm "$tmp"
-              fi
-            done
-          fi
-          BOOTSTRAP
-          /bin/launchctl bootstrap system "/Library/LaunchDaemons/$label.plist"
-          POSTINSTALL
-          chmod 755 scripts/postinstall
-          plutil -lint "$root/Library/LaunchDaemons/uk.waller.whatssip.personal.plist"
-          version=$(cat VERSION)
-          pkgbuild --root "$root" --scripts scripts --install-location / --identifier uk.waller.whatssip.personal --version "$version" "WhatsSIP-$version-macos-$ARCH.pkg"
-          pkgutil --payload-files "WhatsSIP-$version-macos-$ARCH.pkg" | grep 'LaunchDaemons/uk.waller.whatssip.personal.plist'
-      - name: Smoke-test installed service
-        run: |
-          set -euo pipefail
-          version=$(cat VERSION)
-          sudo installer -pkg "WhatsSIP-$version-macos-${{ matrix.arch }}.pkg" -target /
-          pkgutil --pkg-info uk.waller.whatssip.personal | grep -Fx "version: $version"
-          sudo launchctl print system/uk.waller.whatssip.personal >/dev/null
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8443/login | grep -i 'Sign in'
-          sudo python3 - "$version" <<'PY'
-          import re
-          import sys
-          from http.cookiejar import CookieJar
-          from pathlib import Path
-          from urllib.parse import urlencode
-          from urllib.request import HTTPCookieProcessor, build_opener
-          browser = build_opener(HTTPCookieProcessor(CookieJar()))
-          login = "http://127.0.0.1:8443/login"
-          page = browser.open(login).read()
-          token = re.search(rb'name="token" value="([^"]+)"', page).group(1).decode()
-          password = Path("/var/db/whatssip-personal/secrets/admin-password").read_text().strip()
-          dashboard = browser.open(login, urlencode({"token": token, "password": password}).encode()).read()
-          assert ("WhatsSIP v" + sys.argv[1]).encode() in dashboard
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-${{ matrix.arch }}
-          path: '*.pkg'
-          if-no-files-found: error
-
-  linux:
+  linux-native:
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: amd64
             runner: ubuntu-24.04
-            package: WhatsSIP.deb
           - arch: arm64
             runner: ubuntu-24.04-arm
-            package: WhatsSIP-arm64.deb
     runs-on: ${{ matrix.runner }}
     container: debian:12
     steps:
@@ -208,19 +50,77 @@ jobs:
             make -j2 install-dll install-headers
           )
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
-          version=$(cat VERSION)-3
+          version=$(cat VERSION)-2
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
-          package="dist/${{ matrix.package }}"
-          mv "dist/whatssip_${version}_${{ matrix.arch }}.deb" "$package"
-          test "$(dpkg-deb -f "$package" Architecture)" = "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-native-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  linux-package:
+    needs: linux-native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-native-*
+          path: native
+      - name: Assemble one package
+        run: |
+          set -euo pipefail
+          mkdir dist
+          sh installers/linux/build-universal-deb.sh native/linux-native-amd64/*.deb native/linux-native-arm64/*.deb dist/WhatSIP.deb
+          (cd dist && sha256sum WhatSIP.deb > WhatSIP.deb.sha256)
+          cp install.sh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-package
+          path: dist/
+          if-no-files-found: error
+
+  linux:
+    needs: linux-package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:12
+    timeout-minutes: 40
+    steps:
+      - name: Install test dependencies
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-package
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-native-${{ matrix.arch }}
+          path: native
+      - name: Test the combined package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)-2
+          package=dist/WhatSIP.deb
+          (cd dist && sha256sum -c WhatSIP.deb.sha256)
+          test "$(dpkg-deb -f "$package" Architecture)" = all
           test "$(dpkg-deb -f "$package" Version)" = "$version"
-          test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatsSIP
+          test "$(dpkg-deb -f "$package" Description | head -n 1)" = WhatSIP
           dpkg-deb -c "$package" > /tmp/whatssip-files
           grep -Fq "./usr/share/applications/uk.waller.WhatsSIP.desktop" /tmp/whatssip-files
           grep -Fq "./usr/share/icons/hicolor/128x128/apps/uk.waller.WhatsSIP.png" /tmp/whatssip-files
           python3 -m py_compile installers/linux/firewall.py
           sh -n install.sh
-          dpkg-deb --raw-extract "$package" /tmp/whatssip-legacy
+          dpkg-deb --raw-extract native/*.deb /tmp/whatssip-legacy
           sed -i -e 's/^Package: whatssip$/Package: whatssip-personal/' -e '/^Conflicts:/d' -e '/^Replaces:/d' -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-legacy/DEBIAN/control
           dpkg-deb --root-owner-group --build /tmp/whatssip-legacy /tmp/whatssip-legacy.deb
           sh install.sh install /tmp/whatssip-legacy.deb
@@ -241,7 +141,7 @@ jobs:
           esac
           CURL
           chmod +x /tmp/whatssip-test-bin/curl
-          PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET="${{ matrix.package }}" \
+          PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET=WhatSIP.deb \
             WHATSSIP_TEST_PACKAGE="$(realpath "$package")" sh install.sh install
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
@@ -299,13 +199,6 @@ jobs:
           printf 'yes\n' | sh install.sh uninstall --purge
           test ! -e /var/lib/whatssip
           if getent passwd whatssip || getent group whatssip; then exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-${{ matrix.arch }}
-          path: |
-            dist/*.deb
-            install.sh
-          if-no-files-found: error
 
   linux-firewall:
     strategy:
@@ -356,13 +249,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: linux-${{ matrix.arch }}
+          name: linux-package
           path: /tmp/whatssip-package
       - name: Install and verify the real systemd service
         shell: bash
         run: |
           set -euo pipefail
-          package=$(find /tmp/whatssip-package -type f -name 'WhatsSIP*.deb')
+          package=$(find /tmp/whatssip-package -type f -name WhatSIP.deb)
           python3 - <<'PY' &
           import signal
           import socket
@@ -456,7 +349,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y expect ufw
-          package=$(find /tmp/whatssip-package -type f -name 'WhatsSIP*.deb')
+          package=$(find /tmp/whatssip-package -type f -name WhatSIP.deb)
           setup=$(find /tmp/whatssip-package -type f -name install.sh)
           expect -f - "$setup" "$package" <<'EXPECT'
           set timeout 90
@@ -501,3 +394,40 @@ jobs:
           sudo journalctl --no-pager -u whatssip.service -n 50 || true
           sudo journalctl --no-pager -u fail2ban.service -n 25 || true
           sudo tail -n 40 /var/log/fail2ban.log || true
+
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    needs: [linux, linux-firewall, linux-systemd]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-package
+          path: dist
+      - name: Publish the tested package
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c WhatSIP.deb.sha256)
+          tag="v$(dpkg-deb -f dist/WhatSIP.deb Version)"
+          if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq WhatSIP.deb; then
+            gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatSIP ${tag#v}" \
+            --notes 'One Debian installer for amd64 and 64-bit Raspberry Pi OS (arm64). Install with sudo apt install ./WhatSIP.deb.' \
+            dist/WhatSIP.deb dist/WhatSIP.deb.sha256 dist/install.sh
+          fi
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatSIP.deb
+      - name: Remove retired installer assets
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '
+            .[] | select(.tag_name | test("^v0\\.1\\.(11|12)(-[0-9]+)?$")) | .assets[]
+            | select(.name | test("^(WhatsSIP.*\\.(exe|pkg|deb)(\\.sha256)?|DO-NOT-USE-Windows-layout-test(-script\\.ps1|\\.exe)|install\\.ps1)$"))
+            | .id
+          ' > retired-assets
+          while IFS= read -r id; do
+            gh api --method DELETE "repos/$GH_REPO/releases/assets/$id"
+          done < retired-assets

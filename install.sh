@@ -129,53 +129,21 @@ backup_file() {
   printf '%s\n' "${file:-$default_file}"
 }
 
-configure_automatic_updates() {
-  schedule=/var/lib/whatssip-update-settings/schedule.json
-  if [ ! -x /usr/lib/whatssip/auto-update.py ] || [ ! -d /run/systemd/system ] ||
-    ! run_as_root test -d /var/lib/whatssip-update-settings; then
-    printf 'Install the latest WhatsSIP Debian package to configure scheduled updates.\n' >&2
-    return 0
+# Interactive setup needs a terminal even when standard input is closed.
+if [ "$#" -eq 0 ] && [ ! -t 0 ]; then
+  if ( : < /dev/tty ) 2>/dev/null; then
+    exec < /dev/tty
+  else
+    printf 'Interactive setup requires a terminal. Run sh install.sh install for a direct installation.\n' >&2
+    exit 1
   fi
-  printf '1) Set daily update time\n2) Turn off automatic updates\n0) Back\n'
-  printf 'Choose an option: '
-  IFS= read -r choice || return 0
-  case "$choice" in
-    1)
-      if ! command -v curl >/dev/null || ! run_as_root gh attestation verify --help >/dev/null 2>&1; then
-        printf 'Automatic installation needs curl and a GitHub CLI version with attestation verification.\n' >&2
-        return 0
-      fi
-      printf 'Install time in server local time [03:00]: '
-      IFS= read -r at || return 0
-      at=${at:-03:00}
-      case "$at" in
-        [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;;
-        *) printf 'Enter a time in 24-hour HH:MM format.\n' >&2; return 0 ;;
-      esac
-      if run_as_root runuser -u whatssip -- sh -c '
-        set -eu
-        umask 077
-        temp=$(mktemp "${1%/*}/.schedule-XXXXXX")
-        trap "rm -f -- \"\$temp\"" EXIT
-        printf "\"%s\"\n" "$2" > "$temp"
-        mv -T -- "$temp" "$1"
-      ' sh "$schedule" "$at"; then
-        printf 'Automatic updates are set for %s server time.\n' "$at"
-      fi
-      ;;
-    2)
-      if run_as_root runuser -u whatssip -- rm -f -- "$schedule"; then
-        printf 'Automatic updates are off. An installation already underway will finish.\n'
-      fi
-      ;;
-  esac
-}
+fi
 
 while [ "$#" -eq 0 ]; do
   printf '\nWhatsSIP Setup\n\n'
-  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  5) Automatic updates\n  0) Exit\n\n'
+  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
   printf 'Choose an option: '
-  IFS= read -r choice || exit 0
+  IFS= read -r choice || { printf '\nInput closed; setup cancelled.\n' >&2; exit 1; }
   case "$choice" in
     1) set -- install ;;
     2)
@@ -215,9 +183,9 @@ while [ "$#" -eq 0 ]; do
         *) printf 'Choose 0, 1, 2, or 3.\n' ;;
       esac
       ;;
-    5) configure_automatic_updates ;;
-    0|'') exit 0 ;;
-    *) printf 'Choose 0, 1, 2, 3, 4, or 5.\n' ;;
+    0) exit 0 ;;
+    '') continue ;;
+    *) printf 'Choose 0, 1, 2, 3, or 4.\n' ;;
   esac
 done
 

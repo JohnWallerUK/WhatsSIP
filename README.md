@@ -55,7 +55,7 @@ For a VM that connects to a SIP phone or PBX on your LAN, use bridged networking
 
 ## Debian setup
 
-Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. You can also change the same schedule using **Automatic updates** in the setup script. If the server is off at the scheduled time, the updater waits until the next day. This requires a GitHub CLI version with `gh attestation verify`. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
+Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. You can also change the same schedule using **Automatic updates** in the setup script. If the server is off at the scheduled time, the updater waits until the next day. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
 
 Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
@@ -140,7 +140,7 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 
 ### Install a software update from the Dashboard
 
-Open **Software updates**, select **Check for updates**, then choose **Install update** if a newer release is available. Enter the current admin password. Debian checks the signed package and a rollback copy before installing, then restarts WhatsSIP. This requires a GitHub CLI version with attestation support. Scheduled updates remain optional.
+Open **Software updates**, select **Check for updates**, then choose **Install update** if a newer release is available. Debian checks the signed package and a rollback copy before installing, then restarts WhatsSIP. The Debian package includes the verifier. Scheduled updates remain optional.
 
 ## Connect a SIP device
 

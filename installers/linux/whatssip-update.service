@@ -12,5 +12,6 @@ StateDirectory=whatssip-updater
 StateDirectoryMode=0700
 UMask=0077
 Environment=GH_PROMPT_DISABLED=1
+Environment=XDG_CACHE_HOME=/var/lib/whatssip-updater/cache
 ExecStart=/usr/lib/whatssip/auto-update.py
 TimeoutStartSec=20min

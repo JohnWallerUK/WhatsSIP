@@ -72,7 +72,7 @@ class DebianUpdaterTest(unittest.TestCase):
             def run(*args, **kwargs):
                 if args[0] == "curl":
                     candidate.write_bytes(b"candidate")
-                elif args[:3] == ("gh", "attestation", "verify"):
+                elif args[:3] == (f"/usr/lib/whatssip/{updater.VERIFIER_ARCH}/gh", "attestation", "verify"):
                     raise subprocess.CalledProcessError(1, args)
                 else:
                     self.fail(f"Ran an unexpected command: {args}")

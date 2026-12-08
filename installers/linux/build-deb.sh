@@ -37,6 +37,23 @@ printf '/etc/whatssip/whatssip.conf\n' > "$stage/DEBIAN/conffiles"
 
 notices="$stage/usr/share/doc/whatssip/licenses"
 install -m 0644 LICENSE "$notices/whatssip-gpl-3.0"
+# Verify the pinned upstream archive before packaging the binary and licence.
+gh_version=2.106.1
+case "$arch" in
+  amd64) gh_sha256=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d ;;
+  arm64) gh_sha256=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024 ;;
+  *) printf 'Unsupported architecture for the update verifier: %s\n' "$arch" >&2; exit 1 ;;
+esac
+gh_directory="gh_${gh_version}_linux_$arch"
+gh_archive="$stage/$gh_directory.tar.gz"
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 90 \
+  "https://github.com/cli/cli/releases/download/v$gh_version/$gh_directory.tar.gz" -o "$gh_archive"
+printf '%s  %s\n' "$gh_sha256" "$gh_archive" | sha256sum -c -
+tar -xzf "$gh_archive" -C "$stage" "$gh_directory/bin/gh" "$gh_directory/LICENSE"
+install -Dm0755 "$stage/$gh_directory/bin/gh" "$stage/usr/lib/whatssip/$arch/gh"
+install -m 0644 "$stage/$gh_directory/LICENSE" "$notices/github-cli-mit"
+rm -rf -- "$gh_archive" "$stage/$gh_directory"
+
 install -m 0644 "$sqlcipher_source/LICENSE.md" "$notices/sqlcipher.md"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$notices/go"
 go list -buildvcs=false -tags libsqlite3 -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . |
@@ -59,8 +76,8 @@ Replaces: whatssip-personal
 Version: $version
 Architecture: $arch
 Maintainer: WhatsSIP maintainers
-Depends: adduser, ca-certificates, init-system-helpers, libssl3 | libssl3t64, openssl, python3
-Suggests: ufw, curl, gh
+Depends: adduser, ca-certificates, curl, init-system-helpers, libssl3 | libssl3t64, openssl, python3
+Suggests: ufw
 Section: net
 Priority: optional
 Description: WhatsSIP

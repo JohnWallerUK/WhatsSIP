@@ -312,8 +312,7 @@
       <form class="add" action="/updates/install" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <input type="hidden" name="version" value="{{.AvailableUpdate}}">
-        <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
-        <p class="detail">Installing {{.AvailableUpdate}} requires GitHub CLI with attestation support. WhatsSIP restarts after installation.</p>
+        <p class="detail">WhatsSIP verifies the update to {{.AvailableUpdate}} before installing it, then restarts.</p>
         <button>Install update</button>
       </form>
       {{end}}
@@ -322,7 +321,7 @@
         <input type="hidden" name="token" value="{{.FormToken}}">
         <label class="inline-choice"><input type="checkbox" name="automatic-updates" value="yes" {{if .AutomaticUpdates}}checked{{end}}> Install updates automatically</label>
         <label class="update-time">Daily install time<input type="time" name="update-time" value="{{.AutomaticUpdateTime}}" required></label>
-        <p class="detail">Uses the server’s local time. Verified updates can restart WhatsSIP. Automatic installation requires a GitHub CLI version with attestation support.</p>
+        <p class="detail">Uses the server’s local time. Verified updates can restart WhatsSIP.</p>
         <button>Save update settings</button>
       </form>
       {{end}}

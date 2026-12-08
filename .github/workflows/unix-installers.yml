@@ -522,7 +522,7 @@ jobs:
         run: |
           set -euo pipefail
           package=/tmp/whatssip-package/WhatsSIP.deb
-          gh attestation verify --help >/dev/null
+          "/usr/lib/whatssip/$(dpkg --print-architecture)/gh" attestation verify --help >/dev/null
           systemctl is-enabled --quiet whatssip-update.timer
           sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
           dpkg-deb --raw-extract "$package" /tmp/whatssip-update-fixture
@@ -649,7 +649,8 @@ jobs:
         run: |
           set -euo pipefail
           install -m 0644 "$BUNDLE_PATH" dist/WhatsSIP.deb.sigstore.json
-          env -u GH_TOKEN -u GITHUB_TOKEN gh attestation verify dist/WhatsSIP.deb \
+          dpkg-deb -x dist/WhatsSIP.deb /tmp/whatssip-verifier
+          env -u GH_TOKEN -u GITHUB_TOKEN /tmp/whatssip-verifier/usr/lib/whatssip/amd64/gh attestation verify dist/WhatsSIP.deb \
             --bundle dist/WhatsSIP.deb.sigstore.json --repo "$GH_REPO" \
             --signer-workflow "$GH_REPO/.github/workflows/unix-installers.yml" \
             --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners

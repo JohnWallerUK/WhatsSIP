@@ -45,8 +45,15 @@ func TestDashboardInstallButtonAfterNewerRelease(t *testing.T) {
 			if err := dashboardTemplate.Execute(&html, view); err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(html.String(), `action="/updates/install"`) != (tag != "") {
+			_, form, found := strings.Cut(html.String(), `action="/updates/install"`)
+			if found != (tag != "") {
 				t.Fatal("unexpected install update button")
+			}
+			if found {
+				form, _, _ = strings.Cut(form, "</form>")
+				if !strings.Contains(form, `name="token"`) || strings.Contains(form, `type="password"`) {
+					t.Fatal("install update requires the form token without a password prompt")
+				}
 			}
 		})
 	}

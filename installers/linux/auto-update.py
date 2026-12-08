@@ -30,6 +30,7 @@ MAX_PACKAGE = 100 * 1024 * 1024
 MAX_METADATA = 2 * 1024 * 1024
 FILENAME = "WhatsSIP.deb"
 BUNDLE = FILENAME + ".sigstore.json"
+VERIFIER_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}.get(os.uname().machine)
 TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9]+)?$")
 
 
@@ -71,7 +72,10 @@ def download_package(release, destination):
     bundle = destination.with_suffix(".sigstore.json")
     download(f"{url}/{filename}", MAX_PACKAGE, destination)
     download(f"{url}/{bundle_name}", MAX_METADATA, bundle)
-    run("gh", "attestation", "verify", str(destination), "--repo", REPO,
+    if VERIFIER_ARCH is None:
+        raise RuntimeError("The update verifier is unavailable on this architecture.")
+    verifier = f"/usr/lib/whatssip/{VERIFIER_ARCH}/gh"
+    run(verifier, "attestation", "verify", str(destination), "--repo", REPO,
         "--bundle", str(bundle),
         "--signer-workflow", WORKFLOW, "--source-ref", "refs/heads/main",
         "--deny-self-hosted-runners")

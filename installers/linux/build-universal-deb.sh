@@ -22,6 +22,7 @@ sed 's/^Architecture: amd64$/Architecture: arm64/' "$base/DEBIAN/control" |
   cmp - "$other/DEBIAN/control"
 
 lib=usr/lib/whatssip
+cp -a "$other/$lib/arm64" "$base/$lib/"
 for arch in amd64 arm64; do
   install -d "$base/$lib/$arch"
   for file in whatssip libsqlite3.so libsqlite3.so.0; do

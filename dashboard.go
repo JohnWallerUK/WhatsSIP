@@ -14,7 +14,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -750,10 +749,6 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			http.NotFound(w, r)
 			return
 		}
-		if !passwords.snapshot().matchesAdmin(r.PostForm.Get("password")) {
-			render(w, r, http.StatusUnauthorized, "The current admin password is incorrect.", false)
-			return
-		}
 		message, latest, err := dashboardUpdateStatus(r.Context(), appVersion)
 		if err != nil {
 			render(w, r, http.StatusBadGateway, "Could not confirm the latest WhatsSIP release. Try again later.", false)
@@ -763,10 +758,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			renderDashboard(w, r, http.StatusConflict, message, false, latest)
 			return
 		}
-		if err := exec.CommandContext(r.Context(), "gh", "attestation", "verify", "--help").Run(); err != nil {
-			renderDashboard(w, r, http.StatusServiceUnavailable, "Install a GitHub CLI version with attestation support, or upgrade using the Debian installer.", false, latest)
-			return
-		}
+
 		if err := saveAdminFile(manualUpdatePath, latest); err != nil {
 			renderDashboard(w, r, http.StatusInternalServerError, "Could not schedule the update. Try again later.", false, latest)
 			return

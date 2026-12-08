@@ -64,8 +64,8 @@ check_ufw() {
 
   status=$(run_as_root env LC_ALL=C ufw status 2>/dev/null || true)
   case "$status" in
-    'Status: active'*) printf 'UFW is active. WhatSIP will manage SIP and RTP firewall rules.\n' ;;
-    'Status: inactive'*) printf 'UFW is installed and inactive. WhatSIP manages SIP and RTP rules when UFW is active.\n' ;;
+    'Status: active'*) printf 'UFW is active. WhatsSIP will manage SIP and RTP firewall rules.\n' ;;
+    'Status: inactive'*) printf 'UFW is installed and inactive. WhatsSIP manages SIP and RTP rules when UFW is active.\n' ;;
     *) printf 'UFW is installed. Its status could not be checked.\n' ;;
   esac
 }
@@ -133,7 +133,7 @@ configure_automatic_updates() {
   schedule=/var/lib/whatssip-update-settings/schedule.json
   if [ ! -x /usr/lib/whatssip/auto-update.py ] || [ ! -d /run/systemd/system ] ||
     ! run_as_root test -d /var/lib/whatssip-update-settings; then
-    printf 'Install the latest WhatSIP Debian package to configure scheduled updates.\n' >&2
+    printf 'Install the latest WhatsSIP Debian package to configure scheduled updates.\n' >&2
     return 0
   fi
   printf '1) Set daily update time\n2) Turn off automatic updates\n0) Back\n'
@@ -291,7 +291,7 @@ case "${1:-}" in
     dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); ip=p.get("adminLan"); print("https://%s:%d/" % (ip, p["webPort"]) if ip else "http://127.0.0.1:%d/" % p["webPort"])' 2>/dev/null || true)
     case "$dashboard" in
       https://*)
-        printf 'Open the WhatSIP Dashboard from a device that can reach this server.\n'
+        printf 'Open the WhatsSIP Dashboard from a device that can reach this server.\n'
         printf '  %s\n' "$dashboard"
         printf 'Use this address from another device if your Linux server is headless.\n'
         ;;

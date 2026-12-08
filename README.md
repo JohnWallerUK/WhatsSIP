@@ -18,6 +18,16 @@ If WhatsSIP is useful to you, a donation helps fund development, installer maint
 
 Install or upgrade on a Debian PC (`amd64`) or a Raspberry Pi running 64-bit Raspberry Pi OS (`arm64`).
 
+On a fresh or minimal Debian installation (including Proxmox LXC), install the download prerequisites first if they are missing:
+
+```sh
+sudo apt update && sudo apt install -y curl ca-certificates
+```
+
+If you are already logged in as root, omit `sudo` from both commands.
+
+Then run the installer:
+
 ```sh
 curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```

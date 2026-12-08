@@ -212,7 +212,7 @@ def main():
         release = json.loads(download(f"{API}/releases/latest", MAX_METADATA))
         tag = release["tag_name"]
         if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
-            raise RuntimeError("No stable WhatSIP release is available.")
+            raise RuntimeError("No stable WhatsSIP release is available.")
         published = tag.removeprefix("v")
         if subprocess.run(("dpkg", "--compare-versions", published, "le", current), check=False).returncode == 0:
             return

@@ -47,17 +47,19 @@ func (p *adminPasswords) sipDeviceStatuses(shared *registrar) []sipDeviceStatus 
 		if !exists {
 			continue
 		}
-		target, active := route.target()
+		target, state := route.registrationStatus()
 		if target.User == "" {
 			continue
 		}
-		state := "Waiting for registration"
-		if active {
-			state = "Registered"
-			rows[i].State = "Registered"
-		} else if rows[i].State != "Registered" {
+		switch {
+		case state == "Registered":
+			rows[i].State = state
+		case state == "Waiting for registration" && rows[i].State != "Registered":
+			rows[i].State = state
+		case state == "Disabled" && rows[i].State == "No SIP extension assigned":
 			rows[i].State = state
 		}
+
 		rows[i].Extensions = append(rows[i].Extensions, sipExtensionStatus{User: target.User, State: state})
 	}
 	for i := range rows {

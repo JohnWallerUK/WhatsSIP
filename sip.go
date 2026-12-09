@@ -32,6 +32,7 @@ type registrar struct {
 	nonceExpiry              time.Time
 	address                  netip.AddrPort
 	bindingExpiry            time.Time
+	disabled                 bool
 }
 
 func (r *registrar) permitsPeer(addr netip.Addr) bool {
@@ -90,10 +91,21 @@ func (p *sipDialogPeers) middleware(next sipgo.RequestHandler) sipgo.RequestHand
 	}
 }
 
-func (r *registrar) target() (sip.Uri, bool) {
+func (r *registrar) registrationStatus() (sip.Uri, string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return sip.Uri{User: r.user, Host: r.peer.String(), Port: int(r.address.Port())}, r.peer.IsValid() && time.Now().Before(r.bindingExpiry)
+	target := sip.Uri{User: r.user, Host: r.peer.String(), Port: int(r.address.Port())}
+	if r.disabled {
+		return target, "Disabled"
+	}
+	if r.peer.IsValid() && time.Now().Before(r.bindingExpiry) {
+		return target, "Registered"
+	}
+	return target, "Waiting for registration"
+}
+func (r *registrar) target() (sip.Uri, bool) {
+	target, state := r.registrationStatus()
+	return target, state == "Registered"
 }
 
 func sipDigestAlgorithm(protocol string) string {
@@ -117,6 +129,10 @@ func (r *registrar) register(req *sip.Request, tx sip.ServerTransaction) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.disabled {
+		reply(403, "Shared SIP line disabled")
+		return
+	}
 	if req.To() == nil || req.To().Address.User != r.user {
 		r.note("REGISTER address does not match extension")
 		reply(403, "Forbidden")

@@ -33,6 +33,9 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := settings.setSharedLineEnabled(ctx, &registrar{}, false); err != nil {
+		t.Fatal(err)
+	}
 	if err := settings.setAllowAll(ctx, true); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +145,9 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	restoredValues := restored.snapshot()
+	if !restoredValues.SharedSIPDisabled {
+		t.Fatal("shared SIP line preference was not restored")
+	}
 	if !restoredValues.HTTPDisabled {
 		t.Fatal("HTTPS-only access preference was not restored")
 	}

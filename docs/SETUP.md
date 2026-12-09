@@ -66,6 +66,8 @@ Choose one of these options.
 
 Use the matching SIP credentials on your phone. Dedicated SIP credentials allow each linked WhatsApp account to have its own registration and route.
 
+The **SIP devices** page also lets you disable the shared SIP extension. Dedicated SIP accounts keep working; re-enable the shared line and register it again if needed.
+
 ## 6. Configure a desk phone or softphone
 
 New Debian installations use standard SIP over UDP and RTP by default. For a first test, use the following settings. Replace the example values with the server address, port, and credentials shown in your own Dashboard.

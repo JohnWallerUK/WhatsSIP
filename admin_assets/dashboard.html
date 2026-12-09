@@ -199,10 +199,11 @@
           </div>
         </div>
         {{if $.CanAddAccount}}<details class="account-sip" {{if not .CanSetSIP}}hidden{{end}}>
-          <summary>SIP settings <span class="account-sip-status">{{if .SIPUser}}{{.SIPUser}} · {{.SIP}}{{else}}Shared line{{end}}</span></summary>
+          <summary>SIP settings <span class="account-sip-status">{{if .SIPUser}}{{.SIPUser}} · {{.SIP}}{{else}}Shared line{{if eq .SIP "Disabled"}} · Disabled{{end}}{{end}}</span></summary>
           <form action="/account-sip" method="post">
             <input type="hidden" name="token" value="{{$.FormToken}}">
             <input type="hidden" name="id" value="{{.ID}}">
+            {{if not $.SharedLineEnabled}}<p class="detail">The shared SIP line is currently disabled. Dedicated SIP accounts can still register.</p>{{end}}
             <p class="detail">Use a unique SIP username and password for this account. To move an existing SIP login to a different device, keep the username and leave both SIP password fields blank.</p>
             {{if or $.AdditionalSIPPeers .AccountSIPPeer}}
             <label>SIP device address
@@ -280,6 +281,10 @@
     {{if .SIPAddress}}
     <details class="panel settings-view" id="sip-setup" data-dashboard-view="sip-setup" data-title="SIP devices" data-description="Set up your phone, softphone or PBX.">
       <summary class="password-summary"><h2>Set up a SIP device</h2></summary>
+      {{if .SIPExtension}}<div class="shared-line-setting overview-row">
+        <div class="overview-row-details"><h2>Shared SIP line</h2><p class="detail">Extension {{.SIPExtension}} · <strong id="shared-line-status">{{if .SharedLineEnabled}}Enabled{{else}}Disabled{{end}}</strong></p><p class="detail">Turning off the shared line prevents new SIP registrations and calls using it. Accounts with dedicated SIP credentials are unaffected. Calls already in progress may finish.</p></div>
+        <form action="/shared-line" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button id="shared-line-toggle" name="enabled" value="{{if .SharedLineEnabled}}no{{else}}yes{{end}}" class="{{if .SharedLineEnabled}}danger{{end}}">{{if .SharedLineEnabled}}Disable shared line{{else}}Enable shared line{{end}}</button></form>
+      </div>{{end}}
       <h2>Configured SIP devices</h2>
       <p class="detail">See the approved phone or PBX addresses, assigned extensions and live registration status. A device must register its assigned extension before it can receive calls.</p>
       {{if .SIPDeviceStatuses}}
@@ -435,7 +440,7 @@
     </details>
     <details class="panel settings-view" id="backup" data-dashboard-view="backup" data-title="Backup and restore" data-description="Keep your accounts and settings safe." {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>
-      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, global and per-account caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>
+      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, global and per-account caller lists, Do Not Disturb settings, shared SIP line preference and ports. Keep the backup passphrase separately.</p>
       {{if not .BackupOverTLS}}
       <p class="detail">The downloaded file is encrypted. Over HTTP your admin password and backup passphrase travel unencrypted. Use HTTPS if anyone else can monitor the connection.</p>
       {{end}}

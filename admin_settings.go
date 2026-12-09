@@ -27,6 +27,7 @@ type passwordValues struct {
 	DND                   map[string]dndSchedule       `json:",omitempty"`
 	DNDHistory            map[string][]dndHistoryEntry `json:",omitempty"`
 	Ports                 servicePorts
+	SharedSIPDisabled     bool   `json:",omitempty"`
 	HTTPDisabled          bool   `json:",omitempty"`
 	SIPTransport          string `json:",omitempty"`
 	OutgoingCalls         bool   `json:",omitempty"`
@@ -161,6 +162,7 @@ func (p *adminPasswords) changePassword(current, replacement, confirmation, sipU
 
 func (r *registrar) applyPassword(values passwordValues) {
 	r.user = values.SIPUser
+	r.disabled = values.SharedSIPDisabled
 	r.password = ""
 	r.sip256, r.sipMD5 = values.SIP256, values.SIPMD5
 	r.address = netip.AddrPort{}

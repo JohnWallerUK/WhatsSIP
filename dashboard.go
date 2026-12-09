@@ -117,6 +117,7 @@ type dashboardView struct {
 	ManagedSIPDevices     bool
 	AdditionalSIPPeerText string
 	SIPExtension          string
+	SharedLineEnabled     bool
 	Message               string
 	Failed                bool
 	PasswordChanged       bool
@@ -144,7 +145,7 @@ func dashboardSection(path, dndID string) string {
 		return "dnd-all"
 	case "/outgoing":
 		return "outgoing"
-	case "/sip-devices":
+	case "/sip-devices", "/shared-line":
 		return "sip-setup"
 	case "/password":
 		return "passwords"
@@ -194,8 +195,9 @@ func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
 	}
 	p.mu.Unlock()
 	if registry != nil {
-		if target, active := registry.target(); active {
-			snapshot.SIP = "Registered"
+		target, state := registry.registrationStatus()
+		snapshot.SIP = state
+		if state == "Registered" {
 			snapshot.SIPUser = target.User
 		}
 	}
@@ -230,6 +232,9 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			route, user := passwords.accountRoute(pair.sipIdentity(), registry)
 			status := pair.statusSnapshot(route)
 			status.SIPUser = user
+			if user != "" && status.SIP == "Waiting for registration" && !status.Hidden && overview.SIP == "Disabled" {
+				overview.SIP = "Waiting for registration"
+			}
 			if user != "" && status.SIP == "Registered" && !status.Hidden {
 				registeredUsers = append(registeredUsers, user)
 			}
@@ -300,6 +305,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		view.BackupOpen = r.URL.Path == "/backup" || r.URL.Path == "/restore"
 		settings := passwords.snapshot()
 		view.AllowAll = settings.AllowAllCalls
+		view.SharedLineEnabled = !settings.SharedSIPDisabled
 		view.OutgoingCalls = settings.OutgoingCalls
 		view.OutgoingRegion = settings.OutgoingRegion
 		view.DiallingRegions = diallingRegions()
@@ -484,11 +490,12 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		rows, overview := listStatus()
 		_ = json.NewEncoder(w).Encode(struct {
 			liveStatus
-			Accounts       []accountStatus
-			DNDOverview    string
-			LinkedAccounts int
-			SIPDevices     []sipDeviceStatus
-		}{overview, rows, dndOverview(passwords.snapshot().DND[allAccountsDND], rows, time.Now()), linkedAccountCount(rows), passwords.sipDeviceStatuses(registry)})
+			Accounts          []accountStatus
+			DNDOverview       string
+			LinkedAccounts    int
+			SIPDevices        []sipDeviceStatus
+			SharedLineEnabled bool
+		}{overview, rows, dndOverview(passwords.snapshot().DND[allAccountsDND], rows, time.Now()), linkedAccountCount(rows), passwords.sipDeviceStatuses(registry), !passwords.snapshot().SharedSIPDisabled})
 	})
 	assets, _ := fs.Sub(dashboardFiles, "admin_assets")
 	for _, filename := range []string{"dashboard.css", "dashboard.js", "setup.js", "login-cartoon.webp", "login-christmas.webp"} {
@@ -937,6 +944,26 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		}
 		render(w, r, http.StatusAccepted, "Restarting WhatsSIP. Sign in again when the page returns.", false)
 		time.AfterFunc(400*time.Millisecond, p.restart)
+	})
+	mux.HandleFunc("POST /shared-line", func(w http.ResponseWriter, r *http.Request) {
+		if registry == nil {
+			http.NotFound(w, r)
+			return
+		}
+		enabled := r.PostForm.Get("enabled")
+		if enabled != "yes" && enabled != "no" {
+			render(w, r, 400, "Choose whether the shared SIP line is enabled.", false)
+			return
+		}
+		if err := passwords.setSharedLineEnabled(r.Context(), registry, enabled == "yes"); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		message := "Shared SIP line disabled. Dedicated SIP accounts are unchanged."
+		if enabled == "yes" {
+			message = "Shared SIP line enabled. Register the shared extension on your SIP device."
+		}
+		render(w, r, 200, message, false)
 	})
 	mux.HandleFunc("POST /sip-devices", func(w http.ResponseWriter, r *http.Request) {
 		if !connection.canConfigureSIP() || !connection.address.IsValid() || p.restart == nil {

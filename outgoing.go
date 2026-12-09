@@ -186,7 +186,7 @@ func (o *outgoingCalls) consumeChallenge(nonce string, peer netip.Addr, callID, 
 func (r *registrar) authenticatedInvite(peer netip.Addr, algorithm, uri string, c *digest.Credentials) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if peer != r.peer || !time.Now().Before(r.bindingExpiry) ||
+	if r.disabled || peer != r.peer || !time.Now().Before(r.bindingExpiry) ||
 		c.Username != r.user || c.Realm != sipRealm || c.URI != uri ||
 		!strings.EqualFold(suppliedAlgorithmName(c), algorithm) || c.QOP != "auth" || c.Nc < 1 || c.Cnonce == "" {
 		return false
@@ -214,7 +214,7 @@ func (p *adminPasswords) outgoingRegistrar(username string, shared *registrar) *
 	}
 	shared.mu.Lock()
 	defer shared.mu.Unlock()
-	if username == shared.user {
+	if username == shared.user && !shared.disabled {
 		return shared
 	}
 	return nil

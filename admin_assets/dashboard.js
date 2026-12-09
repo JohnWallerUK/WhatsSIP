@@ -14,6 +14,8 @@ const overviewAccounts = new Map(Array.from(document.querySelectorAll("[data-ove
 const overviewSIP = document.getElementById("overview-sip-state");
 const overviewDND = document.getElementById("overview-dnd-state");
 const linkedCount = document.getElementById("overview-linked-count");
+const sharedLineStatus = document.getElementById("shared-line-status");
+const sharedLineToggle = document.getElementById("shared-line-toggle");
 const sipDeviceRows = new Map(Array.from(document.querySelectorAll("[data-sip-device]"), row => [row.dataset.sipDevice,row]));
 const accounts = new Map(Array.from(document.querySelectorAll("[data-account]"), (row) => [
   Number(row.dataset.account),
@@ -37,6 +39,12 @@ async function refreshStatus() {
       showState(whatsapp, status.WhatsApp);
       showState(sip, status.SIP);
       if (overviewSIP) showState(overviewSIP, status.SIP);
+      if (sharedLineStatus && sharedLineToggle && typeof status.SharedLineEnabled === "boolean") {
+        sharedLineStatus.textContent = status.SharedLineEnabled ? "Enabled" : "Disabled";
+        sharedLineToggle.value = status.SharedLineEnabled ? "no" : "yes";
+        sharedLineToggle.textContent = status.SharedLineEnabled ? "Disable shared line" : "Enable shared line";
+        sharedLineToggle.classList.toggle("danger",status.SharedLineEnabled);
+      }
       if (overviewDND) showState(overviewDND, status.DNDOverview);
       if (linkedCount) linkedCount.textContent = status.LinkedAccounts + (status.LinkedAccounts === 1 ? " linked account" : " linked accounts");
       if (sipUsers) {
@@ -95,7 +103,7 @@ async function refreshStatus() {
         if (sipSettings) {
           sipSettings.hidden = !account.CanSetSIP;
           sipSettings.querySelector(".account-sip-status").textContent =
-            account.SIPUser ? account.SIPUser + " · " + account.SIP : "Shared line";
+            account.SIPUser ? account.SIPUser + " · " + account.SIP : "Shared line" + (account.SIP === "Disabled" ? " · Disabled" : "");
           sipSettings.querySelector(".use-shared").hidden = !account.SIPUser;
         }
         const qrBox = row.querySelector(".qr-box");
@@ -118,6 +126,11 @@ async function refreshStatus() {
 }
 
 document.addEventListener("submit", (event) => {
+  if (event.target.matches('form[action="/shared-line"]') && event.submitter?.value === "no" &&
+      !window.confirm("Disable the shared SIP line? Accounts using it will stop receiving and making new SIP calls.")) {
+    event.preventDefault();
+    return;
+  }
   if (event.target.id === "restart-form" && !window.confirm("Restart WhatsSIP? Active calls will end and you will need to sign in again.")) {
     event.preventDefault();
     return;

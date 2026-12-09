@@ -391,6 +391,9 @@ jobs:
                   raise AssertionError("Dashboard accepted a second password setup")
               credentials = urlencode({"token": token, "password": password}).encode()
               assert b"SIP device or PBX IP address" in client.open(endpoint + "/login", credentials).read()
+          # Setup and the HTTP/HTTPS checks consume the five-attempt burst.
+          # Allow two attempts to refill before checking rejection and recovery.
+          time.sleep(24)
           invalid = urlencode({"token": token, "password": password + "-wrong"}).encode()
           try:
               browser.open(base + "/login", invalid).close()

@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -77,7 +78,10 @@ func testAdminAccess(t *testing.T, mode string) {
 	callers := &allowedCallers{path: filepath.Join(directory, "allowlist.json"), blocked: &allowedCallers{path: filepath.Join(directory, "blocklist.json")}}
 	registry := &registrar{user: "6001", bindingExpiry: time.Now().Add(time.Minute)}
 	requireCert := mode == "https-mtls"
-	service := httptest.NewUnstartedServer(pair.dashboardHandler(passwords, callers, registry, nil, dashboardConnection{mode: mode, certificates: directory, ports: servicePorts{Web: 8443, SIP: 5060}, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp", backup: &backupManager{db: db, state: filepath.Join(directory, "session.db"), config: directory, key: strings.Repeat("a1", 32), user: "6001"}}))
+	var loginElapsed atomic.Int64
+	loginStart := time.Now()
+	loginNow := func() time.Time { return loginStart.Add(time.Duration(loginElapsed.Load())) }
+	service := httptest.NewUnstartedServer(pair.dashboardHandlerWithLoginClock(passwords, callers, registry, nil, dashboardConnection{mode: mode, certificates: directory, ports: servicePorts{Web: 8443, SIP: 5060}, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp", backup: &backupManager{db: db, state: filepath.Join(directory, "session.db"), config: directory, key: strings.Repeat("a1", 32), user: "6001"}}, loginNow))
 	switch mode {
 	case "https-mtls":
 		service.TLS = &tls.Config{MinVersion: tls.VersionTLS12, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots}
@@ -121,8 +125,12 @@ func testAdminAccess(t *testing.T, mode string) {
 	if len(token) != 2 {
 		t.Fatal("sign-in form has no token")
 	}
+	advanceLoginClock := false
 	post := func(path string, fields url.Values, want int) []byte {
 		t.Helper()
+		if path == "/login" && advanceLoginClock {
+			loginElapsed.Add(int64(12 * time.Second))
+		}
 		if !fields.Has("token") {
 			fields.Set("token", string(token[1]))
 		}
@@ -144,7 +152,11 @@ func testAdminAccess(t *testing.T, mode string) {
 		}
 		return body
 	}
-	post("/login", url.Values{"password": {"incorrect"}}, 401)
+	for range 5 {
+		post("/login", url.Values{"password": {"incorrect"}}, http.StatusUnauthorized)
+	}
+	post("/login", url.Values{"password": {password}}, http.StatusTooManyRequests)
+	advanceLoginClock = true
 	if mode == "http" {
 		post("/backup", url.Values{}, 401)
 	}

@@ -16,6 +16,7 @@
   <aside class="dashboard-sidebar"><nav aria-label="Dashboard">
     <div class="nav-label">Overview</div>
     <a href="#overview" aria-current="location"><span aria-hidden="true">⌂</span> Dashboard</a>
+    <div class="nav-label">Calls &amp; accounts</div>
     <a href="#callers"><span aria-hidden="true">☎</span> Call forwarding</a>
     <a href="#pairing"><span aria-hidden="true">◉</span> WhatsApp accounts</a>
     <a href="#outgoing"><span aria-hidden="true">↗</span> Outgoing calls</a>
@@ -24,27 +25,46 @@
     {{if .SIPAddress}}<a href="#sip-setup"><span aria-hidden="true">▣</span> SIP devices</a>{{end}}
     <a href="#passwords"><span aria-hidden="true">⚿</span> Passwords</a>
     <a href="#connection"><span aria-hidden="true">⚙</span> Connection &amp; ports</a>
-    {{if .CanBackup}}<a href="#updates"><span aria-hidden="true">↻</span> Updates</a>
+    {{if .CanBackup}}<a href="#updates"><span aria-hidden="true">↻</span> Software updates</a>
     <a href="#backup"><span aria-hidden="true">▤</span> Backup &amp; restore</a>{{end}}
   </nav></aside>
   {{end}}
-  <main class="wrapper dashboard-main" id="overview">
+  <main class="wrapper dashboard-main" id="overview" data-initial-view="{{.InitialView}}">
     {{if .PasswordChanged}}
     <section class="panel"><h1>Password updated</h1><p>{{.Message}}</p><a class="button" href="/">Back to dashboard</a></section>
     {{else if .NextAddress}}
     <section class="panel"><h1>Restarting WhatsSIP</h1><p>{{.Message}}</p><a class="button" href="{{.NextAddress}}">{{.NextAddress}}</a></section>
     {{else}}
     <section class="intro">
-      <div><h1>WhatsSIP dashboard</h1><p class="detail">Manage your WhatsApp calls and SIP devices.</p></div><div class="intro-aside"><span class="detail version">WhatsSIP v{{.Version}}</span></div>
+      <div><h1 id="dashboard-heading">WhatsSIP dashboard</h1><p id="dashboard-description" class="detail">Everything you need to manage your WhatsApp calls.</p></div><div class="intro-aside"><span class="detail version">WhatsSIP v{{.Version}}</span></div>
     </section>
     {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
-    <div class="status-grid" aria-live="polite">
-      <section class="status-card"><h2>WhatsApp</h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p></section>
-      <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span id="registered-sip-users" {{if not .Status.RegisteredSIPUsers}}hidden{{end}}>{{.Status.RegisteredSIPUsers}}</span><div>{{.SIPMode}}</div>{{if .SIPAddress}}<p><a href="#sip-setup">SIP server {{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}}</a>{{if .SIPNetworkAddress}} <small>Network setup required</small>{{end}}</p>{{end}}{{end}}</section>
-      <section class="status-card"><h2>Call policy</h2><p class="count">{{if .AllowAll}}Allow all{{else}}Allow list{{end}}</p><span>{{if .AllowAll}}{{len .Blocked}} blocked{{else}}{{len .Callers}} allowed{{end}}</span></section>
+    <div id="dashboard-overview" data-dashboard-view="overview" data-title="WhatsSIP dashboard" data-description="Everything you need to manage your WhatsApp calls.">
+      <div class="status-grid" aria-live="polite">
+        <section class="status-card"><h2>WhatsApp <span aria-hidden="true">◉</span></h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p><span id="overview-linked-count">{{linkedAccountCount .Accounts}}{{if eq (linkedAccountCount .Accounts) 1}} linked account{{else}} linked accounts{{end}}</span><a class="status-link" href="#pairing">Manage accounts <span aria-hidden="true">›</span></a></section>
+        <section class="status-card"><h2>SIP phones <span aria-hidden="true">☎</span></h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p><span id="registered-sip-users"{{if not .Status.RegisteredSIPUsers}} hidden{{end}}>{{.Status.RegisteredSIPUsers}}</span>{{if .SIPMode}}<div>{{.SIPMode}}</div>{{end}}{{if .SIPAddress}}<a class="status-link" href="#sip-setup">Manage SIP devices <span aria-hidden="true">›</span></a>{{end}}</section>
+        <section class="status-card"><h2>Call forwarding <span aria-hidden="true">↗</span></h2><p class="count">{{if or .AllowListWarning .BlockWarning}}Needs attention{{else if .AllowAll}}Allow all{{else}}Allow list only{{end}}</p><span>{{if or .AllowListWarning .BlockWarning}}Caller list needs attention{{else if .AllowAll}}{{len .Blocked}} blocked{{else}}{{len .Callers}} allowed{{end}}</span><a class="status-link" href="#callers">Manage call forwarding <span aria-hidden="true">›</span></a></section>
+      </div>
+      <div class="overview-columns">
+        <section class="panel overview-panel"><div class="section-head"><div><h2>Accounts and devices</h2><p>See what's ready to receive calls.</p></div><a class="button logout" href="#pairing">Manage</a></div>
+          {{range .Accounts}}<div class="overview-row" data-overview-account="{{.Number}}"{{if .Hidden}} hidden{{end}}><span class="overview-avatar" aria-hidden="true">☎</span><div class="overview-row-details"><strong>WhatsApp account {{.Number}}</strong><p class="detail overview-account-name">{{.Name}}</p></div><span class="overview-badge overview-account-state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</span></div>{{else}}<p class="detail">No linked WhatsApp accounts.</p>{{end}}
+          <div class="overview-row"><span class="overview-avatar sip-avatar" aria-hidden="true">▣</span><div class="overview-row-details"><strong>SIP registration</strong>{{if .SIPAddress}}<p class="detail">{{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}} · {{.SIPMode}}{{if .SIPNetworkAddress}} · Network setup required{{end}}</p>{{end}}</div><span id="overview-sip-state" class="overview-badge" data-state="{{.Status.SIP}}">{{.Status.SIP}}</span></div>
+        </section>
+        <section class="panel overview-panel"><div class="section-head"><div><h2>Call forwarding</h2><p>Choose who can ring your phones.</p></div><a class="button logout" href="#callers">Manage</a></div>
+          <div class="overview-row"><div class="overview-row-details"><strong>{{if or .AllowListWarning .BlockWarning}}Call forwarding needs attention{{else if .AllowAll}}Allow all except blocked callers{{else}}Allow list only{{end}}</strong><p class="detail">{{if or .AllowListWarning .BlockWarning}}Correct the saved caller lists to resume forwarding.{{else if .AllowAll}}Anyone can ring unless blocked.{{else}}Only approved callers can ring your SIP phones.{{end}}</p></div><span class="overview-badge gold">{{if .AllowAll}}{{len .Blocked}} blocked{{else}}{{len .Callers}} allowed{{end}}</span></div>
+          <a class="overview-row overview-dnd" href="#dnd-all"><div class="overview-row-details"><strong>Do Not Disturb</strong><p class="detail">Manage quiet hours for your accounts.</p></div><span id="overview-dnd-state" class="overview-badge" data-state="{{.DNDOverview}}">{{.DNDOverview}}</span><span aria-hidden="true">›</span></a>
+        </section>
+      </div>
+      <section class="panel overview-panel overview-quick"><div class="section-head"><div><h2>What would you like to do?</h2><p class="detail">Go straight to the settings you need.</p></div><a class="setup-guide-link" href="https://github.com/JohnWallerUK/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">SIP device setup guide ↗</a></div><div class="overview-quick-grid">
+        <a href="#add-caller"><span aria-hidden="true" class="quick-icon">＋</span><span><strong>Add a caller</strong><small>Allow someone to ring</small></span><b aria-hidden="true">›</b></a>
+        <a href="#pairing"><span aria-hidden="true" class="quick-icon">◉</span><span><strong>Link WhatsApp</strong><small>Manage your accounts</small></span><b aria-hidden="true">›</b></a>
+        {{if .SIPAddress}}<a href="#sip-setup"><span aria-hidden="true" class="quick-icon">☎</span><span><strong>Set up a SIP phone</strong><small>Connect a phone or PBX</small></span><b aria-hidden="true">›</b></a>{{end}}
+        <a href="#outgoing"><span aria-hidden="true" class="quick-icon">↗</span><span><strong>Outgoing calls</strong><small>Call WhatsApp from SIP</small></span><b aria-hidden="true">›</b></a>
+        {{if .CanBackup}}<a href="#updates"><span aria-hidden="true" class="quick-icon">↻</span><span><strong>Software updates</strong><small>Check for a new version</small></span><b aria-hidden="true">›</b></a>
+        <a href="#backup"><span aria-hidden="true" class="quick-icon">▤</span><span><strong>Backup &amp; restore</strong><small>Keep your settings safe</small></span><b aria-hidden="true">›</b></a>{{end}}
+      </div></section>
     </div>
-    <div class="dashboard-columns"><div class="dashboard-column">
-    <section class="panel" id="callers">
+    <section class="panel settings-view" id="callers" data-dashboard-view="callers" data-title="Call forwarding" data-description="Choose who can ring your phones.">
       <div class="section-head"><div><h2>Call forwarding</h2><p>The block list takes priority. For group calls, the rules apply to the person who starts the call.</p></div></div>
       <form action="/call-policy" method="post" class="add">
         <input type="hidden" name="token" value="{{.FormToken}}">
@@ -122,7 +142,7 @@
       </form>
       </details>
     </section>
-    <details class="panel" id="dnd-all">
+    <details class="panel settings-view" id="dnd-all" data-dashboard-view="dnd-all" data-title="Do Not Disturb" data-description="Choose when your phones should stay quiet.">
       <summary class="password-summary"><h2>Do Not Disturb for all accounts</h2></summary>
       <p class="detail">These rules apply to every linked account. You can also set quiet hours for individual accounts. Important callers can still ring your handsets.</p>
       <form action="/dnd" method="post">
@@ -131,8 +151,7 @@
         {{template "dndFields" .GlobalDND}}
       </form>
     </details>
-    </div><div class="dashboard-column">
-    <section class="panel" id="pairing">
+    <section class="panel settings-view" id="pairing" data-dashboard-view="pairing" data-title="WhatsApp accounts" data-description="Manage linked accounts and their SIP settings.">
       <div class="section-head">
         <div><h2>WhatsApp accounts</h2><p>In WhatsApp, open Linked devices and scan the QR code. Accounts can share the SIP line or use their own SIP credentials.</p></div>
         {{if .CanAddAccount}}<form action="/accounts" method="post">
@@ -212,15 +231,10 @@
       </article>
       {{end}}
     </section>
-    <section class="panel quick-settings"><h2>Quick settings</h2>
-      {{if .SIPAddress}}<a href="#sip-setup">Set up SIP devices <span aria-hidden="true">›</span></a>{{end}}
-      <a href="#outgoing">Outgoing WhatsApp calls <span aria-hidden="true">›</span></a>
-      {{if .CanBackup}}<a href="#updates">Software updates <span aria-hidden="true">›</span></a>{{end}}
-    </section>
-    </div></div>
     {{if .SIPAddress}}
-    <details class="panel" id="sip-setup">
+    <details class="panel settings-view" id="sip-setup" data-dashboard-view="sip-setup" data-title="SIP devices" data-description="Set up your phone, softphone or PBX.">
       <summary class="password-summary"><h2>Set up a SIP device</h2></summary>
+      <p class="detail"><a href="https://github.com/JohnWallerUK/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">Open the SIP device setup guide ↗ (Yealink, FRITZ!Box, Zoiper and more)</a></p>
       {{if .SIPLocalOnly}}
       <p class="detail">SIP currently accepts registrations on this server only. To connect a phone or PBX over the network, enter the device’s IP address below and save. Use the loopback address for a softphone running on this server.</p>
       {{else}}
@@ -248,7 +262,7 @@
       </ol>
     </details>
     {{end}}
-    <details class="panel" id="passwords" {{if .ShowPasswords}}open{{end}}>
+    <details class="panel settings-view" id="passwords" data-dashboard-view="passwords" data-title="Passwords" data-description="Manage your dashboard and SIP credentials." {{if .ShowPasswords}}open{{end}}>
       <summary class="password-summary"><h2>Passwords</h2></summary>
       <p class="detail">Choose distinct passwords of at least 24 characters.</p>
       <p class="detail"><a href="/mfa">Manage two-step verification</a></p>
@@ -272,7 +286,7 @@
         </form>
       </div>
     </details>
-    <details class="panel" id="outgoing" {{if .ShowOutgoing}}open{{end}}>
+    <details class="panel settings-view" id="outgoing" data-dashboard-view="outgoing" data-title="Outgoing calls" data-description="Choose whether SIP devices can make WhatsApp calls." {{if .ShowOutgoing}}open{{end}}>
       <summary class="password-summary"><h2>Outgoing WhatsApp calls</h2></summary>
       <form class="add" action="/outgoing" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
@@ -290,7 +304,7 @@
         <button>Save outgoing call settings</button>
       </form>
     </details>
-    <details class="panel" id="connection" {{if .ShowPorts}}open{{end}}>
+    <details class="panel settings-view" id="connection" data-dashboard-view="connection" data-title="Connection and ports" data-description="Configure the network settings for WhatsSIP." {{if .ShowPorts}}open{{end}}>
       <summary class="password-summary"><h2>Connection and ports</h2></summary>
       {{if eq .ConnectionMode "both"}}
       <p class="detail">HTTP and HTTPS use the same address and port. Use HTTPS to encrypt dashboard traffic.</p>
@@ -326,7 +340,7 @@
       {{end}}
     </details>
     {{if .CanBackup}}
-    <details class="panel" id="updates" {{if .UpdatesOpen}}open{{end}}>
+    <details class="panel settings-view" id="updates" data-dashboard-view="updates" data-title="Software updates" data-description="Check for a new version and manage automatic updates." {{if .UpdatesOpen}}open{{end}}>
       <summary class="password-summary"><h2>Software updates</h2></summary>
       <form class="update-check" action="/updates/check" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
@@ -350,7 +364,7 @@
       </form>
       {{end}}
     </details>
-    <details class="panel" id="backup" {{if .BackupOpen}}open{{end}}>
+    <details class="panel settings-view" id="backup" data-dashboard-view="backup" data-title="Backup and restore" data-description="Keep your accounts and settings safe." {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>
       <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>
       {{if not .BackupOverTLS}}

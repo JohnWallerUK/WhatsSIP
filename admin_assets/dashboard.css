@@ -277,9 +277,83 @@ html.christmas { background: #f5f7f2; --accent: #176044; --muted: #53685d; }
 .christmas .status-grid .status-card:nth-child(1) { background: #e3f2df; }
 .christmas .status-grid .status-card:nth-child(2) { background: #e6f2fa; }
 .christmas .status-grid .status-card:nth-child(3) { background: #fff0d6; }
-.christmas button:not(.logout):not(.danger):not(:disabled), .christmas .button:not(.danger) { background: #176044; }
-.christmas button:not(.logout):not(.danger):not(:disabled):hover, .christmas .button:not(.danger):hover { background: #104531; }
+.christmas button:not(.logout):not(.danger):not(:disabled), .christmas .button:not(.danger):not(.logout) { background: #176044; }
+.christmas button:not(.logout):not(.danger):not(:disabled):hover, .christmas .button:not(.danger):not(.logout):hover { background: #104531; }
 .christmas .login-side { background: #fffdfa; }
 .christmas .login-art .shout { border-color: #82252a; box-shadow: 7px 8px 0 #82252a; }
 .christmas .login-art .shout::after { border-color: #82252a; }
 
+
+/* Give the original WhatsSIP wordmark more presence on the login screen. */
+.login-layout .sign-in .brand {
+  gap: 18px;
+  font-size: clamp(2.75rem, 3.4vw, 4.2rem);
+  justify-content: center;
+}
+.login-layout .sign-in .brand-mark {
+  width: clamp(76px, 4.5vw, 112px);
+  height: clamp(76px, 4.5vw, 112px);
+  flex-shrink: 0;
+  border-radius: 24%;
+  font-size: clamp(2.5rem, 2.7vw, 3.7rem);
+}
+@media (max-width: 720px) {
+  .login-layout .sign-in .brand { font-size: clamp(2rem, 7.7vw, 2.6rem); gap: 10px; justify-content: flex-start; }
+  .login-layout .sign-in .brand-mark { width: 62px; height: 62px; font-size: 2rem; border-radius: 16px; }
+}
+
+@media (min-width: 721px) and (max-width: 1050px) {
+  .login-layout .sign-in .brand { font-size: clamp(2rem, 3.6vw, 2.6rem); gap: 12px; }
+  .login-layout .sign-in .brand-mark { width: 64px; height: 64px; font-size: 2rem; }
+}
+
+/* The dashboard is an overview; the sidebar opens one settings view at a time. */
+.status-grid { gap: 16px; margin-bottom: 20px; }
+#dashboard-overview .status-card { display: flex; flex-direction: column; justify-content: flex-start; min-height: 157px; padding: 18px 20px 14px; }
+#dashboard-overview .status-card h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .9rem; }
+#dashboard-overview .status-card h2 span { color: #4e7864; font-size: 1.2rem; }
+#dashboard-overview .status-card p { font-size: clamp(1.05rem, 2vw, 1.48rem); margin: 10px 0 5px; }
+#dashboard-overview .status-card > span { font-size: .85rem; }
+#dashboard-overview .status-card div { color: var(--muted); margin-top: 3px; }
+#dashboard-overview .status-link { display: flex; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px solid #9bb8a340; padding-top: 10px; margin-top: auto; font-size: .85rem; font-weight: 720; text-decoration: none; }
+#dashboard-overview .status-link span { font-size: 1rem; }
+#dashboard-overview .status-link:hover { text-decoration: underline; }
+.overview-columns { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 17px; align-items: start; }
+.overview-panel { padding: 20px 22px; }
+.overview-panel .section-head { align-items: center; gap: 10px; margin-bottom: 14px; }
+.overview-panel .section-head .button { min-height: auto; padding: 9px 14px; flex-shrink: 0; text-decoration: none; }
+.overview-panel h2 { font-size: 1.29rem; }
+.overview-row { display: flex; align-items: center; gap: 10px; min-height: 75px; border-top: 1px solid var(--line); padding: 12px 0; text-decoration: none; color: inherit; }
+.overview-row-details { min-width: 0; overflow-wrap: anywhere; }
+.overview-row-details .detail { font-size: .81rem; margin-top: 3px; }
+.overview-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; background: #e2f3e6; color: #22634d; font-size: 1.15rem; }
+.overview-avatar.sip-avatar { background: #e6f2fa; }
+.overview-badge { margin-left: auto; white-space: normal; text-align: center; border-radius: 999px; background: #edf0ed; padding: 6px 10px; color: #546257; font-weight: 700; font-size: .78rem; max-width: 145px; }
+.overview-badge[data-state="Connected"], .overview-badge[data-state="Registered"] { background: #def2e4; color: #23633e; }
+.overview-badge.gold, .overview-badge[data-state="On for all"], .overview-badge[data-state="On for some"], .overview-badge[data-state="Waiting for registration"], .overview-badge[data-state="Reconnecting"] { color: #795619; background: #fff0d6; }
+.overview-dnd:hover strong { color: var(--accent); }
+.overview-quick-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+.overview-quick-grid > a { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 13px 11px; text-decoration: none; background: #fbfcfa; color: inherit; }
+.overview-quick-grid > a:hover { background: #edf5eb; }
+.overview-quick-grid strong { display: block; font-size: .87rem; }
+.overview-quick-grid small { display: block; line-height: 1.35; margin-top: 3px; font-size: .75rem; }
+.overview-quick-grid b { margin-left: auto; color: #458866; flex-shrink: 0; }
+.quick-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; color: #22634d; background: #e3f0e5; font-size: 1.1rem; }
+.settings-view { max-width: 1100px; }
+.settings-view > summary { font-weight: 700; }
+.settings-view .account-name { overflow-wrap: anywhere; }
+.settings-view .fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
+@media (max-width: 1050px) {
+  .overview-columns { grid-template-columns: 1fr; }
+  .overview-quick-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+  #dashboard-overview .status-grid, .overview-quick-grid, .settings-view .fields { grid-template-columns: 1fr; }
+  #dashboard-overview .status-card { min-height: 125px; }
+  .overview-panel { padding: 16px; }
+  .overview-panel .section-head { flex-wrap: wrap; }
+  .overview-row { gap: 7px; }
+  .overview-badge { max-width: 105px; font-size: .72rem; }
+}
+.overview-quick .setup-guide-link { color: var(--accent); white-space: normal; font-size: .85rem; font-weight: 720; text-decoration: underline; }
+.dashboard-views .settings-view > summary { display: none; }

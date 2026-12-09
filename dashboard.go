@@ -30,7 +30,8 @@ func christmasTheme(now time.Time) bool { return now.Month() == time.December }
 var seasonalTemplateFunctions = template.FuncMap{"christmasTheme": func() bool { return christmasTheme(time.Now()) }}
 
 var dashboardTemplate = template.Must(template.New("dashboard.html").Funcs(seasonalTemplateFunctions).Funcs(template.FuncMap{
-	"callerKey": callerKey,
+	"callerKey":          callerKey,
+	"linkedAccountCount": linkedAccountCount,
 }).ParseFS(dashboardFiles, "admin_assets/dashboard.html"))
 
 var signInTemplate = template.Must(template.New("signin.html").Funcs(seasonalTemplateFunctions).ParseFS(dashboardFiles, "admin_assets/signin.html"))
@@ -70,6 +71,8 @@ type dashboardView struct {
 	LinuxSetup             bool
 	RestoreSetupAuthorized bool
 	Version                string
+	InitialView            string
+	DNDOverview            string
 	GlobalDND              dndSchedule
 	CanBackup              bool
 	BackupOverTLS          bool
@@ -115,6 +118,57 @@ type dashboardView struct {
 	AutomaticUpdateTime   string
 	UpdatesOpen           bool
 	AvailableUpdate       string
+}
+
+// dashboardSection keeps form results on the page where the user submitted them.
+func dashboardSection(path, dndID string) string {
+	switch path {
+	case "/callers", "/blocked-callers", "/call-policy":
+		return "callers"
+	case "/pair", "/pair/cancel", "/accounts", "/account-sip", "/account-recovery", "/unpair":
+		return "pairing"
+	case "/dnd":
+		if dndID != "" && dndID != "all" {
+			return "pairing"
+		}
+		return "dnd-all"
+	case "/outgoing":
+		return "outgoing"
+	case "/sip-devices":
+		return "sip-setup"
+	case "/password":
+		return "passwords"
+	case "/ports":
+		return "connection"
+	case "/backup", "/restore":
+		return "backup"
+	}
+	if strings.HasPrefix(path, "/updates/") {
+		return "updates"
+	}
+	return "overview"
+}
+
+func linkedAccountCount(rows []accountStatus) int {
+	count := 0
+	for _, row := range rows {
+		if !row.Hidden && (row.Name != "" || row.WhatsApp == "Connected" || row.WhatsApp == "Reconnecting") {
+			count++
+		}
+	}
+	return count
+}
+
+func dndOverview(global dndSchedule, rows []accountStatus, now time.Time) string {
+	if global.reason(now) != "" {
+		return "On for all"
+	}
+	for _, row := range rows {
+		if !row.Hidden && row.DND.reason(now) != "" {
+			return "On for some"
+		}
+	}
+	return "Off"
 }
 
 func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
@@ -192,6 +246,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	renderDashboard := func(w http.ResponseWriter, r *http.Request, status int, message string, passwordChanged bool, updateTag string, nextAddress ...string) {
 		rows, overview := listStatus()
 		view := dashboardView{Version: appVersion, Accounts: rows, CanAddAccount: accounts != nil, FormToken: formToken, CanRestart: p.restart != nil, AllowListWarning: callers.invalidFile(), Status: overview, Callers: callers.list(), Message: message, Failed: status >= 400, PasswordChanged: passwordChanged, ShowPasswords: r.URL.Path == "/password"}
+		view.InitialView = dashboardSection(r.URL.Path, r.PostForm.Get("id"))
 		view.ConnectionMode = connection.mode
 		view.UpdatesOpen = strings.HasPrefix(r.URL.Path, "/updates/")
 		if connection.localAdmin {
@@ -209,6 +264,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		view.DiallingRegions = diallingRegions()
 		view.ShowOutgoing = r.URL.Path == "/outgoing"
 		view.GlobalDND = settings.DND[allAccountsDND]
+		view.DNDOverview = dndOverview(view.GlobalDND, rows, time.Now())
 		view.Ports = connection.ports
 		view.SIPTransport = connection.sipProtocol
 		view.ShowPorts = r.URL.Path == "/ports"
@@ -386,8 +442,10 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		rows, overview := listStatus()
 		_ = json.NewEncoder(w).Encode(struct {
 			liveStatus
-			Accounts []accountStatus
-		}{overview, rows})
+			Accounts       []accountStatus
+			DNDOverview    string
+			LinkedAccounts int
+		}{overview, rows, dndOverview(passwords.snapshot().DND[allAccountsDND], rows, time.Now()), linkedAccountCount(rows)})
 	})
 	assets, _ := fs.Sub(dashboardFiles, "admin_assets")
 	for _, filename := range []string{"dashboard.css", "dashboard.js", "setup.js", "login-cartoon.webp", "login-christmas.webp"} {

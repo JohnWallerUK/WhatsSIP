@@ -10,6 +10,10 @@ if (navigation && "ResizeObserver" in window) {
 const whatsapp = document.getElementById("wa-status");
 const sip = document.getElementById("sip-status");
 const sipUsers = document.getElementById("registered-sip-users");
+const overviewAccounts = new Map(Array.from(document.querySelectorAll("[data-overview-account]"), (row) => [Number(row.dataset.overviewAccount), row]));
+const overviewSIP = document.getElementById("overview-sip-state");
+const overviewDND = document.getElementById("overview-dnd-state");
+const linkedCount = document.getElementById("overview-linked-count");
 const accounts = new Map(Array.from(document.querySelectorAll("[data-account]"), (row) => [
   Number(row.dataset.account),
   row,
@@ -31,11 +35,20 @@ async function refreshStatus() {
       const status = await response.json();
       showState(whatsapp, status.WhatsApp);
       showState(sip, status.SIP);
+      if (overviewSIP) showState(overviewSIP, status.SIP);
+      if (overviewDND) showState(overviewDND, status.DNDOverview);
+      if (linkedCount) linkedCount.textContent = status.LinkedAccounts + (status.LinkedAccounts === 1 ? " linked account" : " linked accounts");
       if (sipUsers) {
         sipUsers.textContent = status.RegisteredSIPUsers;
         sipUsers.hidden = !status.RegisteredSIPUsers;
       }
       for (const account of status.Accounts) {
+        const overviewRow = overviewAccounts.get(account.Number);
+        if (overviewRow) {
+          overviewRow.hidden = account.Hidden;
+          overviewRow.querySelector(".overview-account-name").textContent = account.Name;
+          showState(overviewRow.querySelector(".overview-account-state"), account.WhatsApp);
+        }
         const row = accounts.get(account.Number);
         if (!row) continue;
         row.hidden = account.Hidden;
@@ -105,23 +118,55 @@ document.addEventListener("submit", (event) => {
 });
 window.setTimeout(refreshStatus, 1500);
 
-function openLinkedSection() {
-  const id = window.location.hash.slice(1) || "overview";
-  const section = document.getElementById(id);
-  if (section instanceof HTMLDetailsElement) section.open = true;
+const pageRoot = document.querySelector(".dashboard-main");
+const pages = new Map(Array.from(document.querySelectorAll("[data-dashboard-view]"), page => [page.dataset.dashboardView, page]));
+const heading = document.getElementById("dashboard-heading");
+const description = document.getElementById("dashboard-description");
+
+function dashboardTarget(hash) {
+  let id;
+  try { id = decodeURIComponent(hash.replace(/^#/, "")); } catch { return null; }
+  if (id === "overview") return { page: pages.get("overview"), target: null };
+  const target = document.getElementById(id);
+  const page = target?.closest("[data-dashboard-view]");
+  return page ? { page, target } : null;
+}
+
+function showDashboardView(hash, scroll = false) {
+  const found = dashboardTarget(hash);
+  const page = found?.page || pages.get(pageRoot.dataset.initialView) || pages.get("overview");
+  if (!page) return;
+  // The original form controls remain mounted, including any unsaved changes.
+  for (const entry of pages.values()) entry.hidden = entry !== page;
+  if (page instanceof HTMLDetailsElement) page.open = true;
+  const target = found?.target;
+  for (let element = target; element && element !== page; element = element.parentElement) {
+    if (element instanceof HTMLDetailsElement) element.open = true;
+  }
+  heading.textContent = page.dataset.title;
+  description.textContent = page.dataset.description;
   for (const link of document.querySelectorAll(".dashboard-sidebar a")) {
-    if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "location");
+    if (link.hash === "#" + page.dataset.dashboardView) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   }
+  if (scroll) requestAnimationFrame(() => {
+    if (target && target !== page) target.scrollIntoView({ block: "start" });
+    else window.scrollTo({ top: 0 });
+  });
 }
-document.addEventListener("click", (event) => {
+
+document.addEventListener("click", event => {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const link = event.target.closest('a[href^="#"]');
-  if (!link) return;
-  const section = document.getElementById(link.hash.slice(1));
-  if (section instanceof HTMLDetailsElement) section.open = true;
+  if (!link || !dashboardTarget(link.hash)) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+  showDashboardView(link.hash, true);
 });
-window.addEventListener("hashchange", openLinkedSection);
-openLinkedSection();
+window.addEventListener("popstate", () => showDashboardView(location.hash, true));
+window.addEventListener("hashchange", () => showDashboardView(location.hash, true));
+document.documentElement.classList.add("dashboard-views");
+showDashboardView(location.hash, Boolean(location.hash));
 
 document.addEventListener("reset", (event) => {
   if (event.target.matches(".callers .edit")) {
@@ -235,12 +280,3 @@ function setupDND(form) {
 
 for (const form of document.querySelectorAll('form[action="/dnd"]')) setupDND(form);
 
-function openDNDSection() {
-  const id = window.location.hash.slice(1);
-  if (id.startsWith("dnd-")) {
-    const section = document.getElementById(id);
-    if (section) section.open = true;
-  }
-}
-window.addEventListener("hashchange", openDNDSection);
-openDNDSection();

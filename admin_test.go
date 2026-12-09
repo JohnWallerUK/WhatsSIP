@@ -321,7 +321,7 @@ func testAdminAccess(t *testing.T, mode string) {
 	if !strings.Contains(string(get("/", 200)), `id="block-list" open>`) {
 		t.Fatal("block list should start open with the fresh-install default")
 	}
-	post("/call-policy", url.Values{"mode": {"listed"}}, 303)
+	post("/call-policy", url.Values{"mode": {"allow-list"}}, 303)
 	if !strings.Contains(string(get("/", 200)), `id="block-list" >`) {
 		t.Fatal("block list should start collapsed in allow-list mode")
 	}

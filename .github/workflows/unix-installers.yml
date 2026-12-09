@@ -683,7 +683,7 @@ jobs:
           If logged in as root, omit `sudo`. Then run:
 
           ```sh
-          curl -fsSLo install.sh https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/refs/heads/installer/install.sh && sh ./install.sh
+          curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
           ```
 
           To install the downloaded `WhatsSIP.deb` directly, run `sudo apt install ./WhatsSIP.deb`.

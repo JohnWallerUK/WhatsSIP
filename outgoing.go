@@ -120,7 +120,8 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		respond(480, "WhatsApp account unavailable")
 		return
 	}
-	if !validOutgoingOffer(req.Body(), peer, o.shared.protocol == "tls") {
+	offer, valid := outgoingOffer(req.Body(), peer, o.shared.protocol == "tls")
+	if !valid {
 		respond(488, "Not Acceptable Here")
 		return
 	}
@@ -143,6 +144,7 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		},
 	})
 	defer o.authorized.Delete(id.Value())
+	req.SetBody(offer)
 	next()
 }
 
@@ -218,24 +220,56 @@ func (p *adminPasswords) outgoingRegistrar(username string, shared *registrar) *
 	return nil
 }
 
-func validOutgoingOffer(body []byte, peer netip.Addr, secure bool) bool {
-	if len(body) > 8192 || !validAnswer(body, peer, secure) {
-		return false
+// outgoingOffer uses the authenticated SIP peer as the UDP media destination
+// when a VPN client advertises a different private IPv4 address.
+func outgoingOffer(body []byte, peer netip.Addr, secure bool) ([]byte, bool) {
+	if len(body) > 8192 {
+		return nil, false
 	}
 	description := make(sdp.SessionDescription)
 	if sdp.Unmarshal(body, &description) != nil || len(description.Values("c")) != 1 || len(description.Values("m")) != 1 {
-		return false
+		return nil, false
+	}
+	connection := strings.Fields(description.Value("c"))
+	if len(connection) != 3 || connection[0] != "IN" || connection[1] != "IP4" {
+		return nil, false
+	}
+	address, err := netip.ParseAddr(connection[2])
+	if err != nil || !address.Is4() {
+		return nil, false
+	}
+	if address != peer {
+		if secure || !address.IsPrivate() || !peer.Is4() || !peer.IsPrivate() {
+			return nil, false
+		}
+		// Replace only the single connection line, retaining the original SDP
+		// ordering, media port, codecs and attributes.
+		lines := strings.Split(string(body), "\n")
+		for i, line := range lines {
+			if strings.TrimSuffix(line, "\r") == "c="+description.Value("c") {
+				lines[i] = "c=IN IP4 " + peer.String()
+				if strings.HasSuffix(line, "\r") {
+					lines[i] += "\r"
+				}
+				break
+			}
+		}
+		body = []byte(strings.Join(lines, "\n"))
+	}
+	media := strings.Fields(description.Value("m"))
+	if len(media) < 4 || !validAnswer(body, peer, secure) {
+		return nil, false
 	}
 	audio, err := description.MediaDescription("audio")
 	if err != nil {
-		return false
+		return nil, false
 	}
 	for _, format := range audio.Formats {
 		if format == "0" || format == "8" {
-			return true
+			return body, true
 		}
 	}
-	return false
+	return nil, false
 }
 
 func (o *outgoingCalls) serve(d *diago.DialogServerSession) {

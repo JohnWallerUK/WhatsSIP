@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -65,6 +66,33 @@ func TestOutgoingInternationalDialString(t *testing.T) {
 		if _, valid := outgoingNumber(input, ""); valid {
 			t.Errorf("invalid outgoing number accepted: %q", input)
 		}
+	}
+}
+
+func TestOutgoingVPNOffer(t *testing.T) {
+	peer := netip.MustParseAddr("10.20.30.40")
+	base := "v=0\r\no=- 0 0 IN IP4 192.168.10.24\r\ns=-\r\nc=IN IP4 192.168.10.24\r\nt=0 0\r\nm=audio 56623 RTP/AVP 106 9 98 101 0 8 18 3\r\na=rtpmap:106 opus/48000/2\r\n"
+	normalized, ok := outgoingOffer([]byte(base), peer, false)
+	want := strings.Replace(base, "c=IN IP4 192.168.10.24", "c=IN IP4 "+peer.String(), 1)
+	if !ok || string(normalized) != want || !validAnswer(normalized, peer, false) {
+		t.Fatal("VPN offer did not use the authenticated SIP address")
+	}
+	for _, invalid := range []string{
+		strings.Replace(base, "c=IN IP4 192.168.10.24", "c=IN IP4 8.8.8.8", 1),
+		strings.Replace(base, "c=IN IP4 192.168.10.24", "c=IN", 1),
+		strings.Replace(base, "c=IN IP4 192.168.10.24", "c=IN IP4 127.0.0.1", 1),
+		strings.Replace(base, "c=IN IP4 192.168.10.24", "c=IN IP4 192.168.10.24\r\nc=IN IP4 10.0.0.2", 1),
+		strings.Replace(base, "0 8 18 3", "18 3", 1),
+	} {
+		if _, ok := outgoingOffer([]byte(invalid), peer, false); ok {
+			t.Errorf("invalid media offer accepted: %q", invalid)
+		}
+	}
+	if _, ok := outgoingOffer([]byte(base), peer, true); ok {
+		t.Fatal("TLS offer with different media address accepted")
+	}
+	if got, ok := outgoingOffer([]byte(want), peer, false); !ok || string(got) != want {
+		t.Fatal("matching media address should remain unchanged")
 	}
 }
 

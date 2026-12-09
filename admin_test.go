@@ -161,6 +161,43 @@ func testAdminAccess(t *testing.T, mode string) {
 		post("/backup", url.Values{}, 401)
 	}
 	post("/login", url.Values{"password": {password}}, 303)
+	// A dedicated SIP account can be registered while the shared line is idle.
+	const dedicatedIdentity = "447700900100@s.whatsapp.net"
+	const dedicatedUser = "7001"
+	pair.mu.Lock()
+	pair.identity = dedicatedIdentity
+	pair.mu.Unlock()
+	dedicated := &registrar{
+		user: dedicatedUser, peer: netip.MustParseAddr("192.168.10.20"),
+		bindingExpiry: time.Now().Add(time.Minute),
+	}
+	passwords.mu.Lock()
+	previousAccounts, previousRoutes := passwords.values.AccountSIP, passwords.routes
+	passwords.values.AccountSIP = map[string]accountSIP{dedicatedIdentity: {User: dedicatedUser}}
+	passwords.routes = map[string]*registrar{dedicatedIdentity: dedicated}
+	passwords.mu.Unlock()
+	var registration liveStatus
+	if err := json.Unmarshal(get("/status", 200), &registration); err != nil ||
+		registration.SIP != "Registered" || registration.RegisteredSIPUsers != dedicatedUser {
+		t.Fatalf("dedicated registration missing from overview: %+v, %v", registration, err)
+	}
+	if page := string(get("/", 200)); !strings.Contains(page, `id="sip-status" class="state" data-state="Registered"`) ||
+		!strings.Contains(page, dedicatedUser) {
+		t.Fatal("dashboard did not render the registered dedicated line")
+	}
+	dedicated.mu.Lock()
+	dedicated.bindingExpiry = time.Now().Add(-time.Second)
+	dedicated.mu.Unlock()
+	if err := json.Unmarshal(get("/status", 200), &registration); err != nil ||
+		registration.SIP != "Waiting for registration" || registration.RegisteredSIPUsers != "" {
+		t.Fatalf("expired dedicated registration remained in overview: %+v, %v", registration, err)
+	}
+	passwords.mu.Lock()
+	passwords.values.AccountSIP, passwords.routes = previousAccounts, previousRoutes
+	passwords.mu.Unlock()
+	pair.mu.Lock()
+	pair.identity = ""
+	pair.mu.Unlock()
 	dashboard := string(get("/", 200))
 	if !strings.Contains(dashboard, `action="/backup"`) {
 		t.Fatal("dashboard does not show the backup form")

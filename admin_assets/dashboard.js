@@ -9,6 +9,7 @@ if (navigation && "ResizeObserver" in window) {
 
 const whatsapp = document.getElementById("wa-status");
 const sip = document.getElementById("sip-status");
+const sipUsers = document.getElementById("registered-sip-users");
 const accounts = new Map(Array.from(document.querySelectorAll("[data-account]"), (row) => [
   Number(row.dataset.account),
   row,
@@ -30,6 +31,10 @@ async function refreshStatus() {
       const status = await response.json();
       showState(whatsapp, status.WhatsApp);
       showState(sip, status.SIP);
+      if (sipUsers) {
+        sipUsers.textContent = status.RegisteredSIPUsers;
+        sipUsers.hidden = !status.RegisteredSIPUsers;
+      }
       for (const account of status.Accounts) {
         const row = accounts.get(account.Number);
         if (!row) continue;

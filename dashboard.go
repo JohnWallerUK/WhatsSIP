@@ -42,20 +42,21 @@ type accountStatus struct {
 }
 
 type liveStatus struct {
-	CanFix           bool
-	CanRemove        bool
-	Name             string
-	WhatsApp         string
-	SIP              string
-	Pairing          string
-	PairingActive    bool
-	CanCancelPairing bool
-	CanSetSIP        bool
-	SIPUser          string
-	AccountSIPPeer   string
-	Hidden           bool
-	QR               bool
-	QRVersion        uint64
+	CanFix             bool
+	CanRemove          bool
+	Name               string
+	WhatsApp           string
+	SIP                string
+	Pairing            string
+	PairingActive      bool
+	CanCancelPairing   bool
+	CanSetSIP          bool
+	SIPUser            string
+	RegisteredSIPUsers string
+	AccountSIPPeer     string
+	Hidden             bool
+	QR                 bool
+	QRVersion          uint64
 }
 
 var appVersion = "0.1.12"
@@ -125,8 +126,9 @@ func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
 	}
 	p.mu.Unlock()
 	if registry != nil {
-		if _, active := registry.target(); active {
+		if target, active := registry.target(); active {
 			snapshot.SIP = "Registered"
+			snapshot.SIPUser = target.User
 		}
 	}
 	return snapshot
@@ -152,10 +154,17 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		rows := make([]accountStatus, 0, len(pairs))
 		overview := p.statusSnapshot(registry)
 		overview.WhatsApp = "Disconnected"
+		var registeredUsers []string
+		if overview.SIP == "Registered" {
+			registeredUsers = append(registeredUsers, overview.SIPUser)
+		}
 		for i, pair := range pairs {
 			route, user := passwords.accountRoute(pair.sipIdentity(), registry)
 			status := pair.statusSnapshot(route)
 			status.SIPUser = user
+			if user != "" && status.SIP == "Registered" && !status.Hidden {
+				registeredUsers = append(registeredUsers, user)
+			}
 			settings := passwords.snapshot()
 			identity := pair.sipIdentity()
 			status.AccountSIPPeer = settings.AccountSIP[identity].PeerIP
@@ -164,6 +173,10 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 				overview.WhatsApp = status.WhatsApp
 			}
 		}
+		if len(registeredUsers) > 0 {
+			overview.SIP = "Registered"
+		}
+		overview.RegisteredSIPUsers = strings.Join(registeredUsers, ", ")
 		return rows, overview
 	}
 	findAccount := func(id string) *pairing {

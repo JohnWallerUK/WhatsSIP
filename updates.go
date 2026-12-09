@@ -68,13 +68,13 @@ func dashboardUpdateStatus(ctx context.Context, installed string) (message, avai
 	}
 	for i, number := range current {
 		if latest[i] > number {
-			return fmt.Sprintf("An update is available. Installed version %s. Latest release %s.", installed, release.Tag), release.Tag, nil
+			return fmt.Sprintf("Ring ring! A new WhatsSIP update is calling! Installed version %s. Latest release %s.", installed, release.Tag), release.Tag, nil
 		}
 		if latest[i] < number {
 			return fmt.Sprintf("This build is newer than the latest public release %s.", release.Tag), "", nil
 		}
 	}
-	return fmt.Sprintf("Installed version %s matches the latest release %s.", installed, release.Tag), "", nil
+	return fmt.Sprintf("All caught up! Installed version %s matches the latest release %s.", installed, release.Tag), "", nil
 }
 
 const updateSchedulePath = "/var/lib/whatssip-update-settings/schedule.json"

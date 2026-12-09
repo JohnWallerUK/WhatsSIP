@@ -36,9 +36,12 @@ func TestDashboardInstallButtonAfterNewerRelease(t *testing.T) {
 		{"0.2.1-1", ""},
 	} {
 		t.Run(tc.installed, func(t *testing.T) {
-			_, tag, err := dashboardUpdateStatus(t.Context(), tc.installed)
+			message, tag, err := dashboardUpdateStatus(t.Context(), tc.installed)
 			if err != nil || tag != tc.available {
 				t.Fatalf("update tag %q, want %q, error %v", tag, tc.available, err)
+			}
+			if tag != "" && (!strings.Contains(message, "Ring ring!") || !strings.Contains(message, tc.installed) || !strings.Contains(message, tag)) {
+				t.Fatalf("update notice must include its version details: %s", message)
 			}
 			var html bytes.Buffer
 			view := dashboardView{CanBackup: true, CanScheduleUpdates: true, UpdatesOpen: true, AvailableUpdate: tag}

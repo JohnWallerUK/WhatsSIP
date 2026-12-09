@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{if christmasTheme}} class="christmas"{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,26 +7,43 @@
   <link rel="stylesheet" href="/dashboard.css">
   {{if not (or .PasswordChanged .NextAddress)}}<script src="/dashboard.js" defer></script>{{end}}
 </head>
-<body>
+<body{{if not (or .PasswordChanged .NextAddress)}} class="dashboard-page"{{end}}>
   <header class="top"><div class="wrapper bar">
     <a class="brand" href="/" aria-label="WhatsSIP home"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</a>
-    <nav aria-label="Dashboard"><a href="#callers">Callers</a><a href="#pairing">Pairing</a><a href="#passwords">Passwords</a>{{if and .CanRestart (not .PasswordChanged)}}<form id="restart-form" action="/restart" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Restart WhatsSIP</button></form>{{end}}{{if not .PasswordChanged}}<form action="/logout" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Log out</button></form>{{end}}</nav>
+    <nav aria-label="Session actions">{{if and .CanRestart (not .PasswordChanged)}}<form id="restart-form" action="/restart" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Restart WhatsSIP</button></form>{{end}}{{if not .PasswordChanged}}<form action="/logout" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Log out</button></form>{{end}}</nav>
   </div></header>
-  <main class="wrapper">
+  {{if not (or .PasswordChanged .NextAddress)}}
+  <aside class="dashboard-sidebar"><nav aria-label="Dashboard">
+    <div class="nav-label">Overview</div>
+    <a href="#overview" aria-current="location"><span aria-hidden="true">⌂</span> Dashboard</a>
+    <a href="#callers"><span aria-hidden="true">☎</span> Call forwarding</a>
+    <a href="#pairing"><span aria-hidden="true">◉</span> WhatsApp accounts</a>
+    <a href="#outgoing"><span aria-hidden="true">↗</span> Outgoing calls</a>
+    <a href="#dnd-all"><span aria-hidden="true">◷</span> Do Not Disturb</a>
+    <div class="nav-label">Settings</div>
+    {{if .SIPAddress}}<a href="#sip-setup"><span aria-hidden="true">▣</span> SIP devices</a>{{end}}
+    <a href="#passwords"><span aria-hidden="true">⚿</span> Passwords</a>
+    <a href="#connection"><span aria-hidden="true">⚙</span> Connection &amp; ports</a>
+    {{if .CanBackup}}<a href="#updates"><span aria-hidden="true">↻</span> Updates</a>
+    <a href="#backup"><span aria-hidden="true">▤</span> Backup &amp; restore</a>{{end}}
+  </nav></aside>
+  {{end}}
+  <main class="wrapper dashboard-main" id="overview">
     {{if .PasswordChanged}}
     <section class="panel"><h1>Password updated</h1><p>{{.Message}}</p><a class="button" href="/">Back to dashboard</a></section>
     {{else if .NextAddress}}
     <section class="panel"><h1>Restarting WhatsSIP</h1><p>{{.Message}}</p><a class="button" href="{{.NextAddress}}">{{.NextAddress}}</a></section>
     {{else}}
     <section class="intro">
-      <h1>WhatsSIP dashboard</h1>
+      <div><h1>WhatsSIP dashboard</h1><p class="detail">Manage your WhatsApp calls and SIP devices.</p></div><div class="intro-aside"><span class="detail version">WhatsSIP v{{.Version}}</span></div>
     </section>
     {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
     <div class="status-grid" aria-live="polite">
       <section class="status-card"><h2>WhatsApp</h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p></section>
       <section class="status-card"><h2>SIP registration</h2><p id="sip-status" class="state" data-state="{{.Status.SIP}}">{{.Status.SIP}}</p>{{if .SIPExtension}}<span id="registered-sip-users" {{if not .Status.RegisteredSIPUsers}}hidden{{end}}>{{.Status.RegisteredSIPUsers}}</span><div>{{.SIPMode}}</div>{{if .SIPAddress}}<p><a href="#sip-setup">SIP server {{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}}</a>{{if .SIPNetworkAddress}} <small>Network setup required</small>{{end}}</p>{{end}}{{end}}</section>
-      <section class="status-card"><h2>Call policy</h2><p class="count">{{if .AllowAll}}Allow all{{else}}Allow list{{end}}</p></section>
+      <section class="status-card"><h2>Call policy</h2><p class="count">{{if .AllowAll}}Allow all{{else}}Allow list{{end}}</p><span>{{if .AllowAll}}{{len .Blocked}} blocked{{else}}{{len .Callers}} allowed{{end}}</span></section>
     </div>
+    <div class="dashboard-columns"><div class="dashboard-column">
     <section class="panel" id="callers">
       <div class="section-head"><div><h2>Call forwarding</h2><p>The block list takes priority. For group calls, the rules apply to the person who starts the call.</p></div></div>
       <form action="/call-policy" method="post" class="add">
@@ -37,7 +54,7 @@
         </fieldset>
         <button>Save call policy</button>
       </form>
-      <h3 class="add">Allow list</h3>
+      <h3 class="add">Allow list <span class="detail">· {{len .Callers}} allowed</span></h3>
       {{if .AllowListWarning}}<p class="notice error" role="alert">The saved allow list could not be read. Forwarding is disabled. Adding a caller starts a fresh list and keeps a copy of the old file.</p>{{end}}
       {{if .Callers}}<ul class="callers">
       {{range .Callers}}
@@ -58,8 +75,8 @@
         </details></li>
       {{end}}
       </ul>{{else}}<p class="detail">The allow list is empty. Add a caller to let their calls ring your handsets.</p>{{end}}
+      <details class="add add-caller" id="add-caller"><summary>Add a caller</summary>
       <form action="/callers" method="post" class="add"><input type="hidden" name="token" value="{{$.FormToken}}">
-        <h3>Add a caller</h3>
         <div class="fields">
           <label>Phone number<input name="phone" type="tel" placeholder="+447700900100" maxlength="16"></label>
           <label>WhatsApp LID <small>optional if using a number</small><input name="lid" inputmode="numeric" maxlength="20"></label>
@@ -67,7 +84,7 @@
         </div>
         <label class="inline-choice"><input type="checkbox" name="important" value="yes"> ★ Important caller</label>
             <button name="action" value="save">Add caller</button>
-      </form>
+      </form></details>
       {{if .BlockWarning}}<p class="notice error" role="alert">The block list could not be read. Forwarding is disabled. Adding an entry starts a fresh list and keeps a copy of the old file.</p>{{end}}
       <details class="add" id="block-list" {{if .AllowAll}}open{{end}}>
         <summary class="password-summary"><h3 class="block-list-heading">Block list</h3> <span class="detail">· {{len .Blocked}} blocked</span></summary>
@@ -114,6 +131,7 @@
         {{template "dndFields" .GlobalDND}}
       </form>
     </details>
+    </div><div class="dashboard-column">
     <section class="panel" id="pairing">
       <div class="section-head">
         <div><h2>WhatsApp accounts</h2><p>In WhatsApp, open Linked devices and scan the QR code. Accounts can share the SIP line or use their own SIP credentials.</p></div>
@@ -194,6 +212,12 @@
       </article>
       {{end}}
     </section>
+    <section class="panel quick-settings"><h2>Quick settings</h2>
+      {{if .SIPAddress}}<a href="#sip-setup">Set up SIP devices <span aria-hidden="true">›</span></a>{{end}}
+      <a href="#outgoing">Outgoing WhatsApp calls <span aria-hidden="true">›</span></a>
+      {{if .CanBackup}}<a href="#updates">Software updates <span aria-hidden="true">›</span></a>{{end}}
+    </section>
+    </div></div>
     {{if .SIPAddress}}
     <details class="panel" id="sip-setup">
       <summary class="password-summary"><h2>Set up a SIP device</h2></summary>

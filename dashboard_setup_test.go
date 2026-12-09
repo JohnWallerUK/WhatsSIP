@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDashboardFirstRunPassword(t *testing.T) {
@@ -31,6 +33,19 @@ func TestDashboardFirstRunPassword(t *testing.T) {
 	}
 	passwords.beginSetup(code, codePath)
 	handler := (&pairing{}).dashboardHandler(passwords, nil, nil, nil, dashboardConnection{address: netip.MustParseAddr("192.168.0.10")})
+	for _, asset := range []string{"login-cartoon.webp", "login-christmas.webp"} {
+		image := httptest.NewRecorder()
+		handler.ServeHTTP(image, httptest.NewRequest(http.MethodGet, "/"+asset, nil))
+		wantImage, err := dashboardFiles.ReadFile("admin_assets/" + asset)
+		if err != nil || image.Code != http.StatusOK || image.Header().Get("Content-Type") != "image/webp" || !bytes.Equal(wantImage, image.Body.Bytes()) {
+			t.Fatalf("%s: embedded login artwork must be available before authentication", asset)
+		}
+	}
+	protected := httptest.NewRecorder()
+	handler.ServeHTTP(protected, httptest.NewRequest(http.MethodGet, "/dashboard.js", nil))
+	if protected.Code != http.StatusUnauthorized {
+		t.Fatal("Dashboard script unexpectedly available before authentication")
+	}
 	page := httptest.NewRecorder()
 	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/login", nil))
 	token := regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
@@ -125,5 +140,13 @@ func TestDebianDashboardFirstRunPassword(t *testing.T) {
 				t.Fatal("Dashboard did not persist completed setup")
 			}
 		})
+	}
+}
+
+func TestChristmasThemeMonth(t *testing.T) {
+	for month := time.January; month <= time.December; month++ {
+		if christmasTheme(time.Date(2026, month, 1, 0, 0, 0, 0, time.UTC)) != (month == time.December) {
+			t.Fatalf("unexpected seasonal theme in %s", month)
+		}
 	}
 }

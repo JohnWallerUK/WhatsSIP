@@ -155,3 +155,131 @@ fieldset { border: 1px solid var(--line); margin: 0 0 10px; }
 @media (max-width: 640px) {
   .dnd-times { grid-template-columns: 1fr; }
 }
+
+/* A light, welcoming interface. Keep the existing controls and their behaviour. */
+:root {
+  color-scheme: light;
+  color: #20342d;
+  background: #f4f7f2;
+  --surface: #ffffff;
+  --raised: #eaf2ed;
+  --line: #dce6de;
+  --muted: #53685d;
+  --accent: #20745e;
+}
+.top { background: #fff; }
+button, .button { background: #20745e; color: #fff; border-radius: 12px; min-height: 40px; }
+button:hover, .button:hover { background: #155745; }
+.logout { background: var(--raised); color: #205e49; }
+.logout:hover { background: #dcece2; }
+.danger { background: #fff; color: #9f332f; border-color: #b65750; }
+.danger:hover { background: #fce7e3; }
+.notice { color: #185b36; background: #e3f3e7; border-color: #8cc2a0; }
+.notice.error { color: #8e2926; border-color: #d48b80; background: #fce8e5; }
+input, textarea, select, .dnd-row select { background: #f9fbf9; border: 1px solid #c9d7ce; color: inherit; border-radius: 8px; }
+select { width: 100%; padding: 10px 11px; margin-top: 6px; font: inherit; }
+input::placeholder { color: #687d70; }
+input[type="radio"], input[type="checkbox"] { accent-color: #20745e; }
+fieldset { border-radius: 9px; }
+.status-card, .panel { border-radius: 19px; box-shadow: 0 5px 16px #204a3309; min-width: 0; }
+.status-grid .status-card:nth-child(1) { background: #e2f5e8; }
+.status-grid .status-card:nth-child(2) { background: #e6f2fa; }
+.status-grid .status-card:nth-child(3) { background: #fff3dc; }
+.status-card { min-height: 135px; overflow-wrap: anywhere; }
+.status-card div, .status-card p:has(a) { font-size: .85rem; font-weight: 500; }
+.state:before { background: #bd7e13; }
+.state[data-state="Connected"]:before, .state[data-state="Registered"]:before { background: #258653; }
+.add-caller > summary { color: var(--accent); cursor: pointer; font-weight: 700; }
+.dashboard-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100vh; }
+.dashboard-page > .top { grid-column: 1 / -1; }
+.dashboard-page .bar { width: auto; margin: 0; padding: 12px 32px; min-height: 80px; }
+.dashboard-sidebar { position: sticky; top: var(--navigation-height, 80px); height: calc(100vh - var(--navigation-height, 80px)); overflow: auto; background: #fff; border-right: 1px solid var(--line); padding: 24px 16px; }
+.dashboard-sidebar nav { flex-direction: column; gap: 4px; align-items: stretch; }
+.dashboard-sidebar a { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; color: #344e43; }
+.dashboard-sidebar a:hover, .dashboard-sidebar a[aria-current] { color: #175b48; background: #dcefe3; }
+.dashboard-sidebar a span { width: 21px; font-size: 1.1rem; text-align: center; flex-shrink: 0; }
+.nav-label { font-size: .7rem; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 14px 12px 6px; }
+.dashboard-main { min-width: 0; }
+.dashboard-page .dashboard-main { width: 100%; max-width: 1540px; margin: 0 auto; padding: 32px clamp(18px, 2.5vw, 36px) 40px; }
+.dashboard-page .intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; }
+.dashboard-page .intro h1 { font-size: clamp(1.8rem, 3vw, 2.45rem); }
+.dashboard-page .intro .version { font-size: .8rem; text-align: right; flex-shrink: 0; }
+.dashboard-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 19px; align-items: start; }
+.dashboard-column { min-width: 0; }
+.dashboard-columns .panel { padding: 21px; }
+.dashboard-columns .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-columns .section-head { flex-wrap: wrap; }
+.callers summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.callers summary .summary-action { justify-self: end; }
+.quick-settings h2 { margin-bottom: 12px; }
+.quick-settings a { display: flex; justify-content: space-between; gap: 10px; padding: 15px 0; border-top: 1px solid var(--line); color: inherit; font-size: .9rem; font-weight: 650; text-decoration: none; }
+.quick-settings a:hover { color: var(--accent); }
+.quick-settings a span { color: var(--muted); }
+.dashboard-page .panel[id] { scroll-margin-top: 14px; }
+
+/* Full-bleed cartoon on desktop, responsive stacked form on small screens. */
+.login-layout { display: grid; grid-template-columns: 65% 35%; grid-template-rows: none; width: 100%; padding: 0; min-height: 100dvh; background: #fffdf8; }
+.login-art { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+.login-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.login-art .shout { position: absolute; top: 6%; left: 5%; max-width: 90%; margin: 0; padding: 15px 23px; border: 4px solid #292c21; border-radius: 36px; color: #20342d; background: #fffdf4; box-shadow: 7px 8px 0 #292c21; font-size: clamp(1.4rem, 3.2vw, 2.8rem); font-weight: 900; letter-spacing: -.04em; transform: rotate(-6deg); white-space: normal; }
+.login-art .shout::after { content: ""; position: absolute; bottom: -18px; left: 48px; width: 24px; height: 24px; background: #fffdf4; border-bottom: 4px solid #292c21; border-right: 4px solid #292c21; transform: rotate(45deg); }
+.login-side { padding: 48px clamp(24px, 3.3vw, 48px) 25px; display: flex; min-width: 0; flex-direction: column; min-height: 100dvh; }
+.login-layout .sign-in { display: flex; flex-direction: column; border: 0; box-shadow: none; background: transparent; max-width: 460px; padding: 0; margin: auto; min-height: min(80vh, 640px); justify-content: center; position: relative; }
+.login-layout .sign-in .brand { position: static; margin-bottom: auto; padding-bottom: 36px; }
+.login-layout .sign-in h1 { font-size: clamp(1.9rem, 2.4vw, 2.5rem); }
+.login-layout .sign-in form button { width: 100%; }
+.login-layout .sign-in form { margin-bottom: auto; }
+.login-layout .copyright { margin-top: 26px; text-align: left; }
+@media (max-width: 1050px) {
+  .dashboard-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .dashboard-sidebar { padding: 12px 10px; }
+  .dashboard-page { grid-template-columns: 195px minmax(0, 1fr); }
+  .login-layout { grid-template-columns: 56% 44%; }
+}
+@media (max-width: 720px) {
+  .dashboard-page { display: block; }
+  .dashboard-page .bar { padding: 10px 14px; min-height: 60px; }
+  .dashboard-sidebar { position: static; height: auto; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .dashboard-sidebar nav { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+  .dashboard-sidebar .nav-label { display: none; }
+  .dashboard-sidebar a { font-size: .77rem; padding: 8px; gap: 5px; }
+  .dashboard-page .intro { flex-wrap: wrap; }
+  .dashboard-page .dashboard-main { padding: 22px 13px; }
+  .dashboard-columns .fields, .callers summary { grid-template-columns: minmax(0, 1fr); }
+  .callers summary > span:not(.summary-action), .callers summary .summary-action { grid-area: auto; justify-self: start; }
+  .login-layout { display: flex; flex-direction: column; }
+  .login-art { position: relative; height: auto; aspect-ratio: 1; }
+  .login-side { min-height: 0; padding: 26px 24px; }
+  .login-layout .sign-in { min-height: 0; }
+  .login-layout .sign-in .brand { margin-bottom: 20px; padding-bottom: 0; }
+  .login-layout .copyright { text-align: center; }
+}
+
+/* Keep the familiar black telephone icon, including throughout December. */
+.brand-mark { background: #92e9ba; color: #11231a; }
+.dashboard-page .intro-aside { text-align: right; }
+.dashboard-page .intro-aside .version { display: block; }
+.callers summary .summary-action { grid-column: -2 / -1; }
+.callers summary:has(span:nth-child(4)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
+@media (max-width: 720px) {
+  .callers summary:has(span:nth-child(4)) { grid-template-columns: minmax(0, 1fr); }
+  .callers summary .summary-action { grid-column: auto; }
+  .dashboard-page .intro-aside { text-align: left; }
+}
+
+/* December: holly-green, cranberry-red and warm gold. No animation or
+   external assets. The regular theme automatically returns in January. */
+html.christmas { background: #f5f7f2; --accent: #176044; --muted: #53685d; }
+.christmas .top { border-bottom: 3px solid #b83139; }
+.christmas .dashboard-sidebar { background: #fffdfa; }
+.christmas .dashboard-sidebar a[aria-current], .christmas .dashboard-sidebar a:hover { background: #e0efde; color: #145a3d; }
+.christmas .nav-label { color: #9b353b; }
+.christmas .status-grid .status-card:nth-child(1) { background: #e3f2df; }
+.christmas .status-grid .status-card:nth-child(2) { background: #e6f2fa; }
+.christmas .status-grid .status-card:nth-child(3) { background: #fff0d6; }
+.christmas button:not(.logout):not(.danger):not(:disabled), .christmas .button:not(.danger) { background: #176044; }
+.christmas button:not(.logout):not(.danger):not(:disabled):hover, .christmas .button:not(.danger):hover { background: #104531; }
+.christmas .login-side { background: #fffdfa; }
+.christmas .login-art .shout { border-color: #82252a; box-shadow: 7px 8px 0 #82252a; }
+.christmas .login-art .shout::after { border-color: #82252a; }
+

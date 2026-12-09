@@ -105,18 +105,23 @@ document.addEventListener("submit", (event) => {
 });
 window.setTimeout(refreshStatus, 1500);
 
-const passwords = document.getElementById("passwords");
-
 function openLinkedSection() {
-  if (window.location.hash === "#passwords") passwords.open = true;
+  const id = window.location.hash.slice(1) || "overview";
+  const section = document.getElementById(id);
+  if (section instanceof HTMLDetailsElement) section.open = true;
+  for (const link of document.querySelectorAll(".dashboard-sidebar a")) {
+    if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
 }
-
-document.querySelector('nav a[href="#passwords"]').addEventListener("click", () => {
-  passwords.open = true;
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link) return;
+  const section = document.getElementById(link.hash.slice(1));
+  if (section instanceof HTMLDetailsElement) section.open = true;
 });
 window.addEventListener("hashchange", openLinkedSection);
 openLinkedSection();
-
 
 document.addEventListener("reset", (event) => {
   if (event.target.matches(".callers .edit")) {

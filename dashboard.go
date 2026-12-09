@@ -25,13 +25,17 @@ import (
 //go:embed admin_assets
 var dashboardFiles embed.FS
 
-var dashboardTemplate = template.Must(template.New("dashboard.html").Funcs(template.FuncMap{
+func christmasTheme(now time.Time) bool { return now.Month() == time.December }
+
+var seasonalTemplateFunctions = template.FuncMap{"christmasTheme": func() bool { return christmasTheme(time.Now()) }}
+
+var dashboardTemplate = template.Must(template.New("dashboard.html").Funcs(seasonalTemplateFunctions).Funcs(template.FuncMap{
 	"callerKey": callerKey,
 }).ParseFS(dashboardFiles, "admin_assets/dashboard.html"))
 
-var signInTemplate = template.Must(template.ParseFS(dashboardFiles, "admin_assets/signin.html"))
+var signInTemplate = template.Must(template.New("signin.html").Funcs(seasonalTemplateFunctions).ParseFS(dashboardFiles, "admin_assets/signin.html"))
 
-var mfaTemplate = template.Must(template.ParseFS(dashboardFiles, "admin_assets/mfa.html"))
+var mfaTemplate = template.Must(template.New("mfa.html").Funcs(seasonalTemplateFunctions).ParseFS(dashboardFiles, "admin_assets/mfa.html"))
 
 type accountStatus struct {
 	DND        dndSchedule       `json:"-"`
@@ -386,7 +390,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		}{overview, rows})
 	})
 	assets, _ := fs.Sub(dashboardFiles, "admin_assets")
-	for _, filename := range []string{"dashboard.css", "dashboard.js", "setup.js"} {
+	for _, filename := range []string{"dashboard.css", "dashboard.js", "setup.js", "login-cartoon.webp", "login-christmas.webp"} {
 		mux.HandleFunc("GET /"+filename, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, assets, filename)
 		})
@@ -780,7 +784,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			renderDashboard(w, r, http.StatusInternalServerError, "Could not schedule the update. Try again later.", false, latest)
 			return
 		}
-		render(w, r, http.StatusAccepted, "Update requested. Verification starts within a minute. WhatsSIP will restart if the update installs.", false)
+		render(w, r, http.StatusAccepted, "Hang on to your handset! Update requested. Verification starts within a minute. WhatsSIP will restart if the update installs.", false)
 	})
 	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
 		if p.restart == nil {
@@ -883,7 +887,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			return
 		}
 		public := (r.URL.Path == "/login" && (r.Method == http.MethodGet || r.Method == http.MethodPost)) ||
-			((r.URL.Path == "/dashboard.css" || r.URL.Path == "/setup.js") && r.Method == http.MethodGet)
+			((r.URL.Path == "/dashboard.css" || r.URL.Path == "/setup.js" || r.URL.Path == "/login-cartoon.webp" || r.URL.Path == "/login-christmas.webp") && r.Method == http.MethodGet)
 		setupRestore := r.Method == http.MethodPost && r.URL.Path == "/restore" && r.URL.Query().Get("setup") == "restore" &&
 			connection.backup != nil && setupAllowed(r) && passwords.setupPending()
 		if !public && !setupRestore && !sessions.authorized(r, passwords.snapshot().sessionCredential()) {

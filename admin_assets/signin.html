@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{if christmasTheme}} class="christmas"{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,9 +8,12 @@
   <script src="/setup.js" defer></script>
 </head>
 <body>
-  <main class="wrapper login-layout">
+  <main class="login-layout">
+    <div class="login-art"><img src="{{if christmasTheme}}/login-christmas.webp{{else}}/login-cartoon.webp{{end}}" alt="A girl shouts into her mobile while Granny answers a rotary telephone, startling a cat."><p class="shout">Whatsssssssipppp!</p></div>
+    <div class="login-side">
     <section class="panel sign-in">
       <div class="brand"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</div>
+      
       {{if .SetupPending}}
             {{if .NextAddress}}
       <h1>Restoring your backup</h1>
@@ -55,7 +58,7 @@
       {{end}}
       {{end}}
       {{else}}
-      <h1>Sign in</h1>
+      <h1>Welcome back!</h1>
       <p class="detail">Enter the admin password to open the WhatsSIP dashboard.</p>
       {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
       <form action="/login" method="post">
@@ -70,6 +73,7 @@
       {{end}}
     </section>
     <footer class="detail copyright">© Waller.UK</footer>
+    </div>
   </main>
 </body>
 </html>

@@ -9,5 +9,5 @@ trap 'exit 143' TERM
 
 curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
   -o "$directory/install.sh" \
-  https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/installer/install.sh
+  https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/refs/heads/installer/install.sh
 sh "$directory/install.sh" "$@"

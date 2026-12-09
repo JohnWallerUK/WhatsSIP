@@ -202,7 +202,7 @@
           <summary>Friendly name</summary>
           <form action="/account-name" method="post">
             <input type="hidden" name="token" value="{{$.FormToken}}"><input type="hidden" name="id" value="{{.ID}}">
-            <label>Account name<input name="name" value="{{.FriendlyName}}" maxlength="60" placeholder="e.g. John Waller"></label>
+            <label>Account name<input name="name" value="{{.FriendlyName}}" maxlength="60" placeholder="e.g. Home"></label>
             <p class="detail">Only displayed within WhatsSIP. Leave blank to use the account number.</p><button>Save account name</button>
           </form>
         </details>

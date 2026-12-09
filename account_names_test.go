@@ -17,7 +17,7 @@ func TestAccountNamesPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := "123456@s.whatsapp.net", "987654@s.whatsapp.net"
-	if err := p.setAccountName(t.Context(), a, " John Waller "); err != nil {
+	if err := p.setAccountName(t.Context(), a, " Home "); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.setAccountName(t.Context(), b, "Granny"); err != nil {
@@ -30,7 +30,7 @@ func TestAccountNamesPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restored.snapshot().AccountNames[a] != "John Waller" || restored.snapshot().AccountNames[b] != "Granny" {
+	if restored.snapshot().AccountNames[a] != "Home" || restored.snapshot().AccountNames[b] != "Granny" {
 		t.Fatal("names not persisted or isolated")
 	}
 	if err := restored.setAccountName(t.Context(), a, ""); err != nil {

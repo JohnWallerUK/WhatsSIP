@@ -221,6 +221,10 @@ func loadAdminPasswordsForSetup(ctx context.Context, db *sql.DB, legacyPath, use
 	if len(encoded) != 0 && json.Unmarshal(encoded, &values) != nil {
 		return nil, errors.New("invalid saved credentials")
 	}
+	if migrate && os.IsNotExist(err) {
+		// Only a fresh installation defaults to accepting non-blocked callers.
+		values.AllowAllCalls = true
+	}
 	if migrate {
 		switch {
 		case values.Admin == ([32]byte{}):

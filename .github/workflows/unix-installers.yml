@@ -640,9 +640,6 @@ jobs:
         with:
           name: linux-package
           path: dist
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Attest the tested Debian package
         id: debian-provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
@@ -667,7 +664,7 @@ jobs:
           cat > release-notes.md <<'NOTES'
           One Debian installer for 64-bit Intel and AMD PCs (`amd64`) and 64-bit Raspberry Pi OS (`arm64`).
 
-          ### Install or upgrade using the short link
+          ### Install or upgrade using the setup script
 
           On fresh or minimal Debian systems (including Proxmox LXC), install the prerequisites first if they are missing:
 
@@ -697,15 +694,13 @@ jobs:
 
           The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from any network that can reach the Dashboard. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
           NOTES
-          sh -n installers/linux/install-redirect.sh
-          cp installers/linux/install-redirect.sh dist/install.sh
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else
             gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatsSIP ${tag#v}" \
-              --notes-file release-notes.md dist/WhatsSIP.deb dist/WhatsSIP.deb.sha256 dist/WhatsSIP.deb.sigstore.json dist/install.sh
+              --notes-file release-notes.md dist/WhatsSIP.deb dist/WhatsSIP.deb.sha256 dist/WhatsSIP.deb.sigstore.json
           fi
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          for asset in WhatsSIP.deb WhatsSIP.deb.sha256 WhatsSIP.deb.sigstore.json install.sh; do
+          for asset in WhatsSIP.deb WhatsSIP.deb.sha256 WhatsSIP.deb.sigstore.json; do
             grep -Fxq "$asset" <<< "$assets"
           done

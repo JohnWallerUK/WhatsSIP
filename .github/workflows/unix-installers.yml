@@ -9,7 +9,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: [VERSION, .github/workflows/unix-installers.yml]
+    paths: [VERSION]
   pull_request:
 
 permissions:
@@ -605,12 +605,12 @@ jobs:
         with:
           name: linux-package
           path: dist
-      - name: Scan the installer, setup script, and package contents
+      - name: Scan the Debian package and its contents
         shell: bash
         run: |
           set -euo pipefail
           mkdir scan
-          cp dist/WhatsSIP.deb dist/install.sh scan/
+          cp dist/WhatsSIP.deb scan/
           dpkg-deb --raw-extract scan/WhatsSIP.deb scan/unpacked
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clamav
@@ -640,6 +640,9 @@ jobs:
         with:
           name: linux-package
           path: dist
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Attest the tested Debian package
         id: debian-provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
@@ -675,7 +678,7 @@ jobs:
           If logged in as root, omit `sudo`. Then run:
 
           ```sh
-          curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+          curl -fsSLo install.sh https://raw.githubusercontent.com/JohnWallerUK/WhatsSIP/installer/install.sh && sh ./install.sh
           ```
 
           To install the downloaded `WhatsSIP.deb` directly, run `sudo apt install ./WhatsSIP.deb`.
@@ -688,12 +691,14 @@ jobs:
 
           In the Dashboard, open **Outgoing WhatsApp calls** and enable the feature. Register an approved SIP phone or PBX, then dial through the WhatsSIP line. Select your dialling country to dial full national numbers. International numbers starting with `+` or `00` also work. A physical SIP phone to WhatsApp call is still pending validation.
 
-          The installer, setup script, and unpacked package passed a ClamAV scan before publication.
+          The Debian package and its unpacked contents passed a ClamAV scan before publication.
 
           Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.
 
           The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from any network that can reach the Dashboard. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
           NOTES
+          sh -n installers/linux/install-redirect.sh
+          cp installers/linux/install-redirect.sh dist/install.sh
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else

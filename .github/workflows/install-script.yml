@@ -1,0 +1,72 @@
+name: Test and publish the WhatsSIP setup script
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [install.sh, .github/workflows/install-script.yml]
+  pull_request:
+    paths: [install.sh, .github/workflows/install-script.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell syntax and the setup menu
+        run: |
+          set -euo pipefail
+          sh -n install.sh
+          printf '0\n' | script -qec 'sh install.sh' /dev/null > menu.txt
+          grep -F 'Welcome to WhatsSIP Setup' menu.txt
+          grep -F '1) Install or upgrade' menu.txt
+          grep -F '0) Exit' menu.txt
+      - name: Scan the setup script
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clamav
+          docker pull clamav/clamav:stable
+          signatures=$(docker create clamav/clamav:stable)
+          trap 'docker rm "$signatures" >/dev/null' EXIT
+          mkdir definitions
+          docker cp "$signatures:/var/lib/clamav/." definitions/
+          clamscan --database="$PWD/definitions" --infected install.sh
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-setup-script
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the scanned script
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git show FETCH_HEAD:install.sh | cmp -s install.sh -; then
+            echo 'A newer script has been committed to main.'
+            exit 0
+          fi
+
+          blob=$(git hash-object -w install.sh)
+          tree=$(printf '100644 blob %s\tinstall.sh\n' "$blob" | git mktree)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code origin refs/heads/installer; then
+            git fetch --no-tags origin installer
+            if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$tree" ]; then
+              exit 0
+            fi
+            commit=$(git commit-tree "$tree" -p FETCH_HEAD -m "Publish setup script from $GITHUB_SHA")
+          else
+            commit=$(git commit-tree "$tree" -m "Publish setup script from $GITHUB_SHA")
+          fi
+          git push origin "$commit:refs/heads/installer"

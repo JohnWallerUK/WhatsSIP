@@ -188,6 +188,13 @@ func (b *bridge) forward(parent context.Context, call *meowcaller.Call, identity
 			if os.Getenv("WHATSSIP_SIP_DIAGNOSTICS") == "1" {
 				log.Printf("Call: SIP device SIP response %d", response.StatusCode)
 			}
+			// Normalize the final SDP before diago initializes RTP from it.
+			// The registered peer remains the only permitted media destination.
+			if response.IsSuccess() {
+				if body, valid := normalizeSIPAudioSDP(response.Body(), route.peer, route.protocol == "tls"); valid {
+					response.SetBody(body)
+				}
+			}
 			return nil
 		},
 	})

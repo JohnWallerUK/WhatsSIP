@@ -120,7 +120,7 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		respond(480, "WhatsApp account unavailable")
 		return
 	}
-	offer, valid := outgoingOffer(req.Body(), peer, o.shared.protocol == "tls")
+	offer, valid := normalizeSIPAudioSDP(req.Body(), peer, o.shared.protocol == "tls")
 	if !valid {
 		respond(488, "Not Acceptable Here")
 		return
@@ -220,9 +220,9 @@ func (p *adminPasswords) outgoingRegistrar(username string, shared *registrar) *
 	return nil
 }
 
-// outgoingOffer uses the authenticated SIP peer as the UDP media destination
+// normalizeSIPAudioSDP uses the authenticated SIP peer as the UDP media destination
 // when a VPN client advertises a different private IPv4 address.
-func outgoingOffer(body []byte, peer netip.Addr, secure bool) ([]byte, bool) {
+func normalizeSIPAudioSDP(body []byte, peer netip.Addr, secure bool) ([]byte, bool) {
 	if len(body) > 8192 {
 		return nil, false
 	}

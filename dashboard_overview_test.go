@@ -35,11 +35,14 @@ func TestOverviewReflectsLinkedAccountsAndDND(t *testing.T) {
 		t.Fatal("global do not disturb was omitted")
 	}
 	var buf bytes.Buffer
-	view := dashboardView{Accounts: rows, InitialView: "updates", DNDOverview: "Off", CanBackup: true, SIPAddress: "192.168.50.10:5060"}
+	view := dashboardView{Version: "0.1.50-1", Accounts: rows, InitialView: "updates", DNDOverview: "Off", CanBackup: true, SIPAddress: "192.168.50.10:5060"}
 	if err := dashboardTemplate.Execute(&buf, view); err != nil {
 		t.Fatal(err)
 	}
 	html := buf.String()
+	if strings.Count(html, "WhatsSIP v0.1.50-1") != 1 {
+		t.Fatal("version should be displayed only once")
+	}
 	for _, part := range []string{`data-initial-view="updates"`, `data-dashboard-view="overview"`, `data-dashboard-view="updates"`, `data-dashboard-view="backup"`, `data-dashboard-view="sip-setup"`, `1 linked account`, `SIP server 192.168.50.10:5060`, `docs/SETUP.md#6-configure-a-desk-phone-or-softphone`, `action="/restore"`, `action="/backup"`} {
 		if !strings.Contains(html, part) {
 			t.Errorf("missing %s", part)

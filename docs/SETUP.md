@@ -1,0 +1,157 @@
+# WhatsSIP setup guide
+
+This guide takes you from a new Debian installation to a registered SIP phone or softphone with a linked WhatsApp account. WhatsSIP is an experimental, unofficial integration. Pair an account you own or are authorised to link.
+
+## 1. Install WhatsSIP
+
+Use a 64-bit Debian PC, VM, Proxmox container, or Raspberry Pi running 64-bit Raspberry Pi OS. Your SIP device needs a network route to the WhatsSIP server, and the server needs internet access.
+
+On a minimal installation, install the download tools first.
+
+```sh
+sudo apt update
+sudo apt install -y curl ca-certificates
+```
+
+If you are logged in as root, omit `sudo`. Download and run the setup script.
+
+```sh
+curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+```
+
+Select **Install or upgrade**. The same option upgrades an existing installation.
+
+If prompted, install UFW to manage access to your server. UFW is a Linux firewall. WhatsSIP configures access to the Dashboard and opens the SIP and audio ports for the SIP devices you approve. Follow the firewall instructions displayed during setup. If you manage the firewall yourself, ensure the configured Dashboard port, SIP port, and UDP ports 17000–17015 are reachable from the appropriate devices.
+
+## 2. Open the Dashboard
+
+Open the address shown at the end of setup from your browser. For example, if the WhatsSIP server is at `192.168.50.10`, the default address is:
+
+```text
+https://192.168.50.10:8443/
+```
+
+HTTP is also available on the same port. The Dashboard lets you select another listening port, including 80 or 443, under **Connection and ports**. Use HTTPS on a trusted network and verify the server certificate if prompted.
+
+On the first visit, create your admin password. You will use this password for Dashboard sign-in and for administrator-only settings changes.
+
+## 3. Add a SIP device
+
+Find the IP address of your desk phone, PBX, or softphone. On a Yealink phone, its IP address is shown in the phone's status screen.
+
+Open **Set up a SIP device** in the WhatsSIP Dashboard.
+
+1. Enter the IP address of your primary SIP device.
+2. If you have more devices, enter the other IP addresses under **Additional SIP device IPs**, separating them with commas. For example, `192.168.50.21, 192.168.50.22`.
+3. Enter the current admin password, save, and allow WhatsSIP to restart.
+
+For a VPN connection, enter the source IP address WhatsSIP sees for the SIP device. The local Wi-Fi IP may differ. If your browser and softphone run on the same device using the same route, the Dashboard shows the browser's connection address as a hint.
+
+WhatsSIP displays its SIP server address and port in the registration card. This is the address your SIP phone connects to.
+
+## 4. Link your WhatsApp account
+
+1. In the Dashboard, open **WhatsApp accounts** and choose **Pair WhatsApp**.
+2. In WhatsApp on your mobile, open **Linked devices** and select **Link a device**.
+3. Scan the QR code shown in the Dashboard and wait for **Connected**.
+
+You can add more WhatsApp accounts using **Add WhatsApp account**.
+
+## 5. Choose SIP credentials
+
+Choose one of these options.
+
+- **Shared line** — under **Passwords → SIP credentials**, set a SIP username and password. The shared line uses the primary SIP device address from step 3.
+- **Dedicated line** — under the linked WhatsApp account, open **SIP settings**. Choose the SIP device address, enter a unique SIP username and password, and save the dedicated credentials using your admin password.
+
+Use the matching SIP credentials on your phone. Dedicated SIP credentials allow each linked WhatsApp account to have its own registration and route.
+
+## 6. Configure a desk phone or softphone
+
+New Debian installations use standard SIP over UDP and RTP by default. For a first test, use the following settings. Replace the example values with the server address, port, and credentials shown in your own Dashboard.
+
+| SIP phone setting | Example or value |
+| --- | --- |
+| Account or label | WhatsSIP |
+| SIP server / registrar / domain | `192.168.50.10` |
+| SIP port | `5060` (or the configured port) |
+| SIP username | Your shared or dedicated SIP username |
+| Authentication / register name | The same SIP username |
+| SIP password | The matching SIP password |
+| Transport | UDP |
+| Audio codecs | G.711 A-law (PCMA), G.711 μ-law (PCMU) |
+| RTP encryption (SRTP) | Disabled when using UDP |
+| Outbound proxy | Disabled for a direct connection |
+| STUN / NAT traversal | Disabled for a direct routed connection |
+
+### FRITZ!Box (with DECT, analogue or IP handsets)
+
+Use the FRITZ!Box's own LAN IP as the SIP device address in WhatsSIP. FRITZ!Box registers as the SIP client and routes calls to its assigned handsets.
+
+1. Open the FRITZ!Box web interface, then **Telephony → Telephone Numbers** (sometimes called **Own Numbers**).
+2. Select **New Telephone Number**, then choose **Other provider**.
+3. In the telephone number and user name fields, enter the WhatsSIP SIP username. If an authentication name is offered, use the same username. Enter the matching SIP password.
+4. Enter the WhatsSIP server IP as the registrar. Use the configured SIP port in the port field if offered. On firmware that does not accept a custom registrar port, configure WhatsSIP to use UDP port 5060 if that port is available.
+5. Leave external proxy and STUN settings empty for a direct LAN route. Use ordinary unencrypted telephony (UDP/RTP) for the first test.
+6. Save and confirm successful registration. Under **Telephony → Telephony Devices**, assign the new number to one handset for incoming calls. Select it for outgoing calls when testing the WhatsSIP route. Keep your usual outgoing telephone number available for regular and emergency calls.
+
+FRITZ!OS names and available fields vary by model and firmware. See the [FRITZ!Box telephone number setup guide](https://uk.fritz.com/service/knowledge-base/dok/FRITZ-Box-5690-Pro/32_Configuring-internet-telephone-numbers-in-FRITZ-Box/).
+
+### Yealink T33P and similar desk phones
+
+Open the phone's web interface and select **Account → Register**. Enable the line and enter the register name, user name, password, SIP server and port. Select UDP as the transport. Choose PCMA and PCMU under **Account → Codec → Audio Codec**, and verify that SRTP is disabled under **Account → Advanced** for a UDP installation. [Yealink codec guide](https://support.yealink.com/docs/sip-t33p-g/audio-codecs/8cd0dd47b7e840f0a23a505fb94b7912).
+
+### Other SIP devices
+
+Use the same settings table for any manually configurable SIP endpoint. Menu names vary by model and firmware. Registration, codecs, audio and call handling need to be verified with each device.
+
+| Device or platform | Where to start |
+| --- | --- |
+| Grandstream GXP / GRP / WP / HT | Open the account or FXS port configuration. Set SIP server, SIP User ID, Authenticate ID (same as user ID), password, transport and preferred codecs. [Grandstream GRP guide](https://documentation.grandstream.com/knowledge-base/grp260x-series-administration-guide/) |
+| Snom desk phones | Configure an SIP identity with the account, registrar, authentication user and password. Enable PCMA or PCMU. [Snom user guide](https://service.snom.com/download/attachments/234332150/UM_D812_en_Rev-1.pdf?api=v2) |
+| Cisco / Poly / other SIP desk phones | Use a line or service-provider account with a matching registrar and authentication name. Use SIP-capable firmware that allows third-party registration. |
+| Asterisk / FreePBX and other SIP PBXs | Configure an authenticated SIP trunk with outbound registration to WhatsSIP. Approve the PBX IP and route incoming calls to a test extension or ring group. Configure an explicit outgoing route to the WhatsSIP trunk. [Asterisk SIP registration guide](https://docs.asterisk.org/Configuration/Channel-Drivers/SIP/Configuring-res_pjsip/Configuring-Outbound-Registrations/) |
+| Linphone / MicroSIP / other softphones | Add an existing SIP account with the registrar address, port, username and password. Match transport and G.711 codecs. |
+
+### Zoiper and other softphones
+
+Add a SIP account with the same credentials. If automatic configuration fails, enter the server address with the configured port manually, select UDP transport, and enable PCMA and PCMU in the account's advanced audio settings. Check that the microphone and speaker are selected and working.
+
+For TLS, first select TLS in the WhatsSIP Dashboard under **Connection and ports**, configure the SIP device for TLS and SRTP, and configure trust for the SIP server certificate. TLS uses SHA-256 Digest, while Debian UDP uses MD5 Digest by default for legacy SIP device compatibility.
+
+Save the account and wait for **Registered** on the WhatsSIP Dashboard.
+
+## 7. Allow incoming calls
+
+Open **Call forwarding**. Select **Allow listed callers only** and add a caller's full international phone number, or choose **Allow all calls except blocked callers**. The block list takes priority. Check that Do Not Disturb permits the test call.
+
+Call the linked WhatsApp number from another authorised WhatsApp account. Your SIP phone should ring. Answer it, speak from both ends, and hang up. Also test answering on the mobile and check that the other device stops ringing.
+
+## 8. Enable outgoing WhatsApp calls
+
+Outgoing calling is experimental and disabled by default.
+
+1. Open **Outgoing WhatsApp calls** in the Dashboard.
+2. Enable outgoing calling, choose your dialling country, and save using the current admin password.
+3. Dial a full national or international number using your registered WhatsSIP SIP account. International numbers start with `+` or `00`. For a UK national number, use the normal leading `0`.
+
+A shared SIP account can place outgoing calls when exactly one linked WhatsApp account uses it. If several accounts share the line, set up a dedicated SIP account for the WhatsApp identity you want to call from.
+
+Test both audio directions. Use your normal telephone service for emergency calls.
+
+## 9. Updates and troubleshooting
+
+Under **Software updates**, select **Check for updates**, then **Install update** when a new version is available. You can also enable verified automatic updates and choose a daily time. Back up important settings and linked sessions in the Dashboard's **Backup and restore** section.
+
+| Symptom | Check |
+| --- | --- |
+| Dashboard cannot open | Confirm the server IP, Dashboard port, network route and firewall. |
+| Waiting for registration | Confirm the SIP credentials, server port, transport, and approved SIP device IP. |
+| VPN registration fails | Use the source IP WhatsSIP receives through the VPN. |
+| SIP 484 | Use a complete number in the selected dialling country or a valid international number. |
+| SIP 488 | Confirm PCMA or PCMU, matching RTP/SRTP security settings, and the device's reachable media address. |
+| Call rings but audio fails | Check the microphone, speaker, codec selection, VPN route and RTP firewall rules. |
+
+If a call fails, report the installed WhatsSIP version, SIP device model, whether you are using a LAN or VPN, the call direction, SIP error code, and which side can hear the other. Keep passwords and authentication data private.
+
+[Return to the WhatsSIP README](../README.md) · [Report an issue](https://github.com/JohnWallerUK/WhatsSIP/issues)

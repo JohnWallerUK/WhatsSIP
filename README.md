@@ -14,6 +14,10 @@ If WhatsSIP is useful to you, a donation helps fund development, installer maint
 
 [Share feedback about Linux support or a possible Umbrel app](https://github.com/JohnWallerUK/WhatsSIP/discussions/1).
 
+## Getting started
+
+Follow the [step-by-step WhatsSIP setup guide](docs/SETUP.md) to install, pair WhatsApp, configure a SIP phone or softphone, and test calls.
+
 ## Downloads
 
 Install or upgrade on a Debian PC (`amd64`) or a Raspberry Pi running 64-bit Raspberry Pi OS (`arm64`).
@@ -55,7 +59,7 @@ For a VM that connects to a SIP phone or PBX on your LAN, use bridged networking
 
 ## Debian setup
 
-Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. You can also change the same schedule using **Automatic updates** in the setup script. If the server is off at the scheduled time, the updater waits until the next day. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
+Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. If the server is off at the scheduled time, the updater waits until the next day. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
 
 Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
@@ -164,6 +168,6 @@ To restore, choose the backup, enter its passphrase and your current admin passw
 
 ## Testing and technical notes
 
-Live PBX tests confirmed inbound ringing, two-way audio, hangup from either end, and recovery after restarting WhatsSIP. A live group voice test also passed with an allowed caller starting the call. Outbound WhatsApp calls and video calls are outside the current scope.
+Live PBX tests confirmed inbound ringing, two-way audio, hangup from either end, and recovery after restarting WhatsSIP. A live group voice test also passed with an allowed caller starting the call. Outgoing WhatsApp voice calls are experimental and require further physical-device validation. Video calls are outside the current scope.
 
 [Installer test workflows](.github/workflows) · [Historical test and dependency notes](https://github.com/JohnWallerUK/WhatsSIP/blob/97add2d71339e47eefe6d9fd18171fd90543a7b5/README.md#upstream-api-and-license-verification)

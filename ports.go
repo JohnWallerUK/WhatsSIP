@@ -104,17 +104,20 @@ func (p *adminPasswords) saveInitialPorts(ctx context.Context, ports servicePort
 	return nil
 }
 
-func (p *adminPasswords) savePorts(ctx context.Context, connection dashboardConnection, requested servicePorts, protocol, password string) error {
+func (p *adminPasswords) savePorts(ctx context.Context, connection dashboardConnection, requested servicePorts, protocol, password string, httpDisabled ...bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	next := p.values
 	if !next.matchesAdmin(password) {
 		return errors.New("The current admin password is incorrect.")
 	}
-	if (next.Ports != (servicePorts{}) && next.Ports != connection.ports) || next.SIPTransport != connection.savedSIPTransport || next.SIPDevices != connection.savedDevices {
+	if (next.Ports != (servicePorts{}) && next.Ports != connection.ports) || next.SIPTransport != connection.savedSIPTransport || next.SIPDevices != connection.savedDevices || next.HTTPDisabled != connection.savedHTTPDisabled {
 		return errors.New("A network settings change is already waiting for restart.")
 	}
 	next.Ports = requested
+	if len(httpDisabled) != 0 {
+		next.HTTPDisabled = httpDisabled[0]
+	}
 	if protocol != connection.sipProtocol {
 		next.SIPTransport = protocol
 	}

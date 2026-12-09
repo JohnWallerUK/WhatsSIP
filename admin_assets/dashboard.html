@@ -48,7 +48,7 @@
       <div class="overview-columns">
         <section class="panel overview-panel"><div class="section-head"><div><h2>Accounts and devices</h2><p>See what's ready to receive calls.</p></div><a class="button logout" href="#pairing">Manage</a></div>
           {{range .Accounts}}<div class="overview-row" data-overview-account="{{.Number}}"{{if .Hidden}} hidden{{end}}><span class="overview-avatar" aria-hidden="true">☎</span><div class="overview-row-details"><strong>WhatsApp account {{.Number}}</strong><p class="detail overview-account-name">{{.Name}}</p></div><span class="overview-badge overview-account-state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</span></div>{{else}}<p class="detail">No linked WhatsApp accounts.</p>{{end}}
-          <div class="overview-row"><span class="overview-avatar sip-avatar" aria-hidden="true">▣</span><div class="overview-row-details"><strong>SIP registration</strong>{{if .SIPAddress}}<p class="detail">{{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}} · {{.SIPMode}}{{if .SIPNetworkAddress}} · Network setup required{{end}}</p>{{end}}</div><span id="overview-sip-state" class="overview-badge" data-state="{{.Status.SIP}}">{{.Status.SIP}}</span></div>
+          <div class="overview-row"><span class="overview-avatar sip-avatar" aria-hidden="true">▣</span><div class="overview-row-details"><strong>SIP registration</strong>{{if .SIPAddress}}<p class="detail">SIP server {{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}} · {{.SIPMode}}{{if .SIPNetworkAddress}} · Network setup required{{end}}</p>{{end}}</div><span id="overview-sip-state" class="overview-badge" data-state="{{.Status.SIP}}">{{.Status.SIP}}</span></div>
         </section>
         <section class="panel overview-panel"><div class="section-head"><div><h2>Call forwarding</h2><p>Choose who can ring your phones.</p></div><a class="button logout" href="#callers">Manage</a></div>
           <div class="overview-row"><div class="overview-row-details"><strong>{{if or .AllowListWarning .BlockWarning}}Call forwarding needs attention{{else if .AllowAll}}Allow all except blocked callers{{else}}Allow list only{{end}}</strong><p class="detail">{{if or .AllowListWarning .BlockWarning}}Correct the saved caller lists to resume forwarding.{{else if .AllowAll}}Anyone can ring unless blocked.{{else}}Only approved callers can ring your SIP phones.{{end}}</p></div><span class="overview-badge gold">{{if .AllowAll}}{{len .Blocked}} blocked{{else}}{{len .Callers}} allowed{{end}}</span></div>
@@ -65,7 +65,7 @@
       </div></section>
     </div>
     <section class="panel settings-view" id="callers" data-dashboard-view="callers" data-title="Call forwarding" data-description="Choose who can ring your phones.">
-      <div class="section-head"><div><h2>Call forwarding</h2><p>The block list takes priority. For group calls, the rules apply to the person who starts the call.</p></div></div>
+      <div class="section-head"><div><h2>Call forwarding</h2><p>The global block list takes priority for every account. Individual account rules can be set under WhatsApp accounts. For group calls, rules apply to the person who starts the call.</p></div></div>
       <form action="/call-policy" method="post" class="add">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <fieldset><legend>Which voice calls should ring?</legend>
@@ -215,6 +215,42 @@
             </div>
           </form>
         </details>{{end}}
+        {{if .CanSetSIP}}<details class="add account-caller-rules" id="account-rules-{{.ID}}" data-policy-account="{{.ID}}">
+          <summary>Account caller rules · {{if eq .CallerPolicy.EffectiveMode "inherit"}}Inherit global policy{{else if eq .CallerPolicy.EffectiveMode "allow-list"}}Account allow list only{{else}}Allow all except blocked{{end}}</summary>
+          <p class="detail"><strong>The global block list always takes priority.</strong> The account block list also applies in every mode. By default this account inherits the global call policy. Account-only mode uses this account's allow list instead of the global allow list.</p>
+          <form class="add" action="/account-callers" method="post">
+            <input type="hidden" name="token" value="{{$.FormToken}}"><input type="hidden" name="id" value="{{.ID}}">
+            <fieldset><legend>Which callers can ring this account?</legend>
+              <label class="inline-choice"><input type="radio" name="mode" value="inherit" {{if eq .CallerPolicy.EffectiveMode "inherit"}}checked{{end}}> Inherit global policy (default)</label>
+              <label class="inline-choice"><input type="radio" name="mode" value="allow-list" {{if eq .CallerPolicy.EffectiveMode "allow-list"}}checked{{end}}> Allow only this account's listed callers</label>
+              <label class="inline-choice"><input type="radio" name="mode" value="all" {{if eq .CallerPolicy.EffectiveMode "all"}}checked{{end}}> Allow all callers except globally or individually blocked callers</label>
+            </fieldset>
+            <button name="action" value="mode">Save account policy</button>
+          </form>
+          {{range $list := accountCallerLists .CallerPolicy}}
+          <div class="account-rule-list">
+            <h4>{{$list.Title}} <span class="detail">· {{len $list.Rows}}</span></h4>
+            {{if $list.Allow}}<p class="detail">An Important caller may bypass Do Not Disturb only if the caller is otherwise allowed. It never overrides a block.</p>{{end}}
+            {{if $list.Rows}}<ul class="callers">{{range $list.Rows}}<li><details>
+              <summary><strong>{{if .Username}}{{.Username}}{{else if .Phone}}{{.Phone}}{{else}}LID {{.LID}}{{end}}</strong><span>{{if .Username}}{{.Phone}}{{end}}{{if and .LID .Phone}} · LID {{.LID}}{{else if and .LID .Username}}LID {{.LID}}{{end}}</span>{{if .Important}}<span>★ Important</span>{{end}}<span class="summary-action">Edit</span></summary>
+              <form class="edit" action="/account-callers" method="post">
+                <input type="hidden" name="token" value="{{$.FormToken}}"><input type="hidden" name="id" value="{{$account.ID}}"><input type="hidden" name="list" value="{{$list.Kind}}"><input type="hidden" name="key" value="{{callerKey .}}">
+                <div class="fields"><label>Phone number<input name="phone" type="tel" value="{{.Phone}}" maxlength="16"></label><label>WhatsApp LID<input name="lid" inputmode="numeric" value="{{.LID}}" maxlength="20"></label><label>Full name<input name="username" value="{{.Username}}" maxlength="40"></label></div>
+                {{if $list.Allow}}<label class="inline-choice"><input type="checkbox" name="important" value="yes" {{if .Important}}checked{{end}}> ★ Important caller</label>{{end}}
+                <button name="action" value="save">Save changes</button> <button name="action" value="remove" class="danger" formnovalidate>Remove</button>
+              </form>
+            </details></li>{{end}}</ul>{{else}}<p class="detail">No callers in this list.</p>{{end}}
+            <details class="add"><summary>Add {{$list.Singular}}</summary>
+              <form class="add" action="/account-callers" method="post">
+                <input type="hidden" name="token" value="{{$.FormToken}}"><input type="hidden" name="id" value="{{$account.ID}}"><input type="hidden" name="list" value="{{$list.Kind}}">
+                <div class="fields"><label>Phone number<input name="phone" type="tel" placeholder="+447700900100" maxlength="16"></label><label>WhatsApp LID <small>optional if using a number</small><input name="lid" inputmode="numeric" maxlength="20"></label><label>Full name<input name="username" maxlength="40"></label></div>
+                {{if $list.Allow}}<label class="inline-choice"><input type="checkbox" name="important" value="yes"> ★ Important caller</label>{{end}}
+                <button name="action" value="save">Add {{$list.Singular}}</button>
+              </form>
+            </details>
+          </div>
+          {{end}}
+        </details>{{end}}
         {{if .CanSetSIP}}<details class="add" id="dnd-{{.ID}}">
           <summary>Do Not Disturb</summary>
           <form action="/dnd" method="post">
@@ -307,7 +343,7 @@
     <details class="panel settings-view" id="connection" data-dashboard-view="connection" data-title="Connection and ports" data-description="Configure the network settings for WhatsSIP." {{if .ShowPorts}}open{{end}}>
       <summary class="password-summary"><h2>Connection and ports</h2></summary>
       {{if eq .ConnectionMode "both"}}
-      <p class="detail">HTTP and HTTPS use the same address and port. Use HTTPS to encrypt dashboard traffic.</p>
+      <p class="detail">HTTP and HTTPS are available. Use HTTPS to encrypt dashboard traffic.</p>
       {{else if eq .ConnectionMode "https-mtls"}}
       <p class="detail">HTTPS with a browser client certificate.</p>
       {{else if eq .ConnectionMode "https"}}
@@ -315,6 +351,9 @@
       {{else}}
       <p class="detail">HTTP only. Dashboard traffic is unencrypted.</p>
       {{end}}
+      {{if .HTTPAddress}}<p class="detail">HTTP (unencrypted): <a href="{{.HTTPAddress}}">{{.HTTPAddress}}</a></p>{{end}}
+      {{if .HTTPSAddress}}<p class="detail">HTTPS (encrypted): <a href="{{.HTTPSAddress}}">{{.HTTPSAddress}}</a></p>{{end}}
+      {{if and .ExpectedSecondaryPort (not .SecondaryWebPort)}}<p class="notice" role="status">The optional web port {{.ExpectedSecondaryPort}} is busy or unavailable. Your selected dashboard port still works.</p>{{end}}
       {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
       {{if and .CanRestart .Ports.Web}}
       <p class="detail">Saving restarts WhatsSIP. If you change the SIP port or transport, update it on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates SIP and RTP rules during restart if UFW is active.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
@@ -333,7 +372,12 @@
           {{end}}
           <label>Current admin password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
         </div>
-        <p class="detail" id="dashboard-port-help">You can use web port 80, 443, or an available port above 1023. In HTTP and HTTPS mode, both use the selected port.</p>
+        {{if .CanToggleHTTP}}
+        <input type="hidden" name="http-setting" value="1">
+        <label class="inline-choice"><input type="checkbox" name="allow-http" value="yes" {{if .HTTPAllowed}}checked{{end}}> Allow HTTP access (unencrypted)</label>
+        <p class="detail">Enabled by default. To turn HTTP off, sign in using HTTPS first. HTTPS remains available after the restart.</p>
+        {{end}}
+        <p class="detail" id="dashboard-port-help">Choose web port 80, 443, or an available port above 1023. On Debian, selecting 80 or 443 also enables the other standard web port if available and permitted by your HTTP setting. Custom ports share the selected port for HTTP and HTTPS. The selected port remains active if the optional port is busy.</p>
         {{if .ManagedSIPDevices}}<p class="detail" id="sip-transport-help">UDP uses unencrypted RTP audio. TLS uses encrypted SRTP audio and requires a trusted SIP server certificate on the device.</p>{{end}}
         <button>Save ports and restart</button>
       </form>
@@ -366,7 +410,7 @@
     </details>
     <details class="panel settings-view" id="backup" data-dashboard-view="backup" data-title="Backup and restore" data-description="Keep your accounts and settings safe." {{if .BackupOpen}}open{{end}}>
       <summary class="password-summary"><h2>Backup and restore</h2></summary>
-      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>
+      <p class="detail">An encrypted backup includes linked WhatsApp sessions, admin and SIP credentials, MFA, global and per-account caller lists, Do Not Disturb settings and ports. Keep the backup passphrase separately.</p>
       {{if not .BackupOverTLS}}
       <p class="detail">The downloaded file is encrypted. Over HTTP your admin password and backup passphrase travel unencrypted. Use HTTPS if anyone else can monitor the connection.</p>
       {{end}}

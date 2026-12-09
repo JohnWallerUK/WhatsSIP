@@ -15,11 +15,15 @@ import (
 )
 
 type dashboardConnection struct {
+	firewallSocket    string
 	mode              string
 	certificates      string
 	address           netip.Addr
 	lanAddress        netip.Addr
 	localAdmin        bool
+	secondaryWebPort  int
+	httpConfigurable  bool
+	savedHTTPDisabled bool
 	ports             servicePorts
 	sipProtocol       string
 	savedSIPTransport string
@@ -45,8 +49,26 @@ func (c dashboardConnection) canConfigureSIP() bool {
 	return c.localAdmin
 }
 
+// Standard web URLs can use the companion port without changing the primary
+// listener. Non-Debian/Docker hosts retain their configured single-port access.
+func (c dashboardConnection) companionPort() int {
+	if !c.localAdmin {
+		return 0
+	}
+	if c.ports.Web == 443 && c.mode == "both" {
+		return 80
+	}
+	if c.ports.Web == 80 && (c.mode == "both" || c.mode == "https" || c.mode == "https-mtls") {
+		return 443
+	}
+	return 0
+}
+
 func (c dashboardConnection) checkPorts(ports servicePorts, sipAddress netip.Addr) error {
 	current := c.ports
+	if ports.Web == c.secondaryWebPort && c.secondaryWebPort != 0 {
+		current.Web = ports.Web
+	}
 	if sipAddress != c.address {
 		current.SIP = 0
 		if !c.localAdmin {

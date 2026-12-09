@@ -26,13 +26,14 @@ import (
 )
 
 type bridge struct {
-	dialogs  *sipDialogPeers
-	silence  func(caller) bool
-	phone    *diago.Diago
-	route    func() *registrar
-	allow    *allowedCallers
-	allowAll func() bool
-	wa       *whatsmeow.Client
+	dialogs       *sipDialogPeers
+	silence       func(caller) bool
+	phone         *diago.Diago
+	route         func() *registrar
+	allow         *allowedCallers
+	allowAll      func() bool
+	accountPolicy func() (accountCallerPolicy, bool)
+	wa            *whatsmeow.Client
 }
 
 func (b *bridge) identify(ctx context.Context, jid types.JID, alternatives ...types.JID) (caller, bool) {
@@ -69,13 +70,62 @@ func (b *bridge) identify(ctx context.Context, jid types.JID, alternatives ...ty
 			}
 		}
 	}
+	// A local policy may replace how the allow list works, but never the global
+	// block list checked above. An invalid list fails closed.
+	policy := accountCallerPolicy{}
+	allowAll := b.allowAll != nil && b.allowAll()
+	if b.accountPolicy != nil {
+		policy, allowAll = b.accountPolicy()
+	}
+	allow, allowErr := indexCallers(policy.Allow)
+	block, blockErr := indexCallers(policy.Block)
+	if allowErr != nil || blockErr != nil {
+		return caller{}, false
+	}
+	var globalEntry, localEntry caller
+	globalListed, localListed := false, false
 	for _, id := range identities {
-		if entry, ok := b.allow.lookup(id.String()); ok {
-			return entry, true
+		key := id.String()
+		if _, blocked := block[key]; blocked {
+			return caller{}, false
+		}
+		if entry, ok := b.allow.lookup(key); ok && !globalListed {
+			globalEntry, globalListed = entry, true
+		}
+		if entry, ok := allow[key]; ok && !localListed {
+			localEntry, localListed = entry, true
 		}
 	}
-	if b.allowAll == nil || !b.allowAll() {
+	switch policy.effectiveMode() {
+	case "inherit":
+		if !globalListed && !allowAll {
+			return caller{}, false
+		}
+	case "allow-list":
+		if !localListed {
+			return caller{}, false
+		}
+	case "all":
+	default:
 		return caller{}, false
+	}
+	if localListed {
+		// Important is applied only after the account's call policy admitted
+		// the caller; neither an Important flag nor an allow rule bypasses a block.
+		localEntry.Important = localEntry.Important || globalEntry.Important
+		if localEntry.Phone == "" {
+			localEntry.Phone = globalEntry.Phone
+		}
+		if localEntry.LID == "" {
+			localEntry.LID = globalEntry.LID
+		}
+		if localEntry.Username == "" {
+			localEntry.Username = globalEntry.Username
+		}
+		return localEntry, true
+	}
+	if globalListed {
+		return globalEntry, true
 	}
 	for _, id := range identities {
 		if id.Server == types.DefaultUserServer && phoneNumber.MatchString(id.User) {

@@ -77,7 +77,7 @@ Quick setup removes its downloaded `install.sh` when it exits. For the individua
 
 On supported Debian packages, interactive setup offers optional Fail2Ban protection for direct Dashboard connections. After five failed logins within ten minutes, it blocks new TCP connections from that IP to the host for 15 minutes. Leave it disabled if clients reach the Dashboard through a shared proxy. Check the jail with `sudo fail2ban-client status whatssip-dashboard`.
 
-On a headless Linux server, open the Dashboard address printed by setup in your browser. The Debian Dashboard serves HTTPS and HTTP on port 8443 by default. Under **Connection and ports**, choose 80, 443, or another supported port. HTTP and HTTPS share the selected port. If the server uses the generated certificate, your browser may ask you to verify and trust it. On a fresh install, create the admin password in your browser from any network that can reach the Dashboard. The first visitor to complete setup sets the password. After setup, sign in with the password you created. Use HTTPS to encrypt browser traffic.
+On a headless Linux server, open the Dashboard address printed by setup in your browser. The Debian Dashboard serves HTTPS and HTTP on port 8443 by default. Under **Connection and ports**, choose 80, 443, or another supported port. Custom ports share HTTP and HTTPS. On Debian, choosing 80 or 443 also enables the other standard port when available. The **Allow HTTP access** setting is enabled by default; disable it only while signed in over HTTPS. If the server uses the generated certificate, your browser may ask you to verify and trust it. On a fresh install, create the admin password in your browser from any network that can reach the Dashboard. The first visitor to complete setup sets the password. After setup, sign in with the password you created. Use HTTPS to encrypt browser traffic.
 
 Interactive setup offers to install UFW if it is missing. When UFW is active, WhatsSIP manages SIP signalling and RTP audio rules for approved devices. If UFW is installed, WhatsSIP opens the Dashboard TCP port to reachable networks, including VPNs. The rule is saved even while UFW is inactive and follows the Dashboard port when it changes. To enable UFW after installation, run `sudo ufw enable` from the server console. Uninstall removes WhatsSIP’s UFW rules and its Fail2Ban jail. UFW and Fail2Ban remain installed.
 
@@ -140,7 +140,7 @@ Administrators can set `WHATSSIP_ADMIN_MODE` in the Compose environment to pin `
 
 ## Call forwarding
 
-**Call forwarding** offers allow-list-only mode and **Allow all calls except blocked callers**. The block list takes priority in both modes and checks the caller’s visible phone number and WhatsApp LID when available. If only an LID is known, add that LID to block the caller. For group calls the rules apply to the caller who started the group call. Both modes forward supported incoming voice calls.
+**Call forwarding** offers allow-list-only mode and **Allow all calls except blocked callers**. The block list takes priority in both modes and checks the caller’s visible phone number and WhatsApp LID when available. If only an LID is known, add that LID to block the caller. For group calls the rules apply to the caller who started the group call. Both modes forward supported incoming voice calls. Each linked WhatsApp/SIP account can inherit the global policy (the default), use its own allow list or allow all nonblocked callers. Global and account block lists always override allow rules and Important caller flags.
 
 ### Install a software update from the Dashboard
 
@@ -162,7 +162,7 @@ A shared SIP line can place a call when exactly one linked WhatsApp account uses
 
 ## Dashboard backup and restore
 
-Open **Backup and restore** in the Dashboard over either HTTP or HTTPS. The backup file is encrypted in both modes. Use HTTPS over the network to encrypt the admin password and backup passphrase in transit. Download an encrypted backup using a separate passphrase of at least 16 characters. This includes linked WhatsApp sessions, admin and SIP credentials, MFA, both caller lists, call policy, and ports. The download is limited to 64 MiB. Host-specific installation settings, firewall rules, and TLS certificate files are maintained separately.
+Open **Backup and restore** in the Dashboard over either HTTP or HTTPS. The backup file is encrypted in both modes. Use HTTPS over the network to encrypt the admin password and backup passphrase in transit. Download an encrypted backup using a separate passphrase of at least 16 characters. This includes linked WhatsApp sessions, admin and SIP credentials, MFA, global and per-account caller lists, call policies, HTTP access preference, and ports. The download is limited to 64 MiB. Host-specific installation settings, firewall rules, and TLS certificate files are maintained separately.
 
 To restore, choose the backup, enter its passphrase and your current admin password, and confirm replacement. The app checks the backup before scheduling a restart. Sign in with the admin password and MFA from the restored backup. Update any SIP clients and firewall rules if the restored ports differ. WhatsSIP keeps the prior database and caller lists in the protected state directory for rollback. WhatsApp may require a fresh QR if it has revoked a restored session.
 

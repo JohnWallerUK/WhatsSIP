@@ -197,7 +197,12 @@ func (b *backupManager) download(ctx context.Context, lists backupLists, ports s
 	return sealBackup(backupPayload{Database: data, Key: key, Lists: lists, Installation: b.backupInstallationID()}, passphrase)
 }
 
-func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphrase string, connection dashboardConnection, fallbackDevice string, keepLocalOnly, useFreePorts bool) (servicePorts, netip.Addr, error) {
+type restoreDashboardAccess struct {
+	HTTPSRequest bool
+	HTTPDisabled bool
+}
+
+func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphrase string, connection dashboardConnection, fallbackDevice string, keepLocalOnly, useFreePorts bool, access ...*restoreDashboardAccess) (servicePorts, netip.Addr, error) {
 	data, err := unsealBackup(blob, passphrase)
 	if err != nil {
 		return servicePorts{}, netip.Addr{}, err
@@ -243,6 +248,13 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 	_ = probe.Close()
 	_ = os.Remove(probe.Name())
 	values := restored.snapshot()
+	// Do not leave a browser on HTTP after restoring a backup that disables it.
+	if len(access) != 0 && connection.localAdmin && values.HTTPDisabled {
+		if !access[0].HTTPSRequest {
+			return servicePorts{}, netip.Addr{}, errors.New("This backup disables HTTP. Open the dashboard over HTTPS before restoring it.")
+		}
+		access[0].HTTPDisabled = true
+	}
 	if b.settings != nil {
 		current := b.settings.snapshot().MFA
 		if len(current.Secret) != 0 && bytes.Equal(current.Secret, values.MFA.Secret) {
@@ -335,6 +347,9 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 	if targetPorts != (servicePorts{}) {
 		selected, err := connection.restorePorts(targetPorts, targetBind, useFreePorts)
 		if err != nil {
+			return servicePorts{}, netip.Addr{}, err
+		}
+		if err := syncSIPFirewall(ctx, connection.firewallSocket, connection.sipProtocol, selected.SIP, true); err != nil {
 			return servicePorts{}, netip.Addr{}, err
 		}
 		if selected != targetPorts || ports != (servicePorts{}) {

@@ -357,3 +357,17 @@ html.christmas { background: #f5f7f2; --accent: #176044; --muted: #53685d; }
 }
 .overview-quick .setup-guide-link { color: var(--accent); white-space: normal; font-size: .85rem; font-weight: 720; text-decoration: underline; }
 .dashboard-views .settings-view > summary { display: none; }
+
+/* Keep the sign-in branding and form together as one centred group. */
+.login-layout .sign-in { min-height: 0; }
+.login-layout .sign-in .brand { margin-bottom: clamp(48px, 5.6vw, 120px); padding-bottom: 0; }
+.login-layout .sign-in h1 { margin-top: 0; }
+.login-layout .sign-in form { margin-bottom: 0; }
+@media (max-width: 720px) {
+  .login-layout .sign-in .brand { margin-bottom: 24px; }
+}
+.account-caller-rules { margin-top: 14px; padding: 12px 0; border-block: 1px solid var(--line); }
+.account-caller-rules > summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+.account-rule-list { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+.account-rule-list h4 { margin: 0 0 8px; }
+.account-rule-list details > summary { cursor: pointer; color: var(--accent); }

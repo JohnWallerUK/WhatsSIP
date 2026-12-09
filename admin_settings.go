@@ -22,24 +22,26 @@ import (
 const sipRealm = "WhatsSIP"
 
 type passwordValues struct {
-	AdminSetupPending bool                         `json:",omitempty"`
-	SIPDevices        *sipDevices                  `json:",omitempty"`
-	DND               map[string]dndSchedule       `json:",omitempty"`
-	DNDHistory        map[string][]dndHistoryEntry `json:",omitempty"`
-	Ports             servicePorts
-	SIPTransport      string `json:",omitempty"`
-	OutgoingCalls     bool   `json:",omitempty"`
-	OutgoingRegion    string `json:",omitempty"`
-	AllowAllCalls     bool   `json:",omitempty"`
-	Admin             [32]byte
-	AdminSalt         [16]byte
-	SIPFingerprint    [32]byte
-	SIPUser           string
-	SIP256            string
-	SIPMD5            string
-	AccountSIP        map[string]accountSIP `json:",omitempty"`
-	MFA               adminMFA
-	MFAVersion        [16]byte
+	AdminSetupPending     bool                         `json:",omitempty"`
+	SIPDevices            *sipDevices                  `json:",omitempty"`
+	DND                   map[string]dndSchedule       `json:",omitempty"`
+	DNDHistory            map[string][]dndHistoryEntry `json:",omitempty"`
+	Ports                 servicePorts
+	HTTPDisabled          bool   `json:",omitempty"`
+	SIPTransport          string `json:",omitempty"`
+	OutgoingCalls         bool   `json:",omitempty"`
+	OutgoingRegion        string `json:",omitempty"`
+	AllowAllCalls         bool   `json:",omitempty"`
+	Admin                 [32]byte
+	AdminSalt             [16]byte
+	SIPFingerprint        [32]byte
+	SIPUser               string
+	SIP256                string
+	SIPMD5                string
+	AccountCallerPolicies map[string]accountCallerPolicy `json:",omitempty"`
+	AccountSIP            map[string]accountSIP          `json:",omitempty"`
+	MFA                   adminMFA
+	MFAVersion            [16]byte
 }
 
 type adminPasswords struct {
@@ -259,6 +261,11 @@ func loadAdminPasswordsForSetup(ctx context.Context, db *sql.DB, legacyPath, use
 	for _, schedule := range values.DND {
 		if schedule.validate() != nil {
 			return nil, errors.New("invalid saved Do Not Disturb settings")
+		}
+	}
+	for account, policy := range values.AccountCallerPolicies {
+		if !validCallerPolicyIdentity(account) || policy.validate() != nil {
+			return nil, errors.New("invalid saved account caller rules")
 		}
 	}
 	users := map[string]bool{values.SIPUser: true}

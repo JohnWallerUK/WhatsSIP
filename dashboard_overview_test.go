@@ -40,7 +40,7 @@ func TestOverviewReflectsLinkedAccountsAndDND(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := buf.String()
-	for _, part := range []string{`data-initial-view="updates"`, `data-dashboard-view="overview"`, `data-dashboard-view="updates"`, `data-dashboard-view="backup"`, `data-dashboard-view="sip-setup"`, `1 linked account`, `docs/SETUP.md#6-configure-a-desk-phone-or-softphone`, `action="/restore"`, `action="/backup"`} {
+	for _, part := range []string{`data-initial-view="updates"`, `data-dashboard-view="overview"`, `data-dashboard-view="updates"`, `data-dashboard-view="backup"`, `data-dashboard-view="sip-setup"`, `1 linked account`, `SIP server 192.168.50.10:5060`, `docs/SETUP.md#6-configure-a-desk-phone-or-softphone`, `action="/restore"`, `action="/backup"`} {
 		if !strings.Contains(html, part) {
 			t.Errorf("missing %s", part)
 		}

@@ -252,10 +252,17 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if linuxSetup && mode == "http" {
 		mode = "both"
 	}
-	connection := dashboardConnection{localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedSIPTransport: saved.SIPTransport, savedDevices: savedDevices, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection := dashboardConnection{firewallSocket: os.Getenv("WHATSSIP_SIP_FIREWALL_SOCKET"), localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedSIPTransport: saved.SIPTransport, savedDevices: savedDevices, savedHTTPDisabled: saved.HTTPDisabled, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
+	}
+	connection.httpConfigurable = linuxSetup && connection.mode == "both"
+	if connection.httpConfigurable && saved.HTTPDisabled {
+		connection.mode = "https"
+	}
+	if linuxSetup && saved.HTTPDisabled && adminTLS == nil {
+		return errors.New("HTTP access is disabled but a Dashboard TLS certificate is unavailable. Repair the certificate before starting WhatsSIP.")
 	}
 	if lanAddress.IsValid() && adminTLS != nil {
 		if err := useLANDashboardCertificate(adminTLS, certificates, lanAddress); err != nil {
@@ -391,7 +398,10 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 				log.Print("Could not save Do Not Disturb call history")
 			}
 			return true
-		}, allowAll: func() bool { return passwords.snapshot().AllowAllCalls }, wa: client}).install(accountCtx, callSlot)
+		}, accountPolicy: func() (accountCallerPolicy, bool) {
+			settings := passwords.snapshot()
+			return settings.AccountCallerPolicies[pair.sipIdentity()], settings.AllowAllCalls
+		}, wa: client}).install(accountCtx, callSlot)
 		return pair
 	}
 	accounts.create = func() *pairing {
@@ -408,12 +418,27 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			account.client.Disconnect()
 		}
 	}()
-	admin := &http.Server{Addr: net.JoinHostPort(connection.webListenAddress(bind).String(), adminPort), TLSConfig: adminTLS, Handler: accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	admin := &http.Server{Addr: net.JoinHostPort(connection.webListenAddress(bind).String(), adminPort), TLSConfig: adminTLS, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	listener, err := net.Listen("tcp", admin.Addr)
 	if err != nil {
 		return fmt.Errorf("dashboard listener failed on %s: %w", admin.Addr, err)
 	}
 	defer listener.Close()
+	var companion net.Listener
+	if port := connection.companionPort(); port != 0 {
+		address := net.JoinHostPort(connection.webListenAddress(bind).String(), strconv.Itoa(port))
+		if extra, listenErr := net.Listen("tcp", address); listenErr == nil {
+			companion = extra
+			connection.secondaryWebPort = port
+			defer companion.Close()
+		} else {
+			log.Printf("Optional Dashboard port %d is unavailable; the selected port %d remains active.", port, ports.Web)
+		}
+	}
+	admin.Handler = accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection)
+	if err := syncSIPFirewall(ctx, connection.firewallSocket, protocol, sipPort, false); err != nil {
+		return err
+	}
 	if err := phone.ServeBackground(ctx, outgoing.serve); err != nil {
 		return fmt.Errorf("SIP listener failed on %s (%s): %w", net.JoinHostPort(bind.String(), strconv.Itoa(sipPort)), protocol, err)
 	}
@@ -425,18 +450,19 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	}
 	if runtimeFile := os.Getenv("WHATSSIP_RUNTIME_FILE"); runtimeFile != "" {
 		status := struct {
-			PID             int          `json:"pid"`
-			Bind            string       `json:"bind"`
-			Peer            string       `json:"peer"`
-			AdditionalPeers []netip.Addr `json:"additionalPeers,omitempty"`
-			WebPort         int          `json:"webPort"`
-			SIPPort         int          `json:"sipPort"`
-			SIPProtocol     string       `json:"sipProtocol"`
-			AdminMode       string       `json:"adminMode"`
-			AdminLAN        string       `json:"adminLan,omitempty"`
+			PID              int          `json:"pid"`
+			Bind             string       `json:"bind"`
+			Peer             string       `json:"peer"`
+			AdditionalPeers  []netip.Addr `json:"additionalPeers,omitempty"`
+			WebPort          int          `json:"webPort"`
+			WebSecondaryPort int          `json:"webSecondaryPort,omitempty"`
+			SIPPort          int          `json:"sipPort"`
+			SIPProtocol      string       `json:"sipProtocol"`
+			AdminMode        string       `json:"adminMode"`
+			AdminLAN         string       `json:"adminLan,omitempty"`
 		}{
 			PID: os.Getpid(), Bind: bind.String(), Peer: peer.String(), AdditionalPeers: approvedPeers,
-			WebPort: ports.Web, SIPPort: ports.SIP, SIPProtocol: protocol, AdminMode: connection.mode,
+			WebPort: ports.Web, WebSecondaryPort: connection.secondaryWebPort, SIPPort: ports.SIP, SIPProtocol: protocol, AdminMode: connection.mode,
 		}
 		if lanAddress.IsValid() {
 			status.AdminLAN = lanAddress.String()
@@ -454,6 +480,17 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		go func() { errc <- admin.Serve(listener) }()
 	default:
 		go func() { errc <- admin.ServeTLS(listener, "", "") }()
+	}
+	if companion != nil {
+		serving := companion
+		if connection.secondaryWebPort == 443 {
+			serving = tls.NewListener(companion, adminTLS)
+		}
+		go func() {
+			if serveErr := admin.Serve(serving); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) && !errors.Is(serveErr, net.ErrClosed) {
+				log.Printf("Optional Dashboard port %d stopped; primary dashboard remains available.", connection.secondaryWebPort)
+			}
+		}()
 	}
 	for _, account := range accounts.list() {
 		account.reconnect()

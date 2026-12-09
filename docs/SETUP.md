@@ -31,7 +31,7 @@ Open the address shown at the end of setup from your browser. For example, if th
 https://192.168.50.10:8443/
 ```
 
-HTTP is also available on the same port. The Dashboard lets you select another listening port, including 80 or 443, under **Connection and ports**. Use HTTPS on a trusted network and verify the server certificate if prompted.
+HTTP is also available on the default port 8443. Under **Connection and ports**, selecting 80 or 443 also enables the other standard web port if available. The selected port continues working if the other is busy. Custom ports share HTTP and HTTPS. **Allow HTTP access** is on by default on Debian; to disable it, sign in over HTTPS first. Use HTTPS on a trusted network and verify the server certificate if prompted.
 
 On the first visit, create your admin password. You will use this password for Dashboard sign-in and for administrator-only settings changes.
 
@@ -123,7 +123,7 @@ Save the account and wait for **Registered** on the WhatsSIP Dashboard.
 
 ## 7. Allow incoming calls
 
-Open **Call forwarding**. Select **Allow listed callers only** and add a caller's full international phone number, or choose **Allow all calls except blocked callers**. The block list takes priority. Check that Do Not Disturb permits the test call.
+Open **Call forwarding**. Select **Allow listed callers only** and add a caller's full international phone number, or choose **Allow all calls except blocked callers**. The global block list takes priority for every account. Under **WhatsApp accounts → Account caller rules**, accounts inherit the global policy by default, can use their own allow list, or can allow all except blocked callers. Account block lists apply in every mode. Check that Do Not Disturb permits the test call.
 
 Call the linked WhatsApp number from another authorised WhatsApp account. Your SIP phone should ring. Answer it, speak from both ends, and hang up. Also test answering on the mobile and check that the other device stops ringing.
 

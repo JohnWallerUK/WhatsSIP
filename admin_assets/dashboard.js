@@ -55,7 +55,11 @@ async function refreshStatus() {
         showState(row.querySelector(".account-state"), account.WhatsApp);
         row.querySelector(".account-name").textContent = account.Name;
         row.querySelector(".pair-status").textContent = account.Pairing;
-        row.querySelectorAll('input[name="id"]').forEach((input) => { input.value = account.ID; });
+        const accountRules = row.querySelector(".account-caller-rules");
+        if (accountRules) accountRules.hidden = !account.CanSetSIP || accountRules.dataset.policyAccount !== account.ID;
+        row.querySelectorAll('input[name="id"]').forEach((input) => {
+          if (!input.closest(".account-caller-rules")) input.value = account.ID;
+        });
         row.querySelector('form[action="/pair"] button').disabled =
           account.PairingActive || account.WhatsApp !== "Disconnected";
         row.querySelector('form[action="/pair/cancel"]').hidden = !account.CanCancelPairing;
@@ -112,7 +116,7 @@ document.addEventListener("submit", (event) => {
     event.preventDefault();
   }
 
-  if (event.target.matches('form[action="/callers"]') && event.submitter?.value === "remove" && !window.confirm("Remove this caller from the allow list?")) {
+  if (event.target.matches('form[action="/callers"], form[action="/account-callers"]') && event.submitter?.value === "remove" && !window.confirm("Remove this caller from its list?")) {
     event.preventDefault();
   }
 });
@@ -133,7 +137,7 @@ function dashboardTarget(hash) {
 }
 
 function showDashboardView(hash, scroll = false) {
-  const found = dashboardTarget(hash);
+  const found = dashboardTarget(hash) || dashboardTarget("#" + pageRoot.dataset.initialView);
   const page = found?.page || pages.get(pageRoot.dataset.initialView) || pages.get("overview");
   if (!page) return;
   // The original form controls remain mounted, including any unsaved changes.

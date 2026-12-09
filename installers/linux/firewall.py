@@ -62,6 +62,11 @@ def dashboard_rules(config):
     if type(port) is not int or (port not in (80, 443) and not 1024 <= port <= 65535) or 17000 <= port <= 17015:
         raise ValueError("Invalid Dashboard port.")
     yield ("allow", f"{port}/tcp"), DASHBOARD_TAG
+    secondary = config.get("webSecondaryPort", 0)
+    if secondary:
+        if type(secondary) is not int or {port, secondary} != {80, 443} or (secondary == 80 and config.get("adminMode") != "both") or (secondary == 443 and config.get("adminMode") not in ("both", "https", "https-mtls")):
+            raise ValueError("Invalid optional Dashboard port.")
+        yield ("allow", f"{secondary}/tcp"), DASHBOARD_TAG
 
 
 def rules(config):

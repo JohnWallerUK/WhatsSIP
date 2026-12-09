@@ -37,6 +37,16 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	account := "123456@s.whatsapp.net"
+	if err := settings.setAccountCallerMode(ctx, account, "allow-list"); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.editAccountCaller(ctx, account, "allow", "", &caller{Phone: "+447700900120", Username: "Private allowed", Important: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.editAccountCaller(ctx, account, "block", "", &caller{LID: "991122", Username: "Private blocked"}); err != nil {
+		t.Fatal(err)
+	}
+
 	schedule := dndSchedule{Zone: "Europe/London", Manual: true, Weekly: "Mon 22:00 07:00",
 		Calendar: "ring 2026-12-08T04:00 2026-12-08T05:00", Until: time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)}
 	if err := settings.saveDND(ctx, account, schedule); err != nil {
@@ -54,6 +64,9 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 	addFixtureWhatsAppDevice(t, ctx, db)
 	passphrase := "Fixture backup passphrase"
 	ports := servicePorts{Web: 8443, SIP: 15061}
+	if err := settings.savePorts(ctx, dashboardConnection{ports: ports, sipProtocol: "udp"}, ports, "udp", admin, true); err != nil {
+		t.Fatal(err)
+	}
 	lists := backupLists{Allow: []caller{{Phone: "+447700900100", Username: "Allowed Fixture", Important: true}}, Block: []caller{{Phone: "+447700900101", Username: "Blocked Fixture"}}}
 	activeDevices := &sipDevices{Bind: "127.0.0.1", Default: "127.0.0.1"}
 	manager := backupManager{db: db, state: state, config: root, key: key, user: "6001", activeDevices: activeDevices}
@@ -61,7 +74,7 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(blob), "Blocked Fixture") || strings.Contains(string(blob), key) {
+	if strings.Contains(string(blob), "Private allowed") || strings.Contains(string(blob), "Private blocked") || strings.Contains(string(blob), "Blocked Fixture") || strings.Contains(string(blob), key) {
 		t.Fatal("secret data appeared outside the encrypted envelope")
 	}
 	if _, err := unsealBackup(blob, "Wrong fixture passphrase"); err == nil {
@@ -75,8 +88,13 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 	if _, err := db.Exec("UPDATE fixture SET value = 'changed'"); err != nil {
 		t.Fatal(err)
 	}
-	connection := dashboardConnection{ports: ports, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp"}
-	if got, _, err := manager.prepareRestore(ctx, blob, passphrase, connection, "", true, false); err != nil || got != ports {
+	connection := dashboardConnection{ports: ports, address: netip.MustParseAddr("127.0.0.1"), sipProtocol: "udp", localAdmin: true}
+	access := restoreDashboardAccess{}
+	if _, _, err := manager.prepareRestore(ctx, blob, passphrase, connection, "", true, false, &access); err == nil || !strings.Contains(err.Error(), "Open the dashboard over HTTPS") {
+		t.Fatal("HTTP-disabled backup could lock out an HTTP browser")
+	}
+	access.HTTPSRequest = true
+	if got, _, err := manager.prepareRestore(ctx, blob, passphrase, connection, "", true, false, &access); err != nil || got != ports || !access.HTTPDisabled {
 		t.Fatalf("stage restore: %v, %v", got, err)
 	}
 	var marker string
@@ -124,6 +142,13 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	restoredValues := restored.snapshot()
+	if !restoredValues.HTTPDisabled {
+		t.Fatal("HTTPS-only access preference was not restored")
+	}
+	policy := restoredValues.AccountCallerPolicies[account]
+	if policy.effectiveMode() != "allow-list" || len(policy.Allow) != 1 || !policy.Allow[0].Important || policy.Allow[0].Phone != "+447700900120" || len(policy.Block) != 1 || policy.Block[0].LID != "991122" {
+		t.Fatalf("per-account caller rules were not restored: %+v", policy)
+	}
 	if got := restoredValues.DND[account]; got != schedule {
 		t.Fatalf("Do Not Disturb settings were not restored: %+v", got)
 	}

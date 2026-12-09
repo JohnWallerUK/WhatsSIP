@@ -444,7 +444,7 @@ jobs:
                   if error.code != 502 or attempt == 2:
                       raise
                   time.sleep(2 ** attempt)
-          assert b"latest public release" in update or b"matches the latest release" in update or b"An update is available" in update
+          assert b"latest public release" in update or b"matches the latest release" in update or b"new WhatsSIP update is calling" in update
           fields = {"token": token, "default-peer": "192.168.53.2", "password": password}
           with browser.open(base + "/sip-devices", urlencode(fields).encode()) as result:
               assert result.status == 202
@@ -525,6 +525,51 @@ jobs:
               for scheme in ("http", "https"):
                   login = f"{scheme}://{config['adminLan']}:{web_port}/login"
                   assert b"Sign in" in client.open(login, timeout=5).read()
+              if web_port in (80, 443):
+                  assert config.get("webSecondaryPort") == (443 if web_port == 80 else 80)
+                  for scheme, default_port in (("http", 80), ("https", 443)):
+                      address = f"{scheme}://{config['adminLan']}:{default_port}/login"
+                      assert b"Sign in" in client.open(address, timeout=5).read()
+              if web_port == 443:
+                  from urllib.error import HTTPError
+                  def authenticated(scheme, port):
+                      base = f"{scheme}://{config['adminLan']}:{port}"
+                      browser = build_opener(ProxyHandler({}), HTTPSHandler(context=context), HTTPCookieProcessor(CookieJar()))
+                      form = browser.open(base + "/login").read()
+                      token = re.search(rb'name="token" value="([^"]+)"', form)[1].decode()
+                      browser.open(base + "/login", urlencode({"token":token,"password":password}).encode()).close()
+                      return base,browser,token
+                  def toggle(scheme, port, enabled):
+                      base, browser, token = authenticated(scheme, port)
+                      form = {"token":token,"password":password,"web":443,"sip":config["sipPort"],"http-setting":"1"}
+                      if enabled: form["allow-http"] = "yes"
+                      return browser.open(base + "/ports", urlencode(form).encode())
+                  try:
+                      toggle("http",80,False).close()
+                  except HTTPError as error:
+                      assert error.code == 400
+                  else:
+                      raise AssertionError("HTTP could be disabled from an insecure session")
+                  for enabled in (False, True):
+                      with toggle("https",443,enabled) as result:
+                          assert result.status == 202
+                      for _ in range(60):
+                          try: current = status()
+                          except FileNotFoundError: current = {}
+                          if current.get("adminMode") == ("both" if enabled else "https") and current.get("webSecondaryPort",0) == (80 if enabled else 0) and subprocess.run(["systemctl","is-active","--quiet","whatssip.service"]).returncode == 0:
+                              break
+                          time.sleep(.25)
+                      else: raise AssertionError("HTTP preference was not applied")
+                      config = current
+                      assert b"Sign in" in client.open(f"https://{config['adminLan']}:443/login", timeout=5).read()
+                      if not enabled:
+                          from urllib.error import URLError
+                          try:
+                              client.open(f"http://{config['adminLan']}:80/login", timeout=2).close()
+                          except URLError: pass
+                          else: raise AssertionError("Disabled HTTP dashboard was reachable on port 80")
+                      else:
+                          assert b"Sign in" in client.open(f"http://{config['adminLan']}:80/login", timeout=5).read()
           PY
       - name: Verify opt-in and apply a real Debian upgrade
         shell: bash
@@ -691,7 +736,7 @@ jobs:
 
           To install the downloaded `WhatsSIP.deb` directly, run `sudo apt install ./WhatsSIP.deb`.
 
-          The Dashboard defaults to port 8443. To use port 80 or 443, select it under **Connection and ports**. HTTP and HTTPS share the selected port, and WhatsSIP updates the managed UFW rule.
+          The Dashboard defaults to port 8443. To use port 80 or 443, select it under **Connection and ports**. Custom ports share HTTP and HTTPS. On Debian, choosing 80 or 443 enables both standard web ports when available. Under **Connection and ports**, HTTP access is enabled by default and can be turned off while signed in securely over HTTPS. WhatsSIP updates its managed UFW rules.
 
           New Debian installations use standard SIP over UDP. Debian UDP uses MD5 Digest for softphones that require it, including Zoiper versions without SHA-256 Digest support. Under **Connection and ports**, choose UDP or TLS and save to restart. Upgrades keep their current transport until you change it. When using TLS, configure your SIP device to trust the server certificate.
 

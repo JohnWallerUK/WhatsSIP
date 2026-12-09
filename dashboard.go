@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -32,6 +33,7 @@ var seasonalTemplateFunctions = template.FuncMap{"christmasTheme": func() bool {
 var dashboardTemplate = template.Must(template.New("dashboard.html").Funcs(seasonalTemplateFunctions).Funcs(template.FuncMap{
 	"callerKey":          callerKey,
 	"linkedAccountCount": linkedAccountCount,
+	"accountCallerLists": accountCallerLists,
 }).ParseFS(dashboardFiles, "admin_assets/dashboard.html"))
 
 var signInTemplate = template.Must(template.New("signin.html").Funcs(seasonalTemplateFunctions).ParseFS(dashboardFiles, "admin_assets/signin.html"))
@@ -39,10 +41,11 @@ var signInTemplate = template.Must(template.New("signin.html").Funcs(seasonalTem
 var mfaTemplate = template.Must(template.New("mfa.html").Funcs(seasonalTemplateFunctions).ParseFS(dashboardFiles, "admin_assets/mfa.html"))
 
 type accountStatus struct {
-	DND        dndSchedule       `json:"-"`
-	DNDHistory []dndHistoryEntry `json:"-"`
-	ID         string
-	Number     int
+	CallerPolicy accountCallerPolicy `json:"-"`
+	DND          dndSchedule         `json:"-"`
+	DNDHistory   []dndHistoryEntry   `json:"-"`
+	ID           string
+	Number       int
 	liveStatus
 }
 
@@ -92,6 +95,12 @@ type dashboardView struct {
 	MFAEnabled            bool
 	CanRestart            bool
 	ConnectionMode        string
+	CanToggleHTTP         bool
+	HTTPAllowed           bool
+	SecondaryWebPort      int
+	HTTPSAddress          string
+	HTTPAddress           string
+	ExpectedSecondaryPort int
 	AllowListWarning      bool
 	Status                liveStatus
 	Callers               []caller
@@ -125,7 +134,7 @@ func dashboardSection(path, dndID string) string {
 	switch path {
 	case "/callers", "/blocked-callers", "/call-policy":
 		return "callers"
-	case "/pair", "/pair/cancel", "/accounts", "/account-sip", "/account-recovery", "/unpair":
+	case "/pair", "/pair/cancel", "/accounts", "/account-sip", "/account-recovery", "/unpair", "/account-callers":
 		return "pairing"
 	case "/dnd":
 		if dndID != "" && dndID != "all" {
@@ -226,7 +235,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			settings := passwords.snapshot()
 			identity := pair.sipIdentity()
 			status.AccountSIPPeer = settings.AccountSIP[identity].PeerIP
-			rows = append(rows, accountStatus{ID: pair.id, Number: i + 1, liveStatus: status, DND: settings.DND[identity], DNDHistory: settings.DNDHistory[identity]})
+			rows = append(rows, accountStatus{ID: pair.id, Number: i + 1, liveStatus: status, CallerPolicy: settings.AccountCallerPolicies[identity], DND: settings.DND[identity], DNDHistory: settings.DNDHistory[identity]})
 			if status.WhatsApp == "Connected" || (status.WhatsApp == "Reconnecting" && overview.WhatsApp != "Connected") {
 				overview.WhatsApp = status.WhatsApp
 			}
@@ -247,7 +256,38 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		rows, overview := listStatus()
 		view := dashboardView{Version: appVersion, Accounts: rows, CanAddAccount: accounts != nil, FormToken: formToken, CanRestart: p.restart != nil, AllowListWarning: callers.invalidFile(), Status: overview, Callers: callers.list(), Message: message, Failed: status >= 400, PasswordChanged: passwordChanged, ShowPasswords: r.URL.Path == "/password"}
 		view.InitialView = dashboardSection(r.URL.Path, r.PostForm.Get("id"))
+		if r.URL.Path == "/account-callers" {
+			for _, row := range rows {
+				if row.ID == r.PostForm.Get("id") && row.CanSetSIP {
+					view.InitialView = "account-rules-" + row.ID
+					break
+				}
+			}
+		}
 		view.ConnectionMode = connection.mode
+		view.CanToggleHTTP = connection.httpConfigurable
+		view.HTTPAllowed = connection.mode == "both" || connection.mode == "http"
+		view.SecondaryWebPort = connection.secondaryWebPort
+		view.ExpectedSecondaryPort = connection.companionPort()
+		host := (&url.URL{Host: r.Host}).Hostname()
+		if host != "" && connection.ports.Web != 0 {
+			if view.HTTPAllowed {
+				port := connection.ports.Web
+				if connection.secondaryWebPort == 80 {
+					port = 80
+				}
+				target := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: "/"}
+				view.HTTPAddress = target.String()
+			}
+			if connection.mode != "http" {
+				port := connection.ports.Web
+				if connection.secondaryWebPort == 443 {
+					port = 443
+				}
+				target := url.URL{Scheme: "https", Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: "/"}
+				view.HTTPSAddress = target.String()
+			}
+		}
 		view.UpdatesOpen = strings.HasPrefix(r.URL.Path, "/updates/")
 		if connection.localAdmin {
 			view.CanScheduleUpdates = true
@@ -575,6 +615,31 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	}
 	mux.HandleFunc("POST /callers", editCaller)
 	mux.HandleFunc("POST /blocked-callers", editCaller)
+	mux.HandleFunc("POST /account-callers", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.PostForm.Get("id"))
+		if account == nil || account.id != r.PostForm.Get("id") || !account.statusSnapshot(nil).CanSetSIP {
+			render(w, r, 400, "Pair this WhatsApp account before changing caller rules.", false)
+			return
+		}
+		identity := account.sipIdentity()
+		var err error
+		switch r.PostForm.Get("action") {
+		case "mode":
+			err = passwords.setAccountCallerMode(r.Context(), identity, r.PostForm.Get("mode"))
+		case "save":
+			replacement := &caller{Phone: strings.TrimSpace(r.PostForm.Get("phone")), LID: strings.TrimSpace(r.PostForm.Get("lid")), Username: strings.TrimSpace(r.PostForm.Get("username")), Important: r.PostForm.Get("important") == "yes"}
+			err = passwords.editAccountCaller(r.Context(), identity, r.PostForm.Get("list"), r.PostForm.Get("key"), replacement)
+		case "remove":
+			err = passwords.editAccountCaller(r.Context(), identity, r.PostForm.Get("list"), r.PostForm.Get("key"), nil)
+		default:
+			err = errors.New("Choose a caller action.")
+		}
+		if err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		http.Redirect(w, r, "/#account-rules-"+account.id, http.StatusSeeOther)
+	})
 	mux.HandleFunc("POST /dnd", func(w http.ResponseWriter, r *http.Request) {
 		scope := r.PostForm.Get("id")
 		identity := allAccountsDND
@@ -664,7 +729,16 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			protocol = selected
 		}
 		transportChanged := protocol != connection.sipProtocol
-		if requested == connection.ports && !transportChanged {
+		httpDisabled := connection.savedHTTPDisabled
+		if connection.httpConfigurable && r.PostForm.Get("http-setting") == "1" {
+			httpDisabled = r.PostForm.Get("allow-http") != "yes"
+		}
+		httpChanged := httpDisabled != connection.savedHTTPDisabled
+		if httpChanged && httpDisabled && r.TLS == nil {
+			render(w, r, 400, "To turn off HTTP, sign in over HTTPS first, then save this setting.", false)
+			return
+		}
+		if requested == connection.ports && !transportChanged && !httpChanged {
 			http.Redirect(w, r, "/#connection", http.StatusSeeOther)
 			return
 		}
@@ -683,13 +757,17 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			render(w, r, 400, err.Error(), false)
 			return
 		}
-		if err := passwords.savePorts(r.Context(), connection, requested, protocol, r.PostForm.Get("password")); err != nil {
+		if err := syncSIPFirewall(r.Context(), connection.firewallSocket, protocol, requested.SIP, true); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		if err := passwords.savePorts(r.Context(), connection, requested, protocol, r.PostForm.Get("password"), httpDisabled); err != nil {
 			render(w, r, 400, err.Error(), false)
 			return
 		}
 		current := url.URL{Host: r.Host}
 		address := url.URL{Scheme: "http", Host: net.JoinHostPort(current.Hostname(), strconv.Itoa(web)), Path: "/"}
-		if r.TLS != nil {
+		if r.TLS != nil || httpDisabled {
 			address.Scheme = "https"
 		}
 		message := "WhatsSIP is restarting. Open the dashboard at the address below."
@@ -759,8 +837,9 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 				return
 			}
 			data, _ := r.Context().Value(restoreDataKey{}).([]byte)
+			access := restoreDashboardAccess{HTTPSRequest: r.TLS != nil}
 			ports, restoredAddress, err := backup.prepareRestore(r.Context(), data, passphrase, connection,
-				strings.TrimSpace(r.PostForm.Get("restore-sip-device")), r.PostForm.Get("restore-local-only") == "yes", r.PostForm.Get("restore-free-ports") == "yes")
+				strings.TrimSpace(r.PostForm.Get("restore-sip-device")), r.PostForm.Get("restore-local-only") == "yes", r.PostForm.Get("restore-free-ports") == "yes", &access)
 			if err != nil {
 				show(400, "Restore could not be prepared. "+err.Error())
 				return
@@ -775,7 +854,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 				host = restoredAddress.String()
 			}
 			address := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(web)), Path: "/"}
-			if r.TLS != nil {
+			if r.TLS != nil || access.HTTPDisabled {
 				address.Scheme = "https"
 			}
 			if setupRestore {

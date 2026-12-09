@@ -136,6 +136,10 @@ func (p *pairing) statusSnapshot(registry *registrar) liveStatus {
 var dashboardVPNRange = netip.MustParsePrefix("100.64.0.0/10")
 
 func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCallers, registry *registrar, accounts *whatsappAccounts, connection dashboardConnection) http.Handler {
+	return p.dashboardHandlerWithLoginClock(passwords, callers, registry, accounts, connection, time.Now)
+}
+
+func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, callers *allowedCallers, registry *registrar, accounts *whatsappAccounts, connection dashboardConnection, loginNow func() time.Time) http.Handler {
 	mux := http.NewServeMux()
 	formToken := rand.Text()
 	sessions := adminSessions{active: make(map[string]adminSession)}
@@ -312,7 +316,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 				renderLogin(w, r, http.StatusForbidden, "Open the local Dashboard to create the admin password.")
 				return
 			}
-			if !mfaLoginLimit.Allow() {
+			if !mfaLoginLimit.AllowN(loginNow(), 1) {
 				renderLogin(w, r, http.StatusTooManyRequests, "Too many setup attempts. Try again in a moment.")
 				return
 			}
@@ -328,7 +332,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			http.Redirect(w, r, "/login?setup=complete", http.StatusSeeOther)
 			return
 		}
-		if !mfaLoginLimit.Allow() {
+		if !mfaLoginLimit.AllowN(loginNow(), 1) {
 			renderLogin(w, r, http.StatusTooManyRequests, "Too many sign-in attempts. Try again in a moment.")
 			return
 		}
@@ -640,7 +644,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 					show(http.StatusForbidden, "Open Restore from backup on the WhatsSIP Dashboard from the server, a private LAN, or a VPN.")
 					return
 				}
-				if !mfaLoginLimit.Allow() || (!connection.localAdmin && !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code"))) {
+				if !mfaLoginLimit.AllowN(loginNow(), 1) || (!connection.localAdmin && !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code"))) {
 					show(http.StatusUnauthorized, "Check the Dashboard setup code and try again.")
 					return
 				}

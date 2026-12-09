@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/emiago/diago v0.42.2
 	github.com/emiago/sipgo v1.7.2
-	github.com/icholy/digest v1.2.0
+	github.com/icholy/digest v1.2.1
 	github.com/mattn/go-sqlite3 v1.14.48
 	github.com/nyaruka/phonenumbers/v2 v2.1.0
 	github.com/polymorfa/hypermeow v0.0.0-20260906031440-90f9e4ec2c88

@@ -328,7 +328,7 @@ func (p *pairing) dashboardHandler(passwords *adminPasswords, callers *allowedCa
 			http.Redirect(w, r, "/login?setup=complete", http.StatusSeeOther)
 			return
 		}
-		if len(passwords.snapshot().MFA.Secret) != 0 && !mfaLoginLimit.Allow() {
+		if !mfaLoginLimit.Allow() {
 			renderLogin(w, r, http.StatusTooManyRequests, "Too many sign-in attempts. Try again in a moment.")
 			return
 		}

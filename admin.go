@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/store"
 	"github.com/purpshell/meowcaller"
 	"github.com/skip2/go-qrcode"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/store"
 )
 
 type pairing struct {

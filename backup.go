@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"go.mau.fi/whatsmeow/store/sqlstore"
+	"github.com/polymorfa/hypermeow/store/sqlstore"
 	"golang.org/x/crypto/argon2"
 )
 

@@ -29,8 +29,8 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/store"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/store"
 )
 
 func TestAdminAccessModes(t *testing.T) {

@@ -17,11 +17,11 @@ import (
 	"github.com/emiago/diago/audio"
 	"github.com/emiago/diago/media/sdp"
 	"github.com/emiago/sipgo/sip"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 	"github.com/purpshell/meowcaller"
 	"github.com/purpshell/meowcaller/signaling"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
 )
 
 type bridge struct {

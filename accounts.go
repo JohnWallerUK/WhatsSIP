@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sync"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 type whatsappAccounts struct {

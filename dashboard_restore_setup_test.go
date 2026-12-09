@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.mau.fi/whatsmeow/store/sqlstore"
+	"github.com/polymorfa/hypermeow/store/sqlstore"
 )
 
 func TestDashboardFirstRunRestore(t *testing.T) {

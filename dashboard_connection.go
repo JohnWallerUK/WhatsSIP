@@ -15,20 +15,21 @@ import (
 )
 
 type dashboardConnection struct {
-	firewallSocket    string
-	mode              string
-	certificates      string
-	address           netip.Addr
-	lanAddress        netip.Addr
-	localAdmin        bool
-	secondaryWebPort  int
-	httpConfigurable  bool
-	savedHTTPDisabled bool
-	ports             servicePorts
-	sipProtocol       string
-	savedSIPTransport string
-	savedDevices      *sipDevices
-	backup            *backupManager
+	firewallSocket      string
+	managedHostFirewall bool
+	mode                string
+	certificates        string
+	address             netip.Addr
+	lanAddress          netip.Addr
+	localAdmin          bool
+	secondaryWebPort    int
+	httpConfigurable    bool
+	savedHTTPDisabled   bool
+	ports               servicePorts
+	sipProtocol         string
+	savedSIPTransport   string
+	savedDevices        *sipDevices
+	backup              *backupManager
 }
 
 func (c dashboardConnection) webAddress(sipAddress netip.Addr) netip.Addr {
@@ -46,7 +47,7 @@ func (c dashboardConnection) webListenAddress(sipAddress netip.Addr) netip.Addr 
 }
 
 func (c dashboardConnection) canConfigureSIP() bool {
-	return c.localAdmin
+	return c.localAdmin || c.managedHostFirewall
 }
 
 // Standard web URLs can use the companion port without changing the primary

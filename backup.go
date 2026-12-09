@@ -309,6 +309,11 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 		}
 	}
 	if values.SIPDevices != nil {
+		if connection.managedHostFirewall {
+			devices := *values.SIPDevices
+			devices.Bind = connection.address.String()
+			values.SIPDevices = &devices
+		}
 		targetBind, err = values.SIPDevices.bindAddress(connection.address)
 		if err != nil {
 			return servicePorts{}, netip.Addr{}, err
@@ -349,7 +354,18 @@ func (b *backupManager) prepareRestore(ctx context.Context, blob []byte, passphr
 		if err != nil {
 			return servicePorts{}, netip.Addr{}, err
 		}
-		if err := syncSIPFirewall(ctx, connection.firewallSocket, connection.sipProtocol, selected.SIP, true); err != nil {
+		if connection.managedHostFirewall {
+			if values.SIPDevices == nil {
+				return servicePorts{}, netip.Addr{}, errors.New("Missing SIP devices in backup")
+			}
+			peer, extra, err := values.SIPDevices.resolve(targetBind)
+			if err != nil {
+				return servicePorts{}, netip.Addr{}, err
+			}
+			if err := connection.syncDeviceFirewall(ctx, connection.sipProtocol, selected.SIP, true, targetBind, peer, extra); err != nil {
+				return servicePorts{}, netip.Addr{}, err
+			}
+		} else if err := syncSIPFirewall(ctx, connection.firewallSocket, connection.sipProtocol, selected.SIP, true); err != nil {
 			return servicePorts{}, netip.Addr{}, err
 		}
 		if selected != targetPorts || ports != (servicePorts{}) {

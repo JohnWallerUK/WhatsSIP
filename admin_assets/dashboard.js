@@ -73,6 +73,7 @@ async function refreshStatus() {
         if (overviewRow) {
           overviewRow.hidden = account.Hidden;
           overviewRow.querySelector(".overview-account-name").textContent = account.Name;
+          overviewRow.querySelector(".overview-account-title").textContent = account.FriendlyName || "WhatsApp account " + account.Number;
           showState(overviewRow.querySelector(".overview-account-state"), account.WhatsApp);
         }
         const row = accounts.get(account.Number);
@@ -80,6 +81,16 @@ async function refreshStatus() {
         row.hidden = account.Hidden;
         showState(row.querySelector(".account-state"), account.WhatsApp);
         row.querySelector(".account-name").textContent = account.Name;
+        row.querySelector(".account-title").textContent = account.FriendlyName || "Account " + account.Number;
+        const nameSettings = row.querySelector(".account-name-settings");
+        if (nameSettings) {
+          nameSettings.hidden = !account.CanSetSIP;
+          const nameInput = nameSettings.querySelector("input[name=name]");
+          if (nameSettings.dataset.nameAccount !== account.ID || !nameSettings.open) {
+            nameInput.value = account.FriendlyName || "";
+            nameSettings.dataset.nameAccount = account.ID;
+          }
+        }
         row.querySelector(".pair-status").textContent = account.Pairing;
         const accountRules = row.querySelector(".account-caller-rules");
         if (accountRules) accountRules.hidden = !account.CanSetSIP || accountRules.dataset.policyAccount !== account.ID;

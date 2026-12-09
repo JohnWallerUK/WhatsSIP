@@ -57,7 +57,7 @@
       </div>
       <div class="overview-columns">
         <section class="panel overview-panel"><div class="section-head"><div><h2>Accounts and devices</h2><p>See what's ready to receive calls.</p></div><a class="button logout" href="#pairing">Manage</a></div>
-          {{range .Accounts}}<div class="overview-row" data-overview-account="{{.Number}}"{{if .Hidden}} hidden{{end}}><span class="overview-avatar" aria-hidden="true">☎</span><div class="overview-row-details"><strong>WhatsApp account {{.Number}}</strong><p class="detail overview-account-name">{{.Name}}</p></div><span class="overview-badge overview-account-state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</span></div>{{else}}<p class="detail">No linked WhatsApp accounts.</p>{{end}}
+          {{range .Accounts}}<div class="overview-row" data-overview-account="{{.Number}}"{{if .Hidden}} hidden{{end}}><span class="overview-avatar" aria-hidden="true">☎</span><div class="overview-row-details"><strong class="overview-account-title">{{if .FriendlyName}}{{.FriendlyName}}{{else}}WhatsApp account {{.Number}}{{end}}</strong><p class="detail overview-account-name">{{.Name}}</p></div><span class="overview-badge overview-account-state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</span></div>{{else}}<p class="detail">No linked WhatsApp accounts.</p>{{end}}
           <div class="overview-row"><span class="overview-avatar sip-avatar" aria-hidden="true">▣</span><div class="overview-row-details"><strong>SIP registration</strong>{{if .SIPAddress}}<p class="detail">SIP server {{if .SIPNetworkAddress}}{{.SIPNetworkAddress}}{{else}}{{.SIPAddress}}{{end}} · {{.SIPMode}}{{if .SIPNetworkAddress}} · Network setup required{{end}}</p>{{end}}</div><span id="overview-sip-state" class="overview-badge" data-state="{{.Status.SIP}}">{{.Status.SIP}}</span></div>
         </section>
         <section class="panel overview-panel"><div class="section-head"><div><h2>Call forwarding</h2><p>Choose who can ring your phones.</p></div><a class="button logout" href="#callers">Manage</a></div>
@@ -173,7 +173,7 @@
       {{range $account := .Accounts}}
       <article class="account" data-account="{{.Number}}"{{if .Hidden}} hidden{{end}}>
         <div class="section-head">
-          <div><h3>Account {{.Number}} <span class="account-name">{{.Name}}</span></h3><p class="account-state state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</p></div>
+          <div><h3 class="account-title">{{if .FriendlyName}}{{.FriendlyName}}{{else}}Account {{.Number}}{{end}}</h3><p class="detail account-name">{{.Name}}</p><p class="account-state state" data-state="{{.WhatsApp}}">{{.WhatsApp}}</p></div>
           <div class="pair-actions">
             <form action="/pair" method="post">
               <input type="hidden" name="token" value="{{$.FormToken}}">
@@ -198,6 +198,14 @@
             </form>{{end}}
           </div>
         </div>
+        <details class="account-name-settings" data-name-account="{{.ID}}" {{if not .CanSetSIP}}hidden{{end}}>
+          <summary>Friendly name</summary>
+          <form action="/account-name" method="post">
+            <input type="hidden" name="token" value="{{$.FormToken}}"><input type="hidden" name="id" value="{{.ID}}">
+            <label>Account name<input name="name" value="{{.FriendlyName}}" maxlength="60" placeholder="e.g. John Waller"></label>
+            <p class="detail">Only displayed within WhatsSIP. Leave blank to use the account number.</p><button>Save account name</button>
+          </form>
+        </details>
         {{if $.CanAddAccount}}<details class="account-sip" {{if not .CanSetSIP}}hidden{{end}}>
           <summary>SIP settings <span class="account-sip-status">{{if .SIPUser}}{{.SIPUser}} · {{.SIP}}{{else}}Shared line{{if eq .SIP "Disabled"}} · Disabled{{end}}{{end}}</span></summary>
           <form action="/account-sip" method="post">
@@ -386,7 +394,7 @@
       {{if and .ExpectedSecondaryPort (not .SecondaryWebPort)}}<p class="notice" role="status">The optional web port {{.ExpectedSecondaryPort}} is busy or unavailable. Your selected dashboard port still works.</p>{{end}}
       {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
       {{if and .CanRestart .Ports.Web}}
-      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port or transport, update it on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates SIP and RTP rules during restart if UFW is active.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
+      <p class="detail">Saving restarts WhatsSIP. If you change the SIP port or transport, update it on your SIP device. {{if .ManagedSIPDevices}}WhatsSIP updates managed SIP and RTP firewall rules during restart.{{else}}If your host firewall restricts ports, allow the new ports before changing them.{{end}}</p>
       <form class="add" action="/ports" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <div class="fields">

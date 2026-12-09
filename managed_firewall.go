@@ -97,6 +97,9 @@ func (p *adminPasswords) saveSIPDevices(ctx context.Context, connection dashboar
 			return err
 		}
 	}
+	if err := connection.syncDeviceFirewall(ctx, connection.sipProtocol, connection.ports.SIP, true, bind, peer, extra); err != nil {
+		return err
+	}
 	next := p.values
 	next.SIPDevices = snapshotSIPDevices(bind, peer, extra)
 	if err := p.persist(ctx, next); err != nil {

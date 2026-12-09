@@ -157,3 +157,11 @@ Under **Software updates**, select **Check for updates**, then **Install update*
 If a call fails, report the installed WhatsSIP version, SIP device model, whether you are using a LAN or VPN, the call direction, SIP error code, and which side can hear the other. Keep passwords and authentication data private.
 
 [Return to the WhatsSIP README](../README.md) · [Report an issue](https://github.com/JohnWallerUK/WhatsSIP/issues)
+
+### Umbrel / Docker installations
+
+On a Docker host with the managed WhatsSIP firewall helper installed, the **SIP devices** page also accepts additional private IPv4 addresses. Assign each additional device its own dedicated SIP login under **WhatsApp accounts → SIP settings**. The host's SIP listening IP stays fixed; device settings and approved firewall peers are restored from the encrypted backup.
+
+This feature requires the matching host-side helper (`installers/docker/firewall.py`) and its restricted Unix socket, exposed to the unprivileged container. Enable `WHATSSIP_SIP_FIREWALL_DEVICES=1` only after upgrading that helper. A Docker installation without the helper continues to use its host-managed approved IP and firewall configuration. Do not expose SIP or the helper socket publicly.
+
+A linked WhatsApp account can be given a friendly name under **WhatsApp accounts → Friendly name**. Names are private dashboard labels, saved in encrypted backups, and do not affect credentials or the WhatsApp profile.

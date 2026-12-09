@@ -252,7 +252,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if linuxSetup && mode == "http" {
 		mode = "both"
 	}
-	connection := dashboardConnection{firewallSocket: os.Getenv("WHATSSIP_SIP_FIREWALL_SOCKET"), localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedSIPTransport: saved.SIPTransport, savedDevices: savedDevices, savedHTTPDisabled: saved.HTTPDisabled, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
+	connection := dashboardConnection{firewallSocket: os.Getenv("WHATSSIP_SIP_FIREWALL_SOCKET"), managedHostFirewall: os.Getenv("WHATSSIP_SIP_FIREWALL_DEVICES") == "1" && os.Getenv("WHATSSIP_SIP_FIREWALL_SOCKET") != "", localAdmin: linuxSetup, mode: mode, certificates: certificates, address: bind, lanAddress: lanAddress, ports: ports, sipProtocol: protocol, savedSIPTransport: saved.SIPTransport, savedDevices: savedDevices, savedHTTPDisabled: saved.HTTPDisabled, backup: &backupManager{db: db, state: state, config: config, key: key, user: user, settings: passwords}}
 	connection, adminTLS, err := connection.resolveTLS()
 	if err != nil {
 		return err
@@ -436,7 +436,7 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		}
 	}
 	admin.Handler = accounts.entries[0].dashboardHandler(passwords, callers, registry, accounts, connection)
-	if err := syncSIPFirewall(ctx, connection.firewallSocket, protocol, sipPort, false); err != nil {
+	if err := connection.syncDeviceFirewall(ctx, protocol, sipPort, false, bind, peer, approvedPeers); err != nil {
 		return err
 	}
 	if err := phone.ServeBackground(ctx, outgoing.serve); err != nil {

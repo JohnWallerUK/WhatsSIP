@@ -39,6 +39,7 @@ type passwordValues struct {
 	SIPUser               string
 	SIP256                string
 	SIPMD5                string
+	AccountNames          map[string]string              `json:",omitempty"`
 	AccountCallerPolicies map[string]accountCallerPolicy `json:",omitempty"`
 	AccountSIP            map[string]accountSIP          `json:",omitempty"`
 	MFA                   adminMFA
@@ -263,6 +264,11 @@ func loadAdminPasswordsForSetup(ctx context.Context, db *sql.DB, legacyPath, use
 	for _, schedule := range values.DND {
 		if schedule.validate() != nil {
 			return nil, errors.New("invalid saved Do Not Disturb settings")
+		}
+	}
+	for account, name := range values.AccountNames {
+		if !validCallerPolicyIdentity(account) || !validAccountName(name) || name == "" {
+			return nil, errors.New("invalid saved account name")
 		}
 	}
 	for account, policy := range values.AccountCallerPolicies {

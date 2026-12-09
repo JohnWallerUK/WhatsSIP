@@ -46,6 +46,7 @@ type accountStatus struct {
 	DNDHistory   []dndHistoryEntry   `json:"-"`
 	ID           string
 	Number       int
+	FriendlyName string
 	liveStatus
 }
 
@@ -241,7 +242,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			settings := passwords.snapshot()
 			identity := pair.sipIdentity()
 			status.AccountSIPPeer = settings.AccountSIP[identity].PeerIP
-			rows = append(rows, accountStatus{ID: pair.id, Number: i + 1, liveStatus: status, CallerPolicy: settings.AccountCallerPolicies[identity], DND: settings.DND[identity], DNDHistory: settings.DNDHistory[identity]})
+			rows = append(rows, accountStatus{ID: pair.id, Number: i + 1, FriendlyName: settings.AccountNames[identity], liveStatus: status, CallerPolicy: settings.AccountCallerPolicies[identity], DND: settings.DND[identity], DNDHistory: settings.DNDHistory[identity]})
 			if status.WhatsApp == "Connected" || (status.WhatsApp == "Reconnecting" && overview.WhatsApp != "Connected") {
 				overview.WhatsApp = status.WhatsApp
 			}
@@ -625,6 +626,18 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	}
 	mux.HandleFunc("POST /callers", editCaller)
 	mux.HandleFunc("POST /blocked-callers", editCaller)
+	mux.HandleFunc("POST /account-name", func(w http.ResponseWriter, r *http.Request) {
+		account := findAccount(r.PostForm.Get("id"))
+		if account == nil || account.id != r.PostForm.Get("id") || !account.statusSnapshot(nil).CanSetSIP {
+			render(w, r, 400, "Pair this WhatsApp account before naming it.", false)
+			return
+		}
+		if err := passwords.setAccountName(r.Context(), account.sipIdentity(), r.PostForm.Get("name")); err != nil {
+			render(w, r, 400, err.Error(), false)
+			return
+		}
+		http.Redirect(w, r, "/#pairing", http.StatusSeeOther)
+	})
 	mux.HandleFunc("POST /account-callers", func(w http.ResponseWriter, r *http.Request) {
 		account := findAccount(r.PostForm.Get("id"))
 		if account == nil || account.id != r.PostForm.Get("id") || !account.statusSnapshot(nil).CanSetSIP {
@@ -971,7 +984,11 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			return
 		}
 		deviceIP := strings.TrimSpace(r.PostForm.Get("default-peer"))
-		bind, err := selectSIPListeningAddress(deviceIP, connection.ports.SIP)
+		bind := connection.address
+		var err error
+		if !connection.managedHostFirewall {
+			bind, err = selectSIPListeningAddress(deviceIP, connection.ports.SIP)
+		}
 		if err != nil {
 			render(w, r, http.StatusBadRequest, err.Error(), false)
 			return
@@ -989,7 +1006,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		if connection.localAdmin {
 			destination.Host = r.Host
 		}
-		render(w, r, 202, "SIP devices saved. WhatsSIP is restarting and will update UFW rules if UFW is active.", false, destination.String())
+		render(w, r, 202, "SIP devices saved. WhatsSIP is restarting and will update its managed firewall rules.", false, destination.String())
 		time.AfterFunc(400*time.Millisecond, p.restart)
 	})
 	mux.HandleFunc("POST /account-sip", func(w http.ResponseWriter, r *http.Request) {

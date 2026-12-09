@@ -40,6 +40,9 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	account := "123456@s.whatsapp.net"
+	if err := settings.setAccountName(ctx, account, "Granny"); err != nil {
+		t.Fatal(err)
+	}
 	if err := settings.setAccountCallerMode(ctx, account, "allow-list"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +148,9 @@ func TestEncryptedBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	restoredValues := restored.snapshot()
+	if restoredValues.AccountNames[account] != "Granny" {
+		t.Fatal("friendly account name was not restored")
+	}
 	if !restoredValues.SharedSIPDisabled {
 		t.Fatal("shared SIP line preference was not restored")
 	}

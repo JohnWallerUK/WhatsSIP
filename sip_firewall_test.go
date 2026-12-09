@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"testing"
 )
@@ -43,5 +44,45 @@ func TestSyncSIPFirewall(t *testing.T) {
 				t.Errorf("sent %q, want %q", got, tc.request)
 			}
 		})
+	}
+}
+
+func TestManagedDockerFirewallDevices(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "update.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	bind := netip.MustParseAddr("192.168.0.101")
+	primary := netip.MustParseAddr("192.168.0.254")
+	extra := []netip.Addr{netip.MustParseAddr("192.168.0.118")}
+	c := dashboardConnection{address: bind, firewallSocket: path, managedHostFirewall: true}
+	if !c.canConfigureSIP() {
+		t.Fatal("Docker device controls unavailable")
+	}
+	if (dashboardConnection{firewallSocket: path}).canConfigureSIP() {
+		t.Fatal("legacy helper must not enable device controls")
+	}
+	request := make(chan string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			request <- ""
+			return
+		}
+		defer conn.Close()
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		request <- line
+		_, _ = conn.Write([]byte("OK\n"))
+	}()
+	if err := c.syncDeviceFirewall(t.Context(), "udp", 5060, true, bind, primary, extra); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-request; got != "check-devices udp 5060 192.168.0.101 192.168.0.254 192.168.0.118\n" {
+		t.Fatal(got)
+	}
+	if err := c.syncDeviceFirewall(t.Context(), "udp", 5060, true, primary, bind, nil); err == nil {
+		t.Fatal("host bind address change accepted")
 	}
 }

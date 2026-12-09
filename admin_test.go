@@ -604,3 +604,31 @@ func TestDisconnectedWhatsAppAccountRecovery(t *testing.T) {
 		t.Fatal("Remove changed another account")
 	}
 }
+
+func TestFreshCallPolicyAndSavedPreference(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "credentials.json")
+	db, err := openSessionDB(filepath.Join(dir, "session.db"), strings.Repeat("a1", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	settings, err := loadAdminPasswords(ctx, db, legacy, "6001", strings.Repeat("a", 24), strings.Repeat("s", 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settings.snapshot().AllowAllCalls {
+		t.Fatal("fresh installation must allow non-blocked callers")
+	}
+	if err := settings.setAllowAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := loadAdminPasswords(ctx, db, legacy, "6001", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.snapshot().AllowAllCalls {
+		t.Fatal("saved allow-list-only preference was overwritten")
+	}
+}

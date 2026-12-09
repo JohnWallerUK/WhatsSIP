@@ -270,7 +270,7 @@ jobs:
           sudo python3 installers/linux/firewall.py
           sudo python3 installers/linux/firewall.py
           added=$(sudo ufw show added)
-          test "$(grep -c '^ufw allow 8443/tcp comment' <<< "$added")" -eq 1
+          test "$(grep -c "^ufw allow 8443/tcp comment 'WhatsSIP (Dashboard)'$" <<< "$added")" -eq 1
           sudo python3 installers/linux/firewall.py --remove
           added=$(sudo ufw show added)
           if grep -q '^ufw allow 8443/tcp comment' <<< "$added"; then exit 1; fi
@@ -282,15 +282,16 @@ jobs:
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"
           grep -q 'Existing test rule' <<< "$status"
-          test "$(grep -c '192\.168\.50\.10 .*# WhatsSIP$' <<< "$status")" -eq 3
-          if grep -q '# WhatsSIP managed$' <<< "$status"; then exit 1; fi
-          if grep -Eq '192\.168\.50\.10 8443/tcp.*# WhatsSIP$' <<< "$status"; then exit 1; fi
-          grep -Eq '8443/tcp +ALLOW IN +Anywhere +# WhatsSIP$' <<< "$status"
+          test "$(grep -c '192\.168\.50\.10 .*# WhatsSIP (SIP)$' <<< "$status")" -eq 1
+          test "$(grep -c '192\.168\.50\.10 .*# WhatsSIP (RTP media)$' <<< "$status")" -eq 2
+          if grep -Eq '# WhatsSIP( managed)?$' <<< "$status"; then exit 1; fi
+          if grep -Eq '192\.168\.50\.10 8443/tcp.*# WhatsSIP' <<< "$status"; then exit 1; fi
+          grep -Eq '8443/tcp +ALLOW IN +Anywhere +# WhatsSIP \(Dashboard\)$' <<< "$status"
           sudo sed -i 's/"webPort":8443/"webPort":443/' /run/whatssip/connection.json
           sudo python3 installers/linux/firewall.py
           status=$(sudo ufw status numbered)
-          grep -Eq '443/tcp +ALLOW IN +Anywhere +# WhatsSIP$' <<< "$status"
-          if grep -Eq '8443/tcp.*# WhatsSIP$' <<< "$status"; then exit 1; fi
+          grep -Eq '443/tcp +ALLOW IN +Anywhere +# WhatsSIP \(Dashboard\)$' <<< "$status"
+          if grep -Eq '8443/tcp.*# WhatsSIP' <<< "$status"; then exit 1; fi
           sudo python3 installers/linux/firewall.py --remove
           status=$(sudo ufw status numbered)
           printf '%s\n' "$status"

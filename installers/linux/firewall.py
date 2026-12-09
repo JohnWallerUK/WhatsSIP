@@ -10,8 +10,10 @@ import time
 
 UFW = "/usr/sbin/ufw"
 RUNTIME = "/run/whatssip/connection.json"
-TAG = "WhatsSIP"
-MANAGED_TAGS = {TAG, "WhatsSIP managed"}
+DASHBOARD_TAG = "WhatsSIP (Dashboard)"
+SIP_TAG = "WhatsSIP (SIP)"
+RTP_TAG = "WhatsSIP (RTP media)"
+MANAGED_TAGS = {DASHBOARD_TAG, SIP_TAG, RTP_TAG, "WhatsSIP", "WhatsSIP managed"}
 PRIVATE_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
@@ -59,7 +61,7 @@ def dashboard_rules(config):
     port = config["webPort"]
     if type(port) is not int or (port not in (80, 443) and not 1024 <= port <= 65535) or 17000 <= port <= 17015:
         raise ValueError("Invalid Dashboard port.")
-    yield ("allow", f"{port}/tcp")
+    yield ("allow", f"{port}/tcp"), DASHBOARD_TAG
 
 
 def rules(config):
@@ -79,8 +81,8 @@ def rules(config):
         raise ValueError("Invalid SIP port.")
     protocol = {"tls": "tcp", "udp": "udp"}[config["sipProtocol"]]
     for peer in peers:
-        for transport, ports in ((protocol, str(port)), ("udp", "17000:17015")):
-            yield ("allow", "from", str(peer), "to", str(address), "port", ports, "proto", transport)
+        for transport, ports, tag in ((protocol, str(port), SIP_TAG), ("udp", "17000:17015", RTP_TAG)):
+            yield ("allow", "from", str(peer), "to", str(address), "port", ports, "proto", transport), tag
 
 
 def main():
@@ -106,9 +108,9 @@ def main():
         existing = {command for command, comment in saved if comment not in MANAGED_TAGS}
         remove_saved_rules(saved)
         try:
-            for rule in desired:
+            for rule, tag in desired:
                 if " ".join(rule) not in existing:
-                    ufw(*rule, "comment", TAG)
+                    ufw(*rule, "comment", tag)
         except (OSError, subprocess.SubprocessError):
             remove_saved_rules(saved_rules())
             raise

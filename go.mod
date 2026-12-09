@@ -6,7 +6,7 @@ require (
 	github.com/emiago/diago v0.42.2
 	github.com/emiago/sipgo v1.7.2
 	github.com/icholy/digest v1.2.0
-	github.com/mattn/go-sqlite3 v1.14.48
+	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/nyaruka/phonenumbers/v2 v2.1.0
 	github.com/polymorfa/hypermeow v0.0.0-20260906031440-90f9e4ec2c88
 	github.com/purpshell/meowcaller v0.0.0-20261208073839-59cb69003f2b

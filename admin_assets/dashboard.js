@@ -14,6 +14,7 @@ const overviewAccounts = new Map(Array.from(document.querySelectorAll("[data-ove
 const overviewSIP = document.getElementById("overview-sip-state");
 const overviewDND = document.getElementById("overview-dnd-state");
 const linkedCount = document.getElementById("overview-linked-count");
+const sipDeviceRows = new Map(Array.from(document.querySelectorAll("[data-sip-device]"), row => [row.dataset.sipDevice,row]));
 const accounts = new Map(Array.from(document.querySelectorAll("[data-account]"), (row) => [
   Number(row.dataset.account),
   row,
@@ -41,6 +42,23 @@ async function refreshStatus() {
       if (sipUsers) {
         sipUsers.textContent = status.RegisteredSIPUsers;
         sipUsers.hidden = !status.RegisteredSIPUsers;
+      }
+      for (const device of status.SIPDevices || []) {
+        const row = sipDeviceRows.get(device.IP);
+        if (!row) continue;
+        showState(row.querySelector("[data-sip-device-state]"), device.State);
+        const list = row.querySelector("[data-sip-extensions]");
+        const rows = (device.Extensions || []).map(extension => {
+          const item = document.createElement("li");
+          item.textContent = "Extension " + extension.User + " · " + extension.State;
+          return item;
+        });
+        if (!rows.length) {
+          const item = document.createElement("li");
+          item.textContent = "No extension assigned. Assign one in WhatsApp accounts.";
+          rows.push(item);
+        }
+        list.replaceChildren(...rows);
       }
       for (const account of status.Accounts) {
         const overviewRow = overviewAccounts.get(account.Number);

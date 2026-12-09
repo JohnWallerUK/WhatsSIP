@@ -280,12 +280,27 @@
     {{if .SIPAddress}}
     <details class="panel settings-view" id="sip-setup" data-dashboard-view="sip-setup" data-title="SIP devices" data-description="Set up your phone, softphone or PBX.">
       <summary class="password-summary"><h2>Set up a SIP device</h2></summary>
+      <h2>Configured SIP devices</h2>
+      <p class="detail">See the approved phone or PBX addresses, assigned extensions and live registration status. A device must register its assigned extension before it can receive calls.</p>
+      {{if .SIPDeviceStatuses}}
+      <div class="sip-device-list" aria-label="Configured SIP devices">
+        {{range .SIPDeviceStatuses}}<div class="overview-row sip-device-row" data-sip-device="{{.IP}}">
+          <span class="overview-avatar sip-avatar" aria-hidden="true">☎</span>
+          <div class="overview-row-details"><strong>{{.IP}}</strong><p class="detail">{{if .Primary}}Primary SIP device{{else}}Additional SIP device{{end}}</p>
+            <ul class="sip-device-extensions" data-sip-extensions>{{range .Extensions}}<li><span>Extension {{.User}}</span> · <span class="extension-state" data-state="{{.State}}">{{.State}}</span></li>{{else}}<li>No extension assigned. Assign one in WhatsApp accounts.</li>{{end}}</ul>
+          </div>
+          <span class="overview-badge" data-sip-device-state data-state="{{.State}}">{{.State}}</span>
+        </div>{{end}}
+      </div>
+      {{else}}<p class="detail">No SIP devices have been configured yet.</p>{{end}}
+      {{if not .ManagedSIPDevices}}<p class="detail">SIP device IPs are managed by your host or Docker configuration. The list above reflects the currently approved addresses.</p>{{end}}
+      <h2 class="add">Set up a SIP device</h2>
+
       <p class="detail"><a href="https://github.com/JohnWallerUK/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">Open the SIP device setup guide ↗ (Yealink, FRITZ!Box, Zoiper and more)</a></p>
-      {{if .SIPLocalOnly}}
-      <p class="detail">SIP currently accepts registrations on this server only. To connect a phone or PBX over the network, enter the device’s IP address below and save. Use the loopback address for a softphone running on this server.</p>
-      {{else}}
-      <p class="detail">This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, enter its IP below. WhatsSIP updates the listening address and firewall rules.</p>
-      {{end}}
+      {{if .ManagedSIPDevices}}
+        {{if .SIPLocalOnly}}<p class="detail">SIP currently accepts registrations on this server only. To connect a phone or PBX over the network, enter the device’s IP address below and save. Use the loopback address for a softphone running on this server.</p>
+        {{else}}<p class="detail">This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, enter its IP below. WhatsSIP updates the listening address and firewall rules.</p>{{end}}
+      {{else}}<p class="detail">The primary SIP device is {{.SIPPeer}}. To add another approved device, update the host or Docker configuration and its firewall rules, then restart WhatsSIP.</p>{{end}}
       {{if .ManagedSIPDevices}}
       <form action="/sip-devices" method="post" class="add">
         <input type="hidden" name="token" value="{{.FormToken}}">

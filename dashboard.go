@@ -109,6 +109,7 @@ type dashboardView struct {
 	SIPAddress            string
 	SIPNetworkAddress     string
 	SIPDeviceIP           string
+	SIPDeviceStatuses     []sipDeviceStatus
 	SIPBrowserIP          string
 	SIPLocalOnly          bool
 	SIPPeer               string
@@ -317,6 +318,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 		}
 		if registry != nil {
 			view.SIPExtension = passwords.snapshot().SIPUser
+			view.SIPDeviceStatuses = passwords.sipDeviceStatuses(registry)
 			view.SIPAddress = registry.listenAddress
 			view.SIPLocalOnly = connection.address.IsLoopback()
 			view.SIPPeer = registry.peer.String()
@@ -485,7 +487,8 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			Accounts       []accountStatus
 			DNDOverview    string
 			LinkedAccounts int
-		}{overview, rows, dndOverview(passwords.snapshot().DND[allAccountsDND], rows, time.Now()), linkedAccountCount(rows)})
+			SIPDevices     []sipDeviceStatus
+		}{overview, rows, dndOverview(passwords.snapshot().DND[allAccountsDND], rows, time.Now()), linkedAccountCount(rows), passwords.sipDeviceStatuses(registry)})
 	})
 	assets, _ := fs.Sub(dashboardFiles, "admin_assets")
 	for _, filename := range []string{"dashboard.css", "dashboard.js", "setup.js", "login-cartoon.webp", "login-christmas.webp"} {

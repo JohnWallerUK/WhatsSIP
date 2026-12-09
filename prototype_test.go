@@ -404,6 +404,11 @@ func exerciseSIP(t *testing.T, transport string, tlsConfig *tls.Config) {
 		}
 		for _, sample := range samples {
 			if sample > 0.45 && sample < 0.55 {
+				stats := source.(pcmSource).stats
+				if stats.received.Load() == 0 || stats.decoded.Load() == 0 || stats.speech.Load() == 0 ||
+					stats.played.Load() == 0 || stats.playedSpeech.Load() == 0 {
+					t.Fatal("audio diagnostics did not record the signal")
+				}
 				return
 			}
 		}

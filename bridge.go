@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/diago"
@@ -230,9 +231,28 @@ func (b *bridge) forward(parent context.Context, call *meowcaller.Call, identity
 
 const sipSamples = 160
 
+type sipAudioStats struct {
+	received     atomic.Uint64
+	rejected     atomic.Uint64
+	decoded      atomic.Uint64
+	speech       atomic.Uint64
+	played       atomic.Uint64
+	playedSpeech atomic.Uint64
+}
+
+func hasAudioSignal(frame []float32) bool {
+	for _, sample := range frame {
+		if sample > 0.01 || sample < -0.01 {
+			return true
+		}
+	}
+	return false
+}
+
 type pcmSource struct {
 	ctx    context.Context
 	frames <-chan [sipSamples * 2]float32
+	stats  *sipAudioStats
 }
 
 func (s pcmSource) ReadFrame() ([]float32, error) {
@@ -245,6 +265,12 @@ func (s pcmSource) ReadFrame() ([]float32, error) {
 		case samples := <-s.frames:
 			copy(frame[offset:], samples[:])
 		default:
+		}
+	}
+	if s.stats != nil {
+		s.stats.played.Add(1)
+		if hasAudioSignal(frame) {
+			s.stats.playedSpeech.Add(1)
 		}
 	}
 	return frame, nil
@@ -280,6 +306,12 @@ func pumpCallAudio(parent, sipContext context.Context, call pcmCall, med *diago.
 	if err != nil {
 		return
 	}
+	stats := &sipAudioStats{}
+	defer func() {
+		log.Printf("Call audio (SIP to WhatsApp): codec=%d received=%d rejected=%d decoded=%d speech=%d player_frames=%d player_speech=%d",
+			props.Codec.PayloadType, stats.received.Load(), stats.rejected.Load(), stats.decoded.Load(), stats.speech.Load(),
+			stats.played.Load(), stats.playedSpeech.Load())
+	}()
 	fromSIP := make(chan [sipSamples * 2]float32, 6)
 	toSIP := make(chan [sipSamples * 2]byte, 9)
 	call.Receive(meowcaller.SinkFunc(func(frame []float32) {
@@ -291,7 +323,7 @@ func pumpCallAudio(parent, sipContext context.Context, call pcmCall, med *diago.
 			}
 		}
 	}))
-	call.Play(pcmSource{ctx: ctx, frames: fromSIP})
+	call.Play(pcmSource{ctx: ctx, frames: fromSIP, stats: stats})
 	go func() {
 		defer cancel()
 		var payload [2048]byte
@@ -303,20 +335,27 @@ func pumpCallAudio(parent, sipContext context.Context, call pcmCall, med *diago.
 			if err != nil {
 				return
 			}
+			stats.received.Add(1)
 			session := med.MediaSession()
 			source, ok := session.ReadRTPFromAddr.(*net.UDPAddr)
 			if !ok || source.AddrPort().Addr().Unmap() != expectedPeer.Unmap() {
+				stats.rejected.Add(1)
 				continue
 			}
 			n, err = dec.DecoderTo(pcm[:], payload[:n])
 			if err != nil {
+				log.Printf("Call audio: SIP decoder stopped: %v", err)
 				return
 			}
+			stats.decoded.Add(1)
 			for i := 0; i+1 < n; i += 2 {
 				sample := float32(int16(binary.LittleEndian.Uint16(pcm[i:]))) / 32768
 				frame[offset], frame[offset+1] = sample, sample
 				offset += 2
 				if offset == len(frame) {
+					if hasAudioSignal(frame[:]) {
+						stats.speech.Add(1)
+					}
 					select {
 					case fromSIP <- frame:
 					default:

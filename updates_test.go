@@ -44,11 +44,14 @@ func TestDashboardInstallButtonAfterNewerRelease(t *testing.T) {
 				t.Fatalf("update notice must include its version details: %s", message)
 			}
 			var html bytes.Buffer
-			view := dashboardView{CanBackup: true, CanScheduleUpdates: true, UpdatesOpen: true, AvailableUpdate: tag}
+			view := dashboardView{CanBackup: true, CanScheduleUpdates: true, UpdatesOpen: true, AvailableUpdate: tag, Message: message}
 			if err := dashboardTemplate.Execute(&html, view); err != nil {
 				t.Fatal(err)
 			}
 			_, form, found := strings.Cut(html.String(), `action="/updates/install"`)
+			if strings.Contains(html.String(), "Upgrade now") != (tag != "") {
+				t.Fatal("unexpected inline upgrade action")
+			}
 			if found != (tag != "") {
 				t.Fatal("unexpected install update button")
 			}

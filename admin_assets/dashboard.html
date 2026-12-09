@@ -38,7 +38,17 @@
     <section class="intro">
       <div><h1 id="dashboard-heading">WhatsSIP dashboard</h1><p id="dashboard-description" class="detail">Everything you need to manage your WhatsApp calls.</p></div><div class="intro-aside"><span class="detail version">WhatsSIP v{{.Version}}</span></div>
     </section>
-    {{if .Message}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+    {{if .Message}}
+    {{if and .AvailableUpdate .CanScheduleUpdates}}
+    <div class="notice update-notice {{if .Failed}}error{{end}}"><p role="status">{{.Message}}</p>
+      <form action="/updates/install" method="post">
+        <input type="hidden" name="token" value="{{.FormToken}}">
+        <input type="hidden" name="version" value="{{.AvailableUpdate}}">
+        <button>Upgrade now</button>
+      </form>
+    </div>
+    {{else}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+    {{end}}
     <div id="dashboard-overview" data-dashboard-view="overview" data-title="WhatsSIP dashboard" data-description="Everything you need to manage your WhatsApp calls.">
       <div class="status-grid" aria-live="polite">
         <section class="status-card"><h2>WhatsApp <span aria-hidden="true">◉</span></h2><p id="wa-status" class="state" data-state="{{.Status.WhatsApp}}">{{.Status.WhatsApp}}</p><span id="overview-linked-count">{{linkedAccountCount .Accounts}}{{if eq (linkedAccountCount .Accounts) 1}} linked account{{else}} linked accounts{{end}}</span><a class="status-link" href="#pairing">Manage accounts <span aria-hidden="true">›</span></a></section>

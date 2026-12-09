@@ -16,6 +16,11 @@ permissions:
   contents: read
 
 jobs:
+  security-audit:
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/security-audit.yml
   linux-native:
     strategy:
       fail-fast: false
@@ -626,7 +631,7 @@ jobs:
 
   publish:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
-    needs: [linux, linux-firewall, linux-systemd, linux-antivirus]
+    needs: [linux, linux-firewall, linux-systemd, linux-antivirus, security-audit]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

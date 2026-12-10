@@ -326,6 +326,7 @@ while [ "$#" -eq 0 ]; do
   printf '  1) Install, upgrade or repair\n  2) Back up your settings\n  3) Restore a backup\n  4) Uninstall WhatsSIP\n  5) Run health diagnostics\n  6) Configure operating system updates\n  7) Review network / static IP address\n  8) Check firewall\n  0) Exit\n\n'
   printf 'Choose an option: '
   IFS= read -r choice || { printf '\nInput closed; setup cancelled.\n' >&2; exit 1; }
+  choice=$(printf '%s' "$choice" | LC_ALL=C sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
   case "$choice" in
     1) set -- install ;;
     2)
@@ -371,7 +372,7 @@ while [ "$#" -eq 0 ]; do
     6) configure_os_updates ;;
     7) network_review ;;
     8) firewall_review ;;
-    0) exit 0 ;;
+    0) printf '\nThank you for using WhatsSIP. Goodbye!\n'; exit 0 ;;
     '') continue ;;
     *) printf 'Choose an option from 0 to 8.\n' ;;
   esac

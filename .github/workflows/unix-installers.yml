@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [main, feature/preview-upgrade]
     paths: [VERSION]
   pull_request:
 
@@ -690,7 +690,7 @@ jobs:
             --max-filesize=128M --max-scansize=512M "$PWD/scan"
 
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/preview-upgrade') && (github.event_name == 'push' || inputs.publish)
     needs: [linux, linux-firewall, linux-systemd, linux-antivirus, security-audit]
     runs-on: ubuntu-24.04
     permissions:
@@ -761,10 +761,19 @@ jobs:
 
           The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from any network that can reach the Dashboard. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
           NOTES
+          release_flags=(--latest)
+          if [[ "$GITHUB_REF" == "refs/heads/feature/preview-upgrade" ]]; then
+            tag="${tag}-preview"
+            release_flags=(--prerelease --latest=false)
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "Preview tag already exists; use a new VERSION." >&2
+              exit 1
+            fi
+          fi
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx WhatsSIP.deb; then
             gh release edit "$tag" --notes-file release-notes.md
           else
-            gh release create "$tag" --target "$GITHUB_SHA" --latest --title "WhatsSIP ${tag#v}" \
+            gh release create "$tag" --target "$GITHUB_SHA" "${release_flags[@]}" --title "WhatsSIP ${tag#v}" \
               --notes-file release-notes.md dist/WhatsSIP.deb dist/WhatsSIP.deb.sha256 dist/WhatsSIP.deb.sigstore.json
           fi
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name')

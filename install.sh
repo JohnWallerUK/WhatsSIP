@@ -73,6 +73,58 @@ check_ufw() {
   esac
 }
 
+offer_os_maintenance() {
+  # Only offer on recognised APT distributions; never manage appliance hosts.
+  [ -r /etc/os-release ] || return 0
+  os_id=$( ( . /etc/os-release; printf '%s' "${ID:-}" ) )
+  case "$os_id" in debian|raspbian|ubuntu|linuxmint|zorin) ;; *) return 0 ;; esac
+  if [ -e /etc/pve ] || [ -e /usr/bin/pveversion ] ||
+     [ -e /etc/umbrel ] || [ -d /home/umbrel/umbrel ] ||
+     [ -e /usr/local/bin/umbrel ] || [ -e /etc/umbrel-os ]; then
+    return 0
+  fi
+  # Do not alter existing maintenance policies, even if disabled.
+  if dpkg-query -W -f='${db:Status-Status}' unattended-upgrades 2>/dev/null | grep -qx installed ||
+     [ -e /etc/apt/apt.conf.d/20auto-upgrades ] ||
+     [ -e /etc/apt/apt.conf.d/52whatssip-os-maintenance ] ||
+     grep -Eq 'APT::Periodic::|Unattended-Upgrade::' /etc/apt/apt.conf.d/* 2>/dev/null; then
+    printf '%s\n' 'Existing APT maintenance configuration detected; leaving it unchanged.'
+    return 0
+  fi
+  [ -d /run/systemd/system ] || return 0
+  printf '\nEnable automatic OS security updates and APT cleanup (no automatic reboot)? [y/N] '
+  IFS= read -r choice || return 0
+  case "$choice" in y|Y|yes|YES) ;; *) return 0 ;; esac
+  if ! run_as_root apt-get install -y -- unattended-upgrades; then
+    printf '%s\n' 'OS maintenance setup failed; WhatsSIP remains installed.' >&2
+    return 0
+  fi
+  kernel_cleanup=false
+  if command -v systemd-detect-virt >/dev/null 2>&1 &&
+     ! systemd-detect-virt --container --quiet; then
+    kernel_cleanup=true
+  fi
+  if ! run_as_root sh -c 'umask 022; set -C; cat > "$1"' sh /etc/apt/apt.conf.d/52whatssip-os-maintenance <<MAINTENANCE
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "$kernel_cleanup";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "false";
+MAINTENANCE
+  then
+    printf '%s\n' 'Could not create maintenance policy; review APT configuration.' >&2
+    return 0
+  fi
+  if ! run_as_root systemctl enable --now apt-daily.timer apt-daily-upgrade.timer; then
+    printf '%s\n' 'Could not enable APT timers; review systemd configuration.' >&2
+    return 0
+  fi
+  printf '%s\n' 'OS maintenance enabled using distribution update origins. Review with sudo unattended-upgrade --dry-run --debug.'
+  printf '%s\n' 'OS maintenance is independent of WhatsSIP and may restart updated services.'
+}
+
 offer_fail2ban() {
   filter=/etc/fail2ban/filter.d/whatssip-dashboard.conf
   jail=/etc/fail2ban/jail.d/whatssip-dashboard.local
@@ -263,7 +315,7 @@ case "${1:-}" in
     else
       printf 'WhatsSIP %s is installed.\n' "$package_version"
     fi
-    if [ -t 0 ]; then offer_fail2ban; fi
+    if [ -t 0 ]; then offer_fail2ban; offer_os_maintenance; fi
     printf '\n'
     dashboard=$(run_as_root python3 -c 'import json; p=json.load(open("/run/whatssip/connection.json")); ip=p.get("adminLan"); print("https://%s:%d/" % (ip, p["webPort"]) if ip else "http://127.0.0.1:%d/" % p["webPort"])' 2>/dev/null || true)
     case "$dashboard" in

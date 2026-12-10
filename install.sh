@@ -222,7 +222,7 @@ case "${1:-}" in
       releases=https://github.com/JohnWallerUK/WhatsSIP/releases
       latest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest")
       case "$latest" in
-        https://github.com/JohnWallerUK/WhatsSIP/releases/tag/*|https://github.com/WhatsSIP/main/releases/tag/*)
+        https://github.com/JohnWallerUK/WhatsSIP/releases/tag/*|https://github.com/WhatsSIP/WhatsSIP/releases/tag/*)
           releases=${latest%/tag/*}
           tag=${latest#"$releases/tag/"}
           ;;

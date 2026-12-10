@@ -201,8 +201,12 @@ if [ "$#" -eq 0 ] && [ ! -t 0 ]; then
 fi
 
 while [ "$#" -eq 0 ]; do
-  printf '\nWelcome to WhatsSIP Setup\n\n'
-  printf '  1) Install, upgrade or repair\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
+  printf '\n============================================\n'
+  printf '          Welcome to WhatsSIP\n'
+  printf '============================================\n\n'
+  printf 'Bring your WhatsApp calls to your SIP phones.\n\n'
+  printf 'This setup assistant will help you install,\nupdate and maintain WhatsSIP.\n\n'
+  printf '  1) Install, upgrade or repair\n  2) Back up your settings\n  3) Restore a backup\n  4) Uninstall WhatsSIP\n  0) Exit\n\n'
   printf 'Choose an option: '
   IFS= read -r choice || { printf '\nInput closed; setup cancelled.\n' >&2; exit 1; }
   case "$choice" in

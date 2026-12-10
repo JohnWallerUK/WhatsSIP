@@ -18,7 +18,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 REPO = "JohnWallerUK/WhatsSIP"
-WORKFLOW = f"{REPO}/.github/workflows/unix-installers.yml"
+RELEASE_SIGNERS = (REPO, "WhatsSIP/main")
+WORKFLOW_PATH = ".github/workflows/unix-installers.yml"
+SOURCE_REF = "refs/heads/main"
 API = f"https://api.github.com/repos/{REPO}"
 ROOT = Path("/var/lib/whatssip-updater")
 SCHEDULE = Path("/var/lib/whatssip-update-settings/schedule.json")
@@ -72,10 +74,17 @@ def download_package(release, destination):
     if VERIFIER_ARCH is None:
         raise RuntimeError("The update verifier is unavailable on this architecture.")
     verifier = f"/usr/lib/whatssip/{VERIFIER_ARCH}/gh"
-    run(verifier, "attestation", "verify", str(destination), "--repo", REPO,
-        "--bundle", str(bundle),
-        "--signer-workflow", WORKFLOW, "--source-ref", "refs/heads/main",
-        "--deny-self-hosted-runners")
+    for signer in RELEASE_SIGNERS:
+        try:
+            run(verifier, "attestation", "verify", str(destination), "--repo", signer,
+                "--bundle", str(bundle),
+                "--cert-identity", f"https://github.com/{signer}/{WORKFLOW_PATH}@{SOURCE_REF}",
+                "--source-ref", SOURCE_REF, "--deny-self-hosted-runners")
+        except subprocess.CalledProcessError:
+            if signer == RELEASE_SIGNERS[-1]:
+                raise
+        else:
+            break
     if (package_field(destination, "Package") != "whatssip"
             or package_field(destination, "Architecture") != "all"
             or package_field(destination, "Version") != tag.removeprefix("v")):

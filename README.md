@@ -12,7 +12,7 @@ If WhatsSIP is useful to you, a donation helps fund development, installer maint
 
 [**Donate to support WhatsSIP**](https://monzo.me/johnwaller/40.00?h=rSeSxn&d=WhatsSIP&account_type=personal)
 
-[Share feedback about Linux support or a possible Umbrel app](https://github.com/JohnWallerUK/WhatsSIP/discussions/1).
+[Share feedback about Linux support or a possible Umbrel app](https://github.com/WhatsSIP/WhatsSIP/discussions/1).
 
 ## Getting started
 
@@ -36,13 +36,13 @@ Then run the installer:
 curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
 ```
 
-[Download WhatsSIP.deb](https://github.com/JohnWallerUK/WhatsSIP/releases/latest/download/WhatsSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
+[Download WhatsSIP.deb](https://github.com/WhatsSIP/WhatsSIP/releases/latest/download/WhatsSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
 
 ```sh
 sudo apt install ./WhatsSIP.deb
 ```
 
-[Release notes and checksum](https://github.com/JohnWallerUK/WhatsSIP/releases/latest)
+[Release notes and checksum](https://github.com/WhatsSIP/WhatsSIP/releases/latest)
 
 ## System requirements
 
@@ -170,4 +170,4 @@ To restore, choose the backup, enter its passphrase and your current admin passw
 
 Live PBX tests confirmed inbound ringing, two-way audio, hangup from either end, and recovery after restarting WhatsSIP. A live group voice test also passed with an allowed caller starting the call. Outgoing WhatsApp voice calls are experimental and require further physical-device validation. Video calls are outside the current scope.
 
-[Installer test workflows](.github/workflows) · [Historical test and dependency notes](https://github.com/JohnWallerUK/WhatsSIP/blob/97add2d71339e47eefe6d9fd18171fd90543a7b5/README.md#upstream-api-and-license-verification)
+[Installer test workflows](.github/workflows) · [Historical test and dependency notes](https://github.com/WhatsSIP/WhatsSIP/blob/97add2d71339e47eefe6d9fd18171fd90543a7b5/README.md#upstream-api-and-license-verification)

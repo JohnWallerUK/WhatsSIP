@@ -183,6 +183,61 @@ JAIL
   fi
 }
 
+health_diagnostics() {
+  printf '\nWhatsSIP health diagnostics\n'
+  dpkg-query -W -f='${Package} ${Version} ${db:Status-Status}\n' whatssip 2>/dev/null || printf 'Package not installed.\n'
+  for unit in whatssip.service apt-daily.timer apt-daily-upgrade.timer; do
+    printf '%s: ' "$unit"
+    systemctl is-active "$unit" || :
+  done
+  printf '\nPackage integrity (no output means no detected differences):\n'
+  run_as_root dpkg -V whatssip || :
+  printf '\nDisk space:\n'
+  df -h / /var/lib 2>/dev/null || :
+  printf 'Modified configuration files are not necessarily errors.\n'
+}
+
+network_review() {
+  printf '\nNetwork configuration\n'
+  if command -v ip >/dev/null 2>&1; then
+    ip -brief address || :
+    ip route show default || :
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli -f NAME,DEVICE,TYPE connection show --active || :
+  fi
+  if [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_TTY:-}" ]; then
+    printf 'SSH session detected. Changing the address may disconnect you.\n'
+  fi
+  printf 'Recommended: reserve the current address in your router DHCP settings.\n'
+  printf 'For Proxmox LXC, configure the address in Proxmox.\n'
+  printf 'No network settings have been changed.\n'
+}
+
+firewall_review() {
+  printf '\nFirewall checks\n'
+  if command -v ufw >/dev/null 2>&1; then
+    run_as_root env LC_ALL=C ufw status verbose || :
+  else
+    printf 'UFW is not available.\n'
+  fi
+  if command -v nft >/dev/null 2>&1; then
+    printf 'nftables tables:\n'
+    run_as_root nft list tables || :
+  fi
+  if command -v firewall-cmd >/dev/null 2>&1; then
+    run_as_root firewall-cmd --state || :
+  fi
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    printf 'SSH connection (client IP, client port, server IP, server port): %s\n' "$SSH_CONNECTION"
+  fi
+  printf 'Firewall activation and rule changes must be reviewed from a local console to avoid SSH lockout.\n'
+  printf 'No firewall rules have been changed.\n'
+  printf 'Review optional WhatsSIP Fail2Ban protection? [y/N] '
+  IFS= read -r answer || return 0
+  case "$answer" in y|Y|yes|YES) offer_fail2ban ;; esac
+}
+
 backup_file() {
   default_file="whatssip-$(date +%Y%m%d-%H%M%S).wsbackup"
   printf 'Backup file [%s]: ' "$default_file" >&2
@@ -201,8 +256,12 @@ if [ "$#" -eq 0 ] && [ ! -t 0 ]; then
 fi
 
 while [ "$#" -eq 0 ]; do
-  printf '\nWelcome to WhatsSIP Setup\n\n'
-  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
+  printf '\n============================================\n'
+  printf '          Welcome to WhatsSIP\n'
+  printf '============================================\n\n'
+  printf 'Bring your WhatsApp calls to your SIP phones.\n\n'
+  printf 'This setup assistant will help you install,\nupdate and maintain WhatsSIP.\n\n'
+  printf '  1) Install, upgrade or repair\n  2) Back up your settings\n  3) Restore a backup\n  4) Uninstall WhatsSIP\n  5) Run health diagnostics\n  6) Configure operating system updates\n  7) Review network / static IP address\n  8) Check firewall\n  0) Exit\n\n'
   printf 'Choose an option: '
   IFS= read -r choice || { printf '\nInput closed; setup cancelled.\n' >&2; exit 1; }
   case "$choice" in
@@ -234,19 +293,25 @@ while [ "$#" -eq 0 ]; do
       printf 'Choose an option: '
       IFS= read -r choice || exit 0
       case "$choice" in
-        1) set -- uninstall ;;
+        1) printf 'Uninstall WhatsSIP and keep settings? [y/N] '; IFS= read -r confirm || exit 0; case "$confirm" in y|Y|yes|YES) set -- uninstall ;; esac ;;
         2)
           file=$(backup_file) || exit 0
-          set -- uninstall --backup "$file"
+          printf 'Back up and uninstall WhatsSIP? [y/N] '
+          IFS= read -r confirm || exit 0
+          case "$confirm" in y|Y|yes|YES) set -- uninstall --backup "$file" ;; esac
           ;;
         3) set -- uninstall --purge ;;
         0|'') ;;
         *) printf 'Choose 0, 1, 2, or 3.\n' ;;
       esac
       ;;
+    5) health_diagnostics ;;
+    6) apt-config dump | grep -E 'APT::Periodic::|Unattended-Upgrade::Automatic-Reboot' || :; offer_os_maintenance ;;
+    7) network_review ;;
+    8) firewall_review ;;
     0) exit 0 ;;
     '') continue ;;
-    *) printf 'Choose 0, 1, 2, 3, or 4.\n' ;;
+    *) printf 'Choose an option from 0 to 8.\n' ;;
   esac
 done
 
@@ -314,12 +379,30 @@ case "${1:-}" in
     fi
     package_version=$(dpkg-deb -f "$package" Version)
     installed_version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package_id" 2>/dev/null || true)
+    current_version=${installed_version#* }
+    if [ -n "$installed_version" ] && dpkg --compare-versions "$current_version" gt "$package_version"; then
+      printf 'Installed version %s is newer than %s; refusing to downgrade.\n' "$current_version" "$package_version" >&2
+      exit 1
+    fi
+    repair=false
+    if [ "$installed_version" = "installed $package_version" ] || { [ -n "$installed_version" ] && [ "$current_version" = "$package_version" ]; }; then
+      if [ -t 0 ]; then
+        printf 'WhatsSIP %s is already present. Repair by reinstalling? Calls may be interrupted. Back up your settings first. [y/N] ' "$package_version"
+        IFS= read -r choice || exit 0
+        case "$choice" in y|Y|yes|YES) repair=true ;; *) exit 0 ;; esac
+      fi
+    fi
     if [ -t 0 ]; then check_ufw; fi
-    run_as_root apt-get install -y -- "$package"
-    if [ "$installed_version" = "installed $package_version" ]; then
-      printf 'WhatsSIP %s is already installed.\n' "$package_version"
+    if [ "$repair" = true ]; then
+      run_as_root apt-get install -y --reinstall -- "$package"
     else
-      printf 'WhatsSIP %s is installed.\n' "$package_version"
+      run_as_root apt-get install -y -- "$package"
+    fi
+    printf 'WhatsSIP %s package installation completed.\n' "$package_version"
+    if run_as_root systemctl is-active --quiet whatssip.service; then
+      printf 'Health check: WhatsSIP service is running.\n'
+    else
+      printf 'Health check: WhatsSIP service is not running. Check sudo systemctl status whatssip.\n' >&2
     fi
     if [ -t 0 ]; then offer_fail2ban; offer_os_maintenance; fi
     printf '\n'

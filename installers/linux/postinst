@@ -11,7 +11,21 @@ if [ "$1" = configure ]; then
   install -d -o whatssip -g whatssip -m 0700 "$data" "$data/state" "$data/config" "$data/secrets" "$data/tls"
   update_settings=/var/lib/whatssip-update-settings
   install -d -o whatssip -g whatssip -m 0700 "$update_settings"
-  if [ -f /etc/whatssip/automatic-updates ]; then
+  # A root-owned persistent lock survives service restarts and is readable by
+  # the unprivileged process. Never replace its inode during an upgrade.
+  call_lock=/var/lib/whatssip-call.lock
+  if [ -L "$call_lock" ] || { [ -e "$call_lock" ] && [ ! -f "$call_lock" ]; }; then
+    printf '%s\n' 'Invalid WhatsSIP call/update lock.' >&2
+    exit 1
+  fi
+  if [ ! -e "$call_lock" ]; then
+    install -o root -g root -m 0644 /dev/null "$call_lock"
+  fi
+  fresh_install=no
+  if [ -z "${2:-}" ] && [ ! -e "$data/secrets/session-key" ] && [ ! -s "$data/state/session.db" ]; then
+    fresh_install=yes
+  fi
+  if [ -f /etc/whatssip/automatic-updates ] || [ "$fresh_install" = yes ]; then
     runuser -u whatssip -- sh -c '
       set -eu
       umask 077
@@ -22,6 +36,9 @@ if [ "$1" = configure ]; then
       mv -T -- "$temp" "$1"
     ' sh "$update_settings/schedule.json"
     rm -f -- /etc/whatssip/automatic-updates
+    if [ "$fresh_install" = yes ]; then
+      printf '%s\n' 'Verified automatic updates are enabled at 03:00 server local time. Change this under Software updates in the Dashboard.'
+    fi
   fi
   if [ ! -s "$data/state/session.db" ]; then
     if [ -z "${2:-}" ]; then

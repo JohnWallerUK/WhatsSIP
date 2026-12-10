@@ -341,7 +341,8 @@ jobs:
           wait "$blocker" || true
           sudo systemctl is-enabled whatssip.service
           systemctl is-enabled --quiet whatssip-update.timer
-          sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
+          sudo python3 -c 'import json; assert json.load(open("/var/lib/whatssip-update-settings/schedule.json")) == "03:00"'
+          test "$(sudo stat -c '%u:%a' /var/lib/whatssip-call.lock)" = "0:644"
           sudo systemctl is-active whatssip.service
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsSL http://127.0.0.1:8443/login -o /tmp/whatssip-systemd.html
           grep -qi 'create the admin password' /tmp/whatssip-systemd.html
@@ -419,7 +420,8 @@ jobs:
           dialling = urlencode({"token": token, "outgoing-region": "GB", "password": password}).encode()
           browser.open(base + "/outgoing", dialling).close()
           assert re.search(rb'value="GB"\s+selected', browser.open(base + "/").read())
-          assert b"Install updates automatically" in page
+          assert re.search(rb'name="automatic-updates"[^>]*checked', page)
+          assert b'value="03:00"' in page
           settings = base + "/updates/settings"
           scheduled = urlencode({"token": token, "automatic-updates": "yes", "update-time": "04:35"}).encode()
           assert b"04:35 server time" in browser.open(settings, scheduled).read()
@@ -441,10 +443,15 @@ jobs:
                   update = browser.open(base + "/updates/check", urlencode({"token": token}).encode()).read()
                   break
               except HTTPError as error:
-                  if error.code != 502 or attempt == 2:
+                  if error.code != 502:
                       raise
+                  if attempt == 2:
+                      update = error.read()
+                      assert b"Could not check GitHub for a WhatsSIP update" in update
+                      print("External GitHub API unavailable; verified dashboard failure handling.")
+                      break
                   time.sleep(2 ** attempt)
-          assert b"latest public release" in update or b"matches the latest release" in update or b"new WhatsSIP update is calling" in update
+          assert any(message in update for message in (b"latest public release", b"matches the latest release", b"new WhatsSIP update is calling", b"Could not check GitHub for a WhatsSIP update"))
           fields = {"token": token, "default-peer": "192.168.53.2", "password": password}
           with browser.open(base + "/sip-devices", urlencode(fields).encode()) as result:
               assert result.status == 202
@@ -597,6 +604,7 @@ jobs:
           test "$(dpkg-query -W -f='${Version}' whatssip)" = "$(dpkg-deb -f "$package" Version)"
           test "$(sudo sha256sum /var/lib/whatssip/secrets/session-key)" = "$before"
           sudo test ! -e /var/lib/whatssip-updater/pending
+          sudo test ! -e /var/lib/whatssip-update-settings/schedule.json
       - name: Enable Fail2Ban through interactive setup and verify cleanup
         shell: bash
         timeout-minutes: 4
@@ -638,7 +646,7 @@ jobs:
           getent passwd whatssip
           sudo test -d /var/lib/whatssip
           sudo apt-get purge -y whatssip
-          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock /var/lib/whatssip-updater /var/lib/whatssip-update-settings; do
+          for path in /usr/lib/whatssip /etc/whatssip /var/lib/whatssip /run/whatssip /run/whatssip-ufw.lock /var/lib/whatssip-updater /var/lib/whatssip-update-settings /var/lib/whatssip-call.lock; do
             sudo test ! -e "$path"
           done
           if getent passwd whatssip || getent group whatssip; then exit 1; fi
@@ -746,7 +754,7 @@ jobs:
 
           The Debian package and its unpacked contents passed a ClamAV scan before publication.
 
-          Under **Software updates** in the Dashboard, check for a new release or opt in to verified automatic updates and choose a daily install time. The schedule uses the server local time.
+          Under **Software updates** in the Dashboard, check for a new release or change the automatic update setting. Clean Debian installations default to verified updates at 03:00 server local time; upgrades preserve existing preferences. An update waits while a call is active or ringing and retries once the line is idle.
 
           The Dashboard serves HTTP and HTTPS on port 8443 by default. Create the first admin password in your browser from any network that can reach the Dashboard. Dashboard sign-in and MFA remain in place. When UFW is installed, WhatsSIP opens the Dashboard port to reachable networks and manages SIP and RTP rules for approved devices.
           NOTES

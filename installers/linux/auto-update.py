@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import time
 from datetime import datetime
+from contextlib import contextmanager
 from pathlib import Path
 
 REPO = "JohnWallerUK/WhatsSIP"
@@ -25,6 +26,7 @@ MANUAL_UPDATE = Path("/var/lib/whatssip-update-settings/manual-update.json")
 TRANSACTION = ROOT / "pending"
 SERVICE = "whatssip.service"
 RUNTIME = Path("/run/whatssip/connection.json")
+CALL_LOCK = Path("/var/lib/whatssip-call.lock")
 MANAGED_PATHS = (Path("/var/lib/whatssip"), Path("/etc/whatssip"))
 MAX_PACKAGE = 100 * 1024 * 1024
 MAX_METADATA = 2 * 1024 * 1024
@@ -212,6 +214,54 @@ def scheduled_today(at, now, last_check):
     return at == now.strftime("%H:%M") and last_check != now.date().isoformat()
 
 
+@contextmanager
+def update_call_lock():
+    # Root owns this persistent inode; the unprivileged bridge holds the same
+    # advisory lock for the full ringing/active call lifetime.
+    fd = os.open(CALL_LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError("Invalid WhatsSIP call/update lock.")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            try:
+                yield True
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def due_automatic(at, now):
+    """Keep a due check pending for the rest of the same day while calls are active."""
+    last = ROOT / "last-check"
+    deferred = ROOT / "automatic-deferred.json"
+    date = now.date().isoformat()
+    last_check = last.read_text().strip() if last.exists() else ""
+    expected = {"date": date, "time": at}
+    if at is None:
+        deferred.unlink(missing_ok=True)
+        return False
+    if scheduled_today(at, now, last_check):
+        deferred.write_text(json.dumps(expected))
+        return True
+    if deferred.exists():
+        saved = json.loads(deferred.read_text())
+        if saved == expected and last_check != date:
+            return True
+        deferred.unlink()
+    return False
+
+
+def finish_automatic(now):
+    (ROOT / "last-check").write_text(now.date().isoformat() + "\n")
+    (ROOT / "automatic-deferred.json").unlink(missing_ok=True)
+
+
 def main():
     if os.geteuid() != 0:
         raise RuntimeError("The Debian update service requires administrator privileges.")
@@ -223,17 +273,48 @@ def main():
     with (ROOT / "update.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if TRANSACTION.exists():
-            rollback()
-        manual = take_manual_update()
+            with update_call_lock() as idle:
+                if not idle:
+                    print("WhatsSIP update recovery deferred while a call is active.")
+                    return
+                rollback()
+
+        manual_pending = ROOT / "manual-deferred.json"
+        manual_requested = MANUAL_UPDATE.exists() or manual_pending.exists()
         at = None
-        if manual is None:
+        now = datetime.now().astimezone()
+        if not manual_requested:
             at = configured_time()
-            now = datetime.now().astimezone()
-            last = ROOT / "last-check"
-            last_check = last.read_text().strip() if last.exists() else ""
-            if not scheduled_today(at, now, last_check):
+            if not due_automatic(at, now):
                 return
-            last.write_text(now.date().isoformat() + "\n")
+
+        # Don't hold the gate during downloads. A call can begin while we
+        # verify packages; a second exclusive acquisition before installation
+        # closes that race without interrupting the call.
+        with update_call_lock() as idle:
+            if not idle:
+                print("WhatsSIP update deferred while a call is active.")
+                return
+
+        manual = None
+        if manual_requested:
+            manual = take_manual_update()
+            if manual is not None:
+                manual_pending.write_text(json.dumps(manual))
+            elif manual_pending.exists():
+                manual = json.loads(manual_pending.read_text())
+                if not isinstance(manual, str) or not TAG.fullmatch(manual):
+                    manual_pending.unlink()
+                    raise ValueError("Invalid deferred WhatsSIP release.")
+            else:
+                return
+
+        def finished():
+            if manual is not None:
+                manual_pending.unlink(missing_ok=True)
+            else:
+                finish_automatic(now)
+
         architecture = run("dpkg", "--print-architecture", capture=True).strip()
         if architecture not in ("amd64", "arm64"):
             raise RuntimeError("This Debian architecture has no automatic update package.")
@@ -243,9 +324,11 @@ def main():
         if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
             raise RuntimeError("No stable WhatsSIP release is available.")
         if manual is not None and manual != tag:
+            manual_pending.unlink(missing_ok=True)
             raise RuntimeError("The requested release is no longer the latest stable version. Check for updates again.")
         published = tag.removeprefix("v")
         if subprocess.run(("dpkg", "--compare-versions", published, "le", current), check=False).returncode == 0:
+            finished()
             return
         with tempfile.TemporaryDirectory(prefix="download-", dir=ROOT) as temp:
             candidate = Path(temp) / "candidate.deb"
@@ -254,8 +337,15 @@ def main():
             previous = Path(temp) / "previous.deb"
             find_rollback(available_releases(), previous, current)
             dashboard_ready()
-            if manual is not None or configured_time() == at:
+            if manual is None and configured_time() != at:
+                (ROOT / "automatic-deferred.json").unlink(missing_ok=True)
+                return
+            with update_call_lock() as idle:
+                if not idle:
+                    print("WhatsSIP update deferred because a call started during verification.")
+                    return
                 apply(candidate, previous)
+            finished()
 
 
 if __name__ == "__main__":

@@ -1,4 +1,6 @@
 import importlib.util
+import fcntl
+from contextlib import nullcontext
 import json
 import os
 import subprocess
@@ -43,11 +45,21 @@ class DebianUpdaterTest(unittest.TestCase):
             root = Path(temp)
             root.chmod(0o700)
             release = {"tag_name": "v2.0.0-1"}
-            with patch.multiple(updater, ROOT=root, TRANSACTION=root / "pending"), \
+            request = root / "manual-update.json"
+            request.touch()
+            requested = iter(["v2.0.0-1", "v1.5.0-1"])
+            def consume():
+                request.unlink()
+                return next(requested)
+            original_stat = Path.stat
+            def root_stat(path, *args, **kwargs):
+                value = original_stat(path, *args, **kwargs)
+                return SimpleNamespace(st_uid=0, st_mode=value.st_mode) if path == root else value
+            with patch.multiple(updater, ROOT=root, TRANSACTION=root / "pending", MANUAL_UPDATE=request), \
                 patch.object(updater.os, "geteuid", return_value=0), \
-                patch.object(Path, "stat", return_value=SimpleNamespace(st_uid=0, st_mode=0o40700)), \
-                patch.object(Path, "exists", return_value=False), \
-                patch.object(updater, "take_manual_update", side_effect=["v2.0.0-1", "v1.5.0-1"]), \
+                patch.object(Path, "stat", root_stat), \
+                patch.object(updater, "take_manual_update", side_effect=consume), \
+                patch.object(updater, "update_call_lock", side_effect=lambda: nullcontext(True)), \
                 patch.object(updater, "configured_time") as schedule, \
                 patch.object(updater, "run", side_effect=["amd64", "1.0.0-1", "amd64", "1.0.0-1"]), \
                 patch.object(updater, "download", return_value=json.dumps(release)), \
@@ -58,12 +70,99 @@ class DebianUpdaterTest(unittest.TestCase):
                 patch.object(updater, "dashboard_ready"), \
                 patch.object(updater, "apply") as apply:
                 updater.main()
+                request.touch()
                 with self.assertRaisesRegex(RuntimeError, "no longer the latest stable version"):
                     updater.main()
                 schedule.assert_not_called()
                 verify.assert_called_once()
                 rollback.assert_called_once()
                 apply.assert_called_once()
+
+    def test_due_automatic_retries_after_call_and_preserves_opt_out(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(updater, "ROOT", root):
+                now = datetime(2026, 12, 10, 3, 0)
+                self.assertTrue(updater.due_automatic("03:00", now))
+                self.assertTrue(updater.due_automatic("03:00", now.replace(minute=18)))
+                self.assertFalse(updater.due_automatic(None, now.replace(minute=19)))
+                self.assertFalse(updater.due_automatic("03:00", now.replace(minute=20)))
+                self.assertTrue(updater.due_automatic("03:00", now))
+                updater.finish_automatic(now)
+                self.assertFalse(updater.due_automatic("03:00", now))
+                self.assertFalse(updater.due_automatic("03:00", now.replace(minute=21)))
+
+    def test_call_lock_excludes_updater_and_new_calls(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "call.lock"
+            path.touch(mode=0o644)
+            with path.open("rb") as call, patch.object(updater, "CALL_LOCK", path), \
+                patch.object(updater.os, "fstat", return_value=SimpleNamespace(st_uid=0, st_mode=0o100644)):
+                fcntl.flock(call, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with updater.update_call_lock() as idle:
+                    self.assertFalse(idle)
+                fcntl.flock(call, fcntl.LOCK_UN)
+                with updater.update_call_lock() as idle:
+                    self.assertTrue(idle)
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(call, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(call, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_manual_request_waits_if_call_active(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            request = root / "manual-update.json"
+            request.write_text('"v2.0.0-1"')
+            original_stat = Path.stat
+            def root_stat(path, *args, **kwargs):
+                value = original_stat(path, *args, **kwargs)
+                return SimpleNamespace(st_uid=0, st_mode=value.st_mode) if path == root else value
+            with patch.multiple(updater, ROOT=root, TRANSACTION=root/"pending", MANUAL_UPDATE=request), \
+                patch.object(updater.os, "geteuid", return_value=0), \
+                patch.object(Path, "stat", root_stat), \
+                patch.object(updater, "update_call_lock", side_effect=lambda: nullcontext(False)), \
+                patch.object(updater, "take_manual_update") as take, \
+                patch.object(updater, "download") as download:
+                updater.main()
+                take.assert_not_called()
+                download.assert_not_called()
+                self.assertTrue(request.exists())
+
+    def test_update_rechecks_call_lock_after_verification(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            request = root / "manual-update.json"
+            request.touch()
+            release = {"tag_name":"v2.0.0-1"}
+            original_stat = Path.stat
+            def root_stat(path, *args, **kwargs):
+                value = original_stat(path, *args, **kwargs)
+                return SimpleNamespace(st_uid=0, st_mode=value.st_mode) if path == root else value
+            def consume():
+                if request.exists():
+                    request.unlink()
+                    return release["tag_name"]
+                return None
+            gates = iter([True, False, True, True])
+            with patch.multiple(updater, ROOT=root, TRANSACTION=root/"pending", MANUAL_UPDATE=request), \
+                patch.object(updater.os, "geteuid", return_value=0), \
+                patch.object(Path, "stat", root_stat), \
+                patch.object(updater, "update_call_lock", side_effect=lambda: nullcontext(next(gates))), \
+                patch.object(updater, "take_manual_update", side_effect=consume), \
+                patch.object(updater, "run", side_effect=["amd64","1.0.0-1","amd64","1.0.0-1"]), \
+                patch.object(updater, "download", return_value=json.dumps(release)), \
+                patch.object(updater.subprocess, "run", return_value=SimpleNamespace(returncode=1)), \
+                patch.object(updater, "download_package", return_value=True), \
+                patch.object(updater, "available_releases", return_value=[release]), \
+                patch.object(updater, "find_rollback"), \
+                patch.object(updater, "dashboard_ready"), \
+                patch.object(updater, "apply") as apply:
+                updater.main()
+                apply.assert_not_called()
+                self.assertTrue((root/"manual-deferred.json").exists())
+                updater.main()
+                apply.assert_called_once()
+                self.assertFalse((root/"manual-deferred.json").exists())
 
     def test_rejects_unattested_package_before_install(self):
         with tempfile.TemporaryDirectory() as temp:

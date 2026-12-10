@@ -140,7 +140,7 @@ type admittedCall struct {
 	group  bool
 }
 
-func (b *bridge) install(ctx context.Context, slot chan struct{}) *meowcaller.Client {
+func (b *bridge) install(ctx context.Context, slot *callGate) *meowcaller.Client {
 	var admitted sync.Map
 	// Earlier handlers can stop dispatch. whatsmeow still acknowledges the
 	// stanza at the transport level, but MeowCaller never preaccepts it.
@@ -200,10 +200,8 @@ func (b *bridge) install(ctx context.Context, slot chan struct{}) *meowcaller.Cl
 			b.note("Call type differs from the verified offer")
 			return
 		}
-		select {
-		case slot <- struct{}{}:
-			go func() { defer func() { <-slot }(); b.forward(ctx, call, accepted.caller) }()
-		default:
+		if slot.acquire() {
+			go func() { defer slot.release(); b.forward(ctx, call, accepted.caller) }()
 		}
 	})
 	return client

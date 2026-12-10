@@ -143,7 +143,7 @@ Test both audio directions. Use your normal telephone service for emergency call
 
 ## 9. Updates and troubleshooting
 
-Under **Software updates**, select **Check for updates**, then **Install update** when a new version is available. You can also enable verified automatic updates and choose a daily time. Back up important settings and linked sessions in the Dashboard's **Backup and restore** section.
+Under **Software updates**, select **Check for updates**, then **Install update** when a new version is available. Clean Debian installations enable verified automatic updates by default at 03:00 server local time. You can change the time or turn automatic updates off. Existing schedules and opt-outs are preserved on upgrade. Automatic and dashboard-requested installs wait for ringing or active bridged calls to finish. Back up important settings and linked sessions in the Dashboard's **Backup and restore** section.
 
 | Symptom | Check |
 | --- | --- |

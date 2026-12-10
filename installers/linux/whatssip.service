@@ -8,6 +8,7 @@ User=whatssip
 Group=whatssip
 Environment=WHATSSIP_DATA_DIR=/var/lib/whatssip
 Environment=WHATSSIP_RUNTIME_FILE=/run/whatssip/connection.json
+Environment=WHATSSIP_CALL_LOCK=/var/lib/whatssip-call.lock
 Environment=WHATSSIP_SYSTEMD_RESTART=1
 Environment=WHATSSIP_DEBIAN_SETUP=1
 EnvironmentFile=/etc/whatssip/whatssip.conf

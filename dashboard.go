@@ -945,7 +945,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 			renderDashboard(w, r, http.StatusInternalServerError, "Could not schedule the update. Try again later.", false, latest)
 			return
 		}
-		render(w, r, http.StatusAccepted, "Hang on to your handset! Update requested. Verification starts within a minute. WhatsSIP will restart if the update installs.", false)
+		render(w, r, http.StatusAccepted, "Hang on to your handset! Update requested. WhatsSIP waits for any active call to finish, verifies the update and then restarts if it installs.", false)
 	})
 	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
 		if p.restart == nil {

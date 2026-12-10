@@ -22,7 +22,7 @@ type outgoingCalls struct {
 	accounts  *whatsappAccounts
 	shared    *registrar
 	dialogs   *sipDialogPeers
-	slot      chan struct{}
+	slot      *callGate
 
 	mu         sync.Mutex
 	challenges map[string]inviteChallenge
@@ -125,13 +125,11 @@ func (o *outgoingCalls) invite(next func(), req *sip.Request, tx sip.ServerTrans
 		respond(488, "Not Acceptable Here")
 		return
 	}
-	select {
-	case o.slot <- struct{}{}:
-		defer func() { <-o.slot }()
-	default:
+	if !o.slot.acquire() {
 		respond(486, "Busy Here")
 		return
 	}
+	defer o.slot.release()
 	if _, loaded := o.dialogs.active.LoadOrStore(id.Value(), peer); loaded {
 		respond(482, "Call already exists")
 		return

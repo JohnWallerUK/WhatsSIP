@@ -59,7 +59,7 @@ For a VM that connects to a SIP phone or PBX on your LAN, use bridged networking
 
 ## Debian setup
 
-Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. To opt in on Debian, select **Install updates automatically** in the Dashboard, choose a daily time in server local time, and save. If the server is off at the scheduled time, the updater waits until the next day. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
+Use **Software updates → Check for updates** in the Dashboard to compare the installed package with the latest release. On a clean Debian installation, **Install updates automatically** is enabled at 03:00 server local time. Change the time or turn it off from **Software updates**; existing preferences are preserved on upgrades. If a call is ringing or active at the scheduled time, WhatsSIP checks again once the line is idle (within the same day). If the server is off at the scheduled time, the updater waits until the next day. The updater verifies both the new package and the exact installed version's rollback package before changing anything.
 
 Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 

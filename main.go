@@ -329,7 +329,11 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		}
 	}
 	accounts := &whatsappAccounts{}
-	callSlot := make(chan struct{}, 1)
+	callSlot, err := newCallGate(os.Getenv("WHATSSIP_CALL_LOCK"))
+	if err != nil {
+		return err
+	}
+	defer callSlot.close()
 	outgoing := &outgoingCalls{passwords: passwords, accounts: accounts, shared: registry, dialogs: dialogPeers, slot: callSlot}
 	dialogPeers.outgoing = outgoing
 	newAccount := func(device *wastore.Device) *pairing {

@@ -27,16 +27,16 @@
     <a href="#connection"><span aria-hidden="true">⚙</span> Connection &amp; ports</a>
     {{if .CanBackup}}<a href="#updates"><span aria-hidden="true">↻</span> Software updates</a>
     <a href="#backup"><span aria-hidden="true">▤</span> Backup &amp; restore</a>{{end}}
-  </nav></aside>
+  </nav><footer class="detail sidebar-footer"><span>WhatsSIP v{{.Version}}</span><span>© Waller.UK</span></footer></aside>
   {{end}}
   <main class="wrapper dashboard-main" id="overview" data-initial-view="{{.InitialView}}">
     {{if .PasswordChanged}}
     <section class="panel"><h1>Password updated</h1><p>{{.Message}}</p><a class="button" href="/">Back to dashboard</a></section>
     {{else if .NextAddress}}
-    <section class="panel"><h1>Restarting WhatsSIP</h1><p>{{.Message}}</p><a class="button" href="{{.NextAddress}}">{{.NextAddress}}</a></section>
+    <section class="panel"><h1>Restarting WhatsSIP</h1><p>{{.Message}}</p><a class="button" href="{{.NextAddress}}">{{displayWebAddress .NextAddress}}</a></section>
     {{else}}
     <section class="intro">
-      <div><h1 id="dashboard-heading">WhatsSIP dashboard</h1><p id="dashboard-description" class="detail">Everything you need to manage your WhatsApp calls.</p></div><div class="intro-aside"><span class="detail version">WhatsSIP v{{.Version}}</span></div>
+      <div><h1 id="dashboard-heading">WhatsSIP dashboard</h1><p id="dashboard-description" class="detail">Everything you need to manage your WhatsApp calls.</p></div>
     </section>
     {{if .Message}}
     {{if and .AvailableUpdate .CanScheduleUpdates}}
@@ -389,8 +389,8 @@
       {{else}}
       <p class="detail">HTTP only. Dashboard traffic is unencrypted.</p>
       {{end}}
-      {{if .HTTPAddress}}<p class="detail">HTTP (unencrypted): <a href="{{.HTTPAddress}}">{{.HTTPAddress}}</a></p>{{end}}
-      {{if .HTTPSAddress}}<p class="detail">HTTPS (encrypted): <a href="{{.HTTPSAddress}}">{{.HTTPSAddress}}</a></p>{{end}}
+      {{if .HTTPAddress}}<p class="detail">HTTP (unencrypted): <a href="{{.HTTPAddress}}">{{displayWebAddress .HTTPAddress}}</a></p>{{end}}
+      {{if .HTTPSAddress}}<p class="detail">HTTPS (encrypted): <a href="{{.HTTPSAddress}}">{{displayWebAddress .HTTPSAddress}}</a></p>{{end}}
       {{if and .ExpectedSecondaryPort (not .SecondaryWebPort)}}<p class="notice" role="status">The optional web port {{.ExpectedSecondaryPort}} is busy or unavailable. Your selected dashboard port still works.</p>{{end}}
       {{if .SIPMode}}<p class="detail">SIP transport and media <strong>{{.SIPMode}}</strong></p>{{end}}
       {{if and .CanRestart .Ports.Web}}
@@ -481,7 +481,7 @@
     </details>
     {{end}}
     {{end}}
-    <footer class="detail copyright">© Waller.UK</footer>
+    {{if or .PasswordChanged .NextAddress}}<footer class="detail copyright">© Waller.UK</footer>{{end}}
   </main>
 </body>
 </html>

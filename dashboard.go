@@ -34,6 +34,7 @@ var dashboardTemplate = template.Must(template.New("dashboard.html").Funcs(seaso
 	"callerKey":          callerKey,
 	"linkedAccountCount": linkedAccountCount,
 	"accountCallerLists": accountCallerLists,
+	"displayWebAddress":  func(address string) string { return strings.TrimSuffix(address, "/") },
 }).ParseFS(dashboardFiles, "admin_assets/dashboard.html"))
 
 var signInTemplate = template.Must(template.New("signin.html").Funcs(seasonalTemplateFunctions).ParseFS(dashboardFiles, "admin_assets/signin.html"))
@@ -389,7 +390,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	renderLogin := func(w http.ResponseWriter, r *http.Request, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		view := dashboardView{FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, RestoreSetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
+		view := dashboardView{Version: appVersion, FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, RestoreSetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
 		}

@@ -40,8 +40,11 @@ func TestOverviewReflectsLinkedAccountsAndDND(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := buf.String()
-	if strings.Count(html, "WhatsSIP v0.1.50-1") != 1 {
-		t.Fatal("version should be displayed only once")
+	if strings.Count(html, "WhatsSIP v0.1.50-1") != 1 || strings.Count(html, "© Waller.UK") != 1 {
+		t.Fatal("version and copyright should be displayed only once")
+	}
+	if !strings.Contains(html, `<footer class="detail sidebar-footer"><span>WhatsSIP v0.1.50-1</span><span>© Waller.UK</span></footer></aside>`) {
+		t.Fatal("sidebar footer missing or in wrong order")
 	}
 	for _, part := range []string{`data-initial-view="updates"`, `data-dashboard-view="overview"`, `data-dashboard-view="updates"`, `data-dashboard-view="backup"`, `data-dashboard-view="sip-setup"`, `1 linked account`, `SIP server 192.168.50.10:5060`, `docs/SETUP.md#6-configure-a-desk-phone-or-softphone`, `action="/restore"`, `action="/backup"`} {
 		if !strings.Contains(html, part) {
@@ -63,6 +66,40 @@ func TestDashboardNoticesAreScopedToOrigin(t *testing.T) {
 		}
 		if !strings.Contains(buf.String(), `data-notice-view="`+tc.initial+`"`) || !strings.Contains(buf.String(), tc.message) {
 			t.Fatalf("missing scoped feedback for %s", tc.initial)
+		}
+	}
+}
+
+func TestDashboardWebAddressesDoNotDisplayTrailingSlash(t *testing.T) {
+	for _, view := range []dashboardView{
+		{CanBackup: true, HTTPAddress: "http://192.168.0.101:8443/", HTTPSAddress: "https://192.168.0.101:8443/"},
+		{NextAddress: "https://192.168.0.101:8443/"},
+	} {
+		var buf bytes.Buffer
+		if err := dashboardTemplate.Execute(&buf, view); err != nil {
+			t.Fatal(err)
+		}
+		for _, address := range []string{view.HTTPAddress, view.HTTPSAddress, view.NextAddress} {
+			if address == "" {
+				continue
+			}
+			want := `href="` + address + `">` + strings.TrimSuffix(address, "/") + `</a>`
+			if !strings.Contains(buf.String(), want) {
+				t.Fatalf("missing tidy address %s", want)
+			}
+		}
+	}
+}
+
+func TestLoginVersionShownAboveCopyright(t *testing.T) {
+	for _, pending := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := signInTemplate.Execute(&buf, dashboardView{Version: "0.1.58", SetupPending: pending}); err != nil {
+			t.Fatal(err)
+		}
+		text := buf.String()
+		if strings.Count(text, "WhatsSIP v0.1.58") != 1 || !strings.Contains(text, `<span>WhatsSIP v0.1.58</span><span>© Waller.UK</span>`) {
+			t.Fatal("login version was missing or duplicated")
 		}
 	}
 }

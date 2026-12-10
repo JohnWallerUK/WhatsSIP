@@ -221,7 +221,13 @@ case "${1:-}" in
       package="$download_dir/WhatsSIP.deb"
       releases=https://github.com/JohnWallerUK/WhatsSIP/releases
       latest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest")
-      tag=${latest#"$releases/tag/"}
+      case "$latest" in
+        https://github.com/JohnWallerUK/WhatsSIP/releases/tag/*|https://github.com/WhatsSIP/main/releases/tag/*)
+          releases=${latest%/tag/*}
+          tag=${latest#"$releases/tag/"}
+          ;;
+        *) printf 'Unexpected WhatsSIP release address.\n' >&2; exit 1 ;;
+      esac
       case "$tag" in
         ''|*[!a-zA-Z0-9._-]*) printf 'Could not identify the latest WhatsSIP release.\n' >&2; exit 1 ;;
       esac

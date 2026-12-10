@@ -15,7 +15,7 @@ func TestDashboardSectionForFormResult(t *testing.T) {
 		{"/dnd", "all", "dnd-all"}, {"/dnd", "account1", "pairing"}, {"/outgoing", "", "outgoing"},
 		{"/sip-devices", "", "sip-setup"}, {"/password", "", "passwords"}, {"/ports", "", "connection"},
 		{"/restore", "", "backup"}, {"/backup", "", "backup"}, {"/updates/check", "", "updates"},
-		{"/updates/install", "", "updates"}, {"/updates/settings", "", "updates"},
+		{"/updates/install", "", "updates"}, {"/updates/settings", "", "updates"}, {"/upgrade", "", "upgrade"},
 	} {
 		if got := dashboardSection(tc.path, tc.dnd); got != tc.want {
 			t.Errorf("%s: got %s, want %s", tc.path, got, tc.want)
@@ -41,13 +41,13 @@ func TestOverviewReflectsLinkedAccountsAndDND(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := buf.String()
-	if strings.Count(html, "WhatsSIP v0.1.50-1") != 1 || strings.Count(html, "© Waller.UK") != 1 {
-		t.Fatal("version and copyright should be displayed only once")
+	if strings.Count(html, "WhatsSIP v0.1.50-1") != 1 || strings.Count(html, "© Waller.UK") != 2 {
+		t.Fatal("sidebar version should appear once and copyright should appear in sidebar and About")
 	}
 	if !strings.Contains(html, `<footer class="detail sidebar-footer"><span>WhatsSIP v0.1.50-1</span><span>© Waller.UK</span></footer></aside>`) {
 		t.Fatal("sidebar footer missing or in wrong order")
 	}
-	for _, part := range []string{`data-initial-view="updates"`, `data-dashboard-view="overview"`, `data-dashboard-view="updates"`, `data-dashboard-view="backup"`, `data-dashboard-view="sip-setup"`, `1 linked account`, `SIP server 192.168.50.10:5060`, `docs/SETUP.md#6-configure-a-desk-phone-or-softphone`, `action="/restore"`, `action="/backup"`} {
+	for _, part := range []string{`data-initial-view="updates"`, `data-dashboard-view="overview"`, `data-dashboard-view="system"`, `data-dashboard-view="upgrade"`, `data-dashboard-view="about"`, `© Waller.UK · Free and open source · GPL-3.0`, `data-dashboard-view="updates"`, `data-dashboard-view="backup"`, `data-dashboard-view="sip-setup"`, `1 linked account`, `SIP server 192.168.50.10:5060`, `docs/SETUP.md#6-configure-a-desk-phone-or-softphone`, `action="/restore"`, `action="/backup"`} {
 		if !strings.Contains(html, part) {
 			t.Errorf("missing %s", part)
 		}

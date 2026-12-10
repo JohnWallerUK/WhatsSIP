@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 REPO = "JohnWallerUK/WhatsSIP"
-RELEASE_SIGNERS = (REPO, "WhatsSIP/main")
+RELEASE_SIGNERS = (REPO, "WhatsSIP/WhatsSIP")
 WORKFLOW_PATH = ".github/workflows/unix-installers.yml"
 SOURCE_REF = "refs/heads/main"
 API = f"https://api.github.com/repos/{REPO}"

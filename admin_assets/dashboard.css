@@ -220,9 +220,13 @@ fieldset { border-radius: 9px; }
 .dashboard-page .panel[id] { scroll-margin-top: 14px; }
 
 /* Full-bleed cartoon on desktop, responsive stacked form on small screens. */
-.login-layout { display: grid; grid-template-columns: 65% 35%; grid-template-rows: none; width: 100%; padding: 0; min-height: 100dvh; background: #fffdf8; }
-.login-art { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; }
-.login-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.login-layout { display: grid; grid-template-columns: min(65%, 100dvh) minmax(0, 1fr); grid-template-rows: none; width: 100%; padding: 0; min-height: 100dvh; background: #fffdf8; }
+.login-art { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; --login-art-image: url("/login-cartoon.webp"); }
+/* Use the illustration’s natural aspect ratio. A softly extended background
+   fills only the spare space on tall/narrow windows. */
+.login-art::before { content: ""; position: absolute; inset: -24px; background: var(--login-art-image) center / cover no-repeat; filter: blur(24px); }
+.christmas .login-art { --login-art-image: url("/login-christmas.webp"); }
+.login-art img { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
 .login-side { padding: 48px clamp(24px, 3.3vw, 48px) 25px; display: flex; min-width: 0; flex-direction: column; min-height: 100dvh; }
 .login-layout .sign-in { display: flex; flex-direction: column; border: 0; box-shadow: none; background: transparent; max-width: 460px; padding: 0; margin: auto; min-height: min(80vh, 640px); justify-content: center; position: relative; }
 .login-layout .sign-in .brand { position: static; margin-bottom: auto; padding-bottom: 36px; }
@@ -235,7 +239,7 @@ fieldset { border-radius: 9px; }
   .dashboard-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .dashboard-sidebar { padding: 12px 10px; }
   .dashboard-page { grid-template-columns: 195px minmax(0, 1fr); }
-  .login-layout { grid-template-columns: 56% 44%; }
+  .login-layout { grid-template-columns: min(56%, 100dvh) minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .dashboard-page { display: block; }

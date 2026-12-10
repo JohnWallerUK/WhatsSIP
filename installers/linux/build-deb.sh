@@ -71,8 +71,6 @@ rm "$stage/modules"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: whatssip
-Conflicts: whatssip-personal
-Replaces: whatssip-personal
 Version: $version
 Architecture: $arch
 Maintainer: WhatsSIP maintainers

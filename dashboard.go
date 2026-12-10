@@ -508,6 +508,10 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	assets, _ := fs.Sub(dashboardFiles, "admin_assets")
 	for _, filename := range []string{"dashboard.css", "dashboard.js", "setup.js", "login-cartoon.webp", "login-christmas.webp", "whatssip-logo.svg", "whatssip-icon.svg"} {
 		mux.HandleFunc("GET /"+filename, func(w http.ResponseWriter, r *http.Request) {
+			// Cache only the public, non-personalised login artwork; never cache login or dashboard responses.
+			if filename == "login-cartoon.webp" || filename == "login-christmas.webp" {
+				w.Header().Set("Cache-Control", "private, max-age=3600")
+			}
 			http.ServeFileFS(w, r, assets, filename)
 		})
 	}

@@ -177,7 +177,7 @@ jobs:
           #!/bin/sh
           set -eu
           case "$*" in
-            */releases/latest) printf %s https://github.com/JohnWallerUK/WhatsSIP/releases/tag/vtest ;;
+            */releases/latest) printf %s https://github.com/WhatsSIP/WhatsSIP/releases/tag/vtest ;;
             *"/$WHATSSIP_TEST_ASSET.sha256?setup="*)
               sha256sum "$WHATSSIP_TEST_PACKAGE" | cut -d ' ' -f 1 ;;
             *"/$WHATSSIP_TEST_ASSET?setup="*)

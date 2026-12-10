@@ -92,17 +92,21 @@ offer_os_maintenance() {
     return 0
   fi
   [ -d /run/systemd/system ] || return 0
-  printf '\nEnable automatic OS security updates and APT cleanup (no automatic reboot)? [y/N] '
+  printf '\nEnable automatic OS security updates and APT cleanup? [y/N] '
   IFS= read -r choice || return 0
   case "$choice" in y|Y|yes|YES) ;; *) return 0 ;; esac
   if ! run_as_root apt-get install -y -- unattended-upgrades; then
     printf '%s\n' 'OS maintenance setup failed; WhatsSIP remains installed.' >&2
     return 0
   fi
+  automatic_reboot=false
   kernel_cleanup=false
   if command -v systemd-detect-virt >/dev/null 2>&1 &&
      ! systemd-detect-virt --container --quiet; then
     kernel_cleanup=true
+    printf '\nAllow automatic reboots at 04:00 local time when required by updates? Active calls may be interrupted. [y/N] '
+    IFS= read -r reboot_choice || reboot_choice=no
+    case "$reboot_choice" in y|Y|yes|YES) automatic_reboot=true ;; esac
   fi
   if ! run_as_root sh -c 'umask 022; set -C; cat > "$1"' sh /etc/apt/apt.conf.d/52whatssip-os-maintenance <<MAINTENANCE
 APT::Periodic::Update-Package-Lists "1";
@@ -111,7 +115,9 @@ APT::Periodic::AutocleanInterval "7";
 Unattended-Upgrade::Remove-Unused-Kernel-Packages "$kernel_cleanup";
 Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
 Unattended-Upgrade::Remove-Unused-Dependencies "true";
-Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Automatic-Reboot "$automatic_reboot";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
 MAINTENANCE
   then
     printf '%s\n' 'Could not create maintenance policy; review APT configuration.' >&2

@@ -629,10 +629,11 @@ func TestDefaultDashboardWorksWithoutCertificates(t *testing.T) {
 func TestDisconnectedWhatsAppAccountRecovery(t *testing.T) {
 	original := &pairing{id: "original", paired: true, client: whatsmeow.NewClient(&store.Device{}, nil)}
 	fresh := &pairing{id: "fresh", client: whatsmeow.NewClient(&store.Device{}, nil)}
-	stopped, removed := false, false
+	stopped, removed, credentialsRemoved := false, false, false
 	candidate := &pairing{
 		id: "candidate", paired: true, client: whatsmeow.NewClient(&store.Device{}, nil),
-		stop: func() { stopped = true },
+		stop:      func() { stopped = true },
+		forgetSIP: func(context.Context) error { credentialsRemoved = true; return nil },
 		forgetLocal: func(context.Context) error {
 			if !stopped {
 				t.Fatal("local session removed before the reconnect context was stopped")
@@ -649,8 +650,16 @@ func TestDisconnectedWhatsAppAccountRecovery(t *testing.T) {
 	if err := candidate.forgetDisconnected(t.Context(), true); err != nil || !removed {
 		t.Fatalf("could not reset the local link: %v", err)
 	}
+	if credentialsRemoved {
+		t.Fatal("Fix must preserve SIP credentials during re-pairing")
+	}
 	if accounts.replace(candidate) != fresh || accounts.find("original") != original || accounts.find("candidate") != nil {
 		t.Fatal("Fix replaced the wrong row")
+	}
+	fresh.forgetLocal = func(context.Context) error { return nil }
+	fresh.forgetSIP = func(context.Context) error { credentialsRemoved = true; return nil }
+	if err := fresh.forgetDisconnected(t.Context(), false); err != nil || !credentialsRemoved {
+		t.Fatalf("Remove did not clean up SIP settings: %v", err)
 	}
 	accounts.remove(fresh)
 	if len(accounts.list()) != 1 || accounts.find("original") != original {

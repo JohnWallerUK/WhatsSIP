@@ -16,6 +16,7 @@ import (
 type pairing struct {
 	stop            context.CancelFunc
 	forgetLocal     func(context.Context) error
+	forgetSIP       func(context.Context) error
 	id              string
 	name            string
 	identity        string
@@ -130,6 +131,15 @@ func (p *pairing) forgetDisconnected(ctx context.Context, fix bool) error {
 		p.status = "The saved link could not be removed from this installation."
 		p.mu.Unlock()
 		return errors.New("Could not remove the saved link. Try again.")
+	}
+	if !fix && p.forgetSIP != nil {
+		if err := p.forgetSIP(ctx); err != nil {
+			p.mu.Lock()
+			p.active = false
+			p.status = err.Error()
+			p.mu.Unlock()
+			return err
+		}
 	}
 	return nil
 }

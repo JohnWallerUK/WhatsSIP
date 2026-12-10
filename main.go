@@ -278,6 +278,15 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 	if err != nil {
 		return errors.New("could not load encrypted device")
 	}
+	linked := make(map[string]bool, len(devices))
+	for _, device := range devices {
+		if device.ID != nil {
+			linked[device.ID.ToNonAD().String()] = true
+		}
+	}
+	if err := passwords.pruneOrphanSIP(ctx, linked); err != nil {
+		return err
+	}
 
 	ua, err := sipgo.NewUA(sipgo.WithUserAgent("WhatsSIP"), sipgo.WithUserAgenTLSConfig(peerTLS))
 	if err != nil {
@@ -327,9 +336,25 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 		client := whatsmeow.NewClient(device, nil)
 		accountCtx, stop := context.WithCancel(ctx)
 		pair := &pairing{id: rand.Text(), client: client, root: accountCtx, stop: stop, paired: device.ID != nil, restart: restart}
+		pair.forgetSIP = func(cleanup context.Context) error {
+			return passwords.removeAccountSIP(cleanup, pair.sipIdentity())
+		}
+		var resetOnce sync.Once
 		pair.reset = func() {
-			stop()
-			accounts.replace(pair)
+			resetOnce.Do(func() {
+				cleanup, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				if err := pair.forgetSIP(cleanup); err != nil {
+					// The WhatsApp link is already gone. Reconcile the saved
+					// sessions on restart rather than retaining a stale login.
+					log.Print("Could not remove unpaired account SIP settings; restarting.")
+					stop()
+					restart()
+					return
+				}
+				stop()
+				accounts.replace(pair)
+			})
 		}
 		var identityMu sync.Mutex
 		var identity types.JID

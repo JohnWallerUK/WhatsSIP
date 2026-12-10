@@ -149,3 +149,52 @@ func (p *adminPasswords) changeAccountSIP(ctx context.Context, shared *registrar
 	p.values = next
 	return nil
 }
+
+// A removed WhatsApp session must not retain a dedicated SIP login or pin an
+// approved phone address. Other account settings are retained for re-pairing.
+func (p *adminPasswords) removeAccountSIP(ctx context.Context, account string) error {
+	if account == "" {
+		return nil
+	}
+	return p.pruneAccountSIP(ctx, func(identity string) bool { return identity == account })
+}
+
+// Remove stale routes from installations upgraded from older releases.
+func (p *adminPasswords) pruneOrphanSIP(ctx context.Context, linked map[string]bool) error {
+	return p.pruneAccountSIP(ctx, func(identity string) bool { return !linked[identity] })
+}
+
+func (p *adminPasswords) pruneAccountSIP(ctx context.Context, remove func(string) bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := p.values
+	next.AccountSIP = maps.Clone(next.AccountSIP)
+	changed := false
+	for identity := range next.AccountSIP {
+		if remove(identity) {
+			delete(next.AccountSIP, identity)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if err := p.persist(ctx, next); err != nil {
+		return errors.New("Could not remove the old SIP credentials. Try again.")
+	}
+	for identity := range p.values.AccountSIP {
+		if _, exists := next.AccountSIP[identity]; !exists {
+			if route := p.routes[identity]; route != nil {
+				route.mu.Lock()
+				route.disabled = true
+				route.address = netip.AddrPort{}
+				route.bindingExpiry = time.Time{}
+				route.nonce = ""
+				route.mu.Unlock()
+			}
+			delete(p.routes, identity)
+		}
+	}
+	p.values = next
+	return nil
+}

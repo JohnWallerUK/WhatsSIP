@@ -294,9 +294,11 @@ firewall_review() {
   fi
   printf 'Firewall activation and rule changes must be reviewed from a local console to avoid SSH lockout.\n'
   printf 'No firewall rules have been changed.\n'
-  printf 'Review optional WhatsSIP Fail2Ban protection? [y/N] '
-  IFS= read -r answer || return 0
-  case "$answer" in y|Y|yes|YES) offer_fail2ban ;; esac
+  if run_as_root fail2ban-client status whatssip-dashboard >/dev/null 2>&1; then
+    printf 'WhatsSIP Dashboard Fail2Ban protection: Enabled (active).\n'
+  else
+    offer_fail2ban
+  fi
 }
 
 backup_file() {

@@ -11,7 +11,7 @@
 <body{{if not (or .PasswordChanged .NextAddress)}} class="dashboard-page"{{end}}>
   <header class="top"><div class="wrapper bar">
     <a class="brand" href="/" aria-label="WhatsSIP home"><img class="brand-image" src="/whatssip-logo.svg" alt="WhatsSIP" width="420" height="112"></a>
-    <nav aria-label="Session actions">{{if and .CanRestart (not .PasswordChanged)}}<form id="restart-form" action="/restart" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Restart WhatsSIP</button></form>{{end}}{{if not .PasswordChanged}}<form action="/logout" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Log out</button></form>{{end}}</nav>
+    <nav aria-label="Session actions">{{if not .PasswordChanged}}<form action="/logout" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Log out</button></form>{{end}}</nav>
   </div></header>
   {{if not (or .PasswordChanged .NextAddress)}}
   <aside class="dashboard-sidebar"><nav aria-label="Dashboard">
@@ -28,6 +28,9 @@
     <a href="#connection"><span aria-hidden="true">⚙</span> Connection &amp; ports</a>
     {{if .CanBackup}}<a href="#updates"><span aria-hidden="true">↻</span> Software updates</a>
     <a href="#backup"><span aria-hidden="true">▤</span> Backup &amp; restore</a>{{end}}
+    <div class="nav-label">System</div>
+    <a href="#system"><span aria-hidden="true">⚙</span> System</a>
+    <a href="#about"><span aria-hidden="true">ⓘ</span> About</a>
   </nav><footer class="detail sidebar-footer"><span>WhatsSIP v{{.Version}}</span><span>© Waller.UK</span></footer></aside>
   {{end}}
   <main class="wrapper dashboard-main" id="overview" data-initial-view="{{.InitialView}}">
@@ -75,6 +78,28 @@
         <a href="#backup"><span aria-hidden="true" class="quick-icon">▤</span><span><strong>Backup &amp; restore</strong><small>Keep your settings safe</small></span><b aria-hidden="true">›</b></a>{{end}}
       </div></section>
     </div>
+    <section class="panel settings-view" id="system" data-dashboard-view="system" data-title="System" data-description="Service information and maintenance.">
+      <h2>Service information</h2>
+      <p>WhatsSIP version: <strong>{{.Version}}</strong></p>
+      <p>WhatsApp: <strong>{{.Status.WhatsApp}}</strong></p>
+      <p>SIP: <strong>{{.Status.SIP}}</strong></p>
+      {{if .SIPAddress}}<p>SIP address: {{.SIPAddress}}</p>{{end}}
+      <h2>Maintenance</h2>
+      {{if .CanRestart}}<p class="detail">Restarting WhatsSIP ends active calls and requires you to sign in again.</p><form id="restart-form" action="/restart" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Restart WhatsSIP</button></form>{{else}}<p class="detail">Restart is not available on this installation.</p>{{end}}
+    </section>
+    <section class="panel settings-view" id="about" data-dashboard-view="about" data-title="About WhatsSIP" data-description="Version, documentation and project information.">
+      <img class="brand-image" src="/whatssip-logo.svg" alt="WhatsSIP" width="420" height="112">
+      <h2>WhatsSIP</h2>
+      <p>Version <strong>{{.Version}}</strong></p>
+      <p>Bridge WhatsApp voice calls to SIP telephone devices.</p>
+      <p>© Waller.UK · Free and open source · GPL-3.0</p>
+      <p><a href="https://github.com/WhatsSIP/WhatsSIP" target="_blank" rel="noopener noreferrer">GitHub repository</a></p>
+      <p><a href="https://github.com/WhatsSIP/WhatsSIP/blob/main/docs/SETUP.md" target="_blank" rel="noopener noreferrer">Documentation</a></p>
+      <p><a href="https://github.com/WhatsSIP/WhatsSIP/releases" target="_blank" rel="noopener noreferrer">Release notes</a></p>
+      <p><a href="https://github.com/WhatsSIP/WhatsSIP/issues" target="_blank" rel="noopener noreferrer">Report a bug or request a feature</a></p>
+      <p><a href="https://github.com/WhatsSIP/WhatsSIP/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Licence</a></p>
+      <p class="detail">WhatsSIP is an independent project and is not affiliated with or endorsed by WhatsApp or Meta.</p>
+    </section>
     <section class="panel settings-view" id="callers" data-dashboard-view="callers" data-title="Call forwarding" data-description="Choose who can ring your phones.">
       <div class="section-head"><div><h2>Call forwarding</h2><p>The global block list takes priority for every account. Individual account rules can be set under WhatsApp accounts. For group calls, rules apply to the person who starts the call.</p></div></div>
       <form action="/call-policy" method="post" class="add">

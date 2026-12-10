@@ -73,16 +73,70 @@ check_ufw() {
   esac
 }
 
-offer_os_maintenance() {
+maintenance_supported() {
   # Only offer on recognised APT distributions; never manage appliance hosts.
-  [ -r /etc/os-release ] || return 0
+  [ -r /etc/os-release ] || return 1
   os_id=$( ( . /etc/os-release; printf '%s' "${ID:-}" ) )
-  case "$os_id" in debian|raspbian|ubuntu|linuxmint|zorin) ;; *) return 0 ;; esac
+  case "$os_id" in debian|raspbian|ubuntu|linuxmint|zorin) ;; *) return 1 ;; esac
   if [ -e /etc/pve ] || [ -e /usr/bin/pveversion ] ||
      [ -e /etc/umbrel ] || [ -d /home/umbrel/umbrel ] ||
      [ -e /usr/local/bin/umbrel ] || [ -e /etc/umbrel-os ]; then
+    return 1
+  fi
+  [ -d /run/systemd/system ]
+}
+
+reboot_supported() {
+  maintenance_supported || return 1
+  command -v systemd-detect-virt >/dev/null 2>&1 || return 1
+  container_type=$(systemd-detect-virt --container 2>/dev/null || :)
+  case "$container_type" in none|lxc) return 0 ;; *) return 1 ;; esac
+}
+
+configure_os_updates() {
+  apt-config dump | grep -E 'APT::Periodic::|Unattended-Upgrade::Automatic-Reboot' || :
+  if ! maintenance_supported; then
+    printf 'OS maintenance is not supported on this host.\n'
     return 0
   fi
+  offer_os_maintenance
+  if ! reboot_supported; then
+    printf 'Automatic reboot configuration is unavailable on this system.\n'
+    return 0
+  fi
+  if ! dpkg-query -W -f='${db:Status-Status}' unattended-upgrades 2>/dev/null | grep -qx installed; then
+    printf 'Install unattended-upgrades before configuring reboots.\n'
+    return 0
+  fi
+  printf '\nAutomatic reboots when required (04:00 local time). Active calls may be interrupted.\n'
+  printf '1) Enable\n2) Disable\n0) Keep existing settings\nChoose: '
+  IFS= read -r reboot_choice || return 0
+  case "$reboot_choice" in 1) reboot_value=true ;; 2) reboot_value=false ;; *) return 0 ;; esac
+  printf 'Apply this reboot policy? [y/N] '
+  IFS= read -r confirm || return 0
+  case "$confirm" in y|Y|yes|YES) ;; *) return 0 ;; esac
+  if ! run_as_root sh -c '
+    set -eu
+    dest=/etc/apt/apt.conf.d/99whatssip-reboot
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      [ -f "$dest" ] && [ ! -L "$dest" ] && grep -qx "// Managed by WhatsSIP Setup" "$dest" || exit 1
+    fi
+    tmp=$(mktemp /etc/apt/apt.conf.d/.whatssip-reboot.XXXXXX)
+    trap "rm -f -- \"$tmp\"" EXIT
+    printf "// Managed by WhatsSIP Setup\nUnattended-Upgrade::Automatic-Reboot \"%s\";\nUnattended-Upgrade::Automatic-Reboot-Time \"04:00\";\nUnattended-Upgrade::Automatic-Reboot-WithUsers \"true\";\n" "$1" > "$tmp"
+    chmod 0644 "$tmp"
+    mv -T -- "$tmp" "$dest"
+  ' sh "$reboot_value"; then
+    printf 'Could not save reboot policy.\n' >&2
+    return 0
+  fi
+  printf 'Effective reboot settings:\n'
+  apt-config dump | grep -E 'Unattended-Upgrade::Automatic-Reboot' || :
+  printf 'Reboots depend on update reboot markers and system/container support.\n'
+}
+
+offer_os_maintenance() {
+  maintenance_supported || return 0
   # Do not alter existing maintenance policies, even if disabled.
   if dpkg-query -W -f='${db:Status-Status}' unattended-upgrades 2>/dev/null | grep -qx installed ||
      [ -e /etc/apt/apt.conf.d/20auto-upgrades ] ||
@@ -104,6 +158,8 @@ offer_os_maintenance() {
   if command -v systemd-detect-virt >/dev/null 2>&1 &&
      ! systemd-detect-virt --container --quiet; then
     kernel_cleanup=true
+  fi
+  if reboot_supported; then
     printf '\nAllow automatic reboots at 04:00 local time when required by updates? Active calls may be interrupted. [y/N] '
     IFS= read -r reboot_choice || reboot_choice=no
     case "$reboot_choice" in y|Y|yes|YES) automatic_reboot=true ;; esac
@@ -306,7 +362,7 @@ while [ "$#" -eq 0 ]; do
       esac
       ;;
     5) health_diagnostics ;;
-    6) apt-config dump | grep -E 'APT::Periodic::|Unattended-Upgrade::Automatic-Reboot' || :; offer_os_maintenance ;;
+    6) configure_os_updates ;;
     7) network_review ;;
     8) firewall_review ;;
     0) exit 0 ;;

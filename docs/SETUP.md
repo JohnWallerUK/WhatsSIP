@@ -156,7 +156,7 @@ Under **Software updates**, select **Check for updates**, then **Install update*
 
 If a call fails, report the installed WhatsSIP version, SIP device model, whether you are using a LAN or VPN, the call direction, SIP error code, and which side can hear the other. Keep passwords and authentication data private.
 
-[Return to the WhatsSIP README](../README.md) · [Report an issue](https://github.com/JohnWallerUK/WhatsSIP/issues)
+[Return to the WhatsSIP README](../README.md) · [Report an issue](https://github.com/WhatsSIP/WhatsSIP/issues)
 
 ### Umbrel / Docker installations
 

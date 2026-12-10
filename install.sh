@@ -272,7 +272,6 @@ network_review() {
     printf 'SSH session detected. Changing the address may disconnect you.\n'
   fi
   printf 'Recommended: reserve the current address in your router DHCP settings.\n'
-  printf 'For Proxmox LXC, configure the address in Proxmox.\n'
   printf 'No network settings have been changed.\n'
 }
 

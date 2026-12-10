@@ -135,6 +135,9 @@ type dashboardView struct {
 
 // dashboardSection keeps form results on the page where the user submitted them.
 func dashboardSection(path, dndID string) string {
+	if path == "/upgrade" {
+		return "upgrade"
+	}
 	switch path {
 	case "/callers", "/blocked-callers", "/call-policy":
 		return "callers"
@@ -486,6 +489,9 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		render(w, r, 200, "", false)
+	})
+	mux.HandleFunc("GET /upgrade", func(w http.ResponseWriter, r *http.Request) {
+		render(w, r, http.StatusOK, "", false)
 	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

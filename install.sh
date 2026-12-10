@@ -202,7 +202,7 @@ fi
 
 while [ "$#" -eq 0 ]; do
   printf '\nWelcome to WhatsSIP Setup\n\n'
-  printf '  1) Install or upgrade\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
+  printf '  1) Install, upgrade or repair\n  2) Back up\n  3) Restore a backup\n  4) Uninstall\n  0) Exit\n\n'
   printf 'Choose an option: '
   IFS= read -r choice || { printf '\nInput closed; setup cancelled.\n' >&2; exit 1; }
   case "$choice" in
@@ -314,12 +314,30 @@ case "${1:-}" in
     fi
     package_version=$(dpkg-deb -f "$package" Version)
     installed_version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package_id" 2>/dev/null || true)
+    current_version=${installed_version#* }
+    if [ -n "$installed_version" ] && dpkg --compare-versions "$current_version" gt "$package_version"; then
+      printf 'Installed version %s is newer than %s; refusing to downgrade.\n' "$current_version" "$package_version" >&2
+      exit 1
+    fi
+    repair=false
+    if [ "$installed_version" = "installed $package_version" ] || { [ -n "$installed_version" ] && [ "$current_version" = "$package_version" ]; }; then
+      if [ -t 0 ]; then
+        printf 'WhatsSIP %s is already present. Repair by reinstalling? Calls may be interrupted. Back up your settings first. [y/N] ' "$package_version"
+        IFS= read -r choice || exit 0
+        case "$choice" in y|Y|yes|YES) repair=true ;; *) exit 0 ;; esac
+      fi
+    fi
     if [ -t 0 ]; then check_ufw; fi
-    run_as_root apt-get install -y -- "$package"
-    if [ "$installed_version" = "installed $package_version" ]; then
-      printf 'WhatsSIP %s is already installed.\n' "$package_version"
+    if [ "$repair" = true ]; then
+      run_as_root apt-get install -y --reinstall -- "$package"
     else
-      printf 'WhatsSIP %s is installed.\n' "$package_version"
+      run_as_root apt-get install -y -- "$package"
+    fi
+    printf 'WhatsSIP %s package installation completed.\n' "$package_version"
+    if run_as_root systemctl is-active --quiet whatssip.service; then
+      printf 'Health check: WhatsSIP service is running.\n'
+    else
+      printf 'Health check: WhatsSIP service is not running. Check sudo systemctl status whatssip.\n' >&2
     fi
     if [ -t 0 ]; then offer_fail2ban; offer_os_maintenance; fi
     printf '\n'

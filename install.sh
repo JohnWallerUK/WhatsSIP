@@ -108,10 +108,16 @@ configure_os_updates() {
     printf 'Install unattended-upgrades before configuring reboots.\n'
     return 0
   fi
-  printf '\nAutomatic reboots when required (04:00 local time). Active calls may be interrupted.\n'
-  printf '1) Enable\n2) Disable\n0) Keep existing settings\nChoose: '
+  current_reboot=$(apt-config shell VALUE Unattended-Upgrade::Automatic-Reboot | cut -d "'" -f 2)
+  current_time=$(apt-config shell VALUE Unattended-Upgrade::Automatic-Reboot-Time | cut -d "'" -f 2)
+  case "$current_reboot" in
+    true|yes|1) printf '\nAutomatic reboots: Enabled\nReboot time: %s\n' "${current_time:-now}"; reboot_value=false; action=Disable ;;
+    *) printf '\nAutomatic reboots: Disabled\n'; reboot_value=true; action=Enable ;;
+  esac
+  printf 'Automatic reboots may interrupt active calls.\n'
+  printf '1) %s automatic reboots\n0) Return to main menu\nChoose: ' "$action"
   IFS= read -r reboot_choice || return 0
-  case "$reboot_choice" in 1) reboot_value=true ;; 2) reboot_value=false ;; *) return 0 ;; esac
+  [ "$reboot_choice" = 1 ] || return 0
   printf 'Apply this reboot policy? [y/N] '
   IFS= read -r confirm || return 0
   case "$confirm" in y|Y|yes|YES) ;; *) return 0 ;; esac
@@ -130,7 +136,7 @@ configure_os_updates() {
     printf 'Could not save reboot policy.\n' >&2
     return 0
   fi
-  printf 'Effective reboot settings:\n'
+  printf 'Reboot policy saved. Effective settings:\n'
   apt-config dump | grep -E 'Unattended-Upgrade::Automatic-Reboot' || :
   printf 'Reboots depend on update reboot markers and system/container support.\n'
 }

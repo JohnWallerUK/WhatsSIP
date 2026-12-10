@@ -33,11 +33,15 @@ func TestDashboardFirstRunPassword(t *testing.T) {
 	}
 	passwords.beginSetup(code, codePath)
 	handler := (&pairing{}).dashboardHandler(passwords, nil, nil, nil, dashboardConnection{address: netip.MustParseAddr("192.168.0.10")})
-	for _, asset := range []string{"login-cartoon.webp", "login-christmas.webp"} {
+	for _, asset := range []string{"login-cartoon.webp", "login-christmas.webp", "whatssip-logo.svg", "whatssip-icon.svg"} {
 		image := httptest.NewRecorder()
 		handler.ServeHTTP(image, httptest.NewRequest(http.MethodGet, "/"+asset, nil))
 		wantImage, err := dashboardFiles.ReadFile("admin_assets/" + asset)
-		if err != nil || image.Code != http.StatusOK || image.Header().Get("Content-Type") != "image/webp" || !bytes.Equal(wantImage, image.Body.Bytes()) {
+		mime := "image/webp"
+		if strings.HasSuffix(asset, ".svg") {
+			mime = "image/svg+xml"
+		}
+		if err != nil || image.Code != http.StatusOK || image.Header().Get("Content-Type") != mime || !bytes.Equal(wantImage, image.Body.Bytes()) {
 			t.Fatalf("%s: embedded login artwork must be available before authentication", asset)
 		}
 	}

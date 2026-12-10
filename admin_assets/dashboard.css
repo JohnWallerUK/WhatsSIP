@@ -19,7 +19,7 @@ a { color: var(--accent); }
 .top { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: #141e1a; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 70px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; font-weight: 760; text-decoration: none; letter-spacing: -.03em; font-size: 1.2rem; }
-.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #11231a; font-size: 1.1rem; }
+.brand-image { display: block; width: auto; height: 34px; max-width: 100%; }
 nav { display: flex; gap: clamp(12px, 3vw, 28px); }
 nav a { color: var(--muted); font-size: .88rem; font-weight: 650; text-decoration: none; }
 nav a:hover { color: var(--accent); }
@@ -262,7 +262,7 @@ fieldset { border-radius: 9px; }
 }
 
 /* Keep the familiar black telephone icon, including throughout December. */
-.brand-mark { background: #92e9ba; color: #11231a; }
+
 .dashboard-page .intro-aside { text-align: right; }
 .dashboard-page .intro-aside .version { display: block; }
 .callers summary .summary-action { grid-column: -2 / -1; }
@@ -288,27 +288,15 @@ html.christmas { background: #f5f7f2; --accent: #176044; --muted: #53685d; }
 .christmas .login-side { background: #fffdfa; }
 
 
-/* Give the original WhatsSIP wordmark more presence on the login screen. */
-.login-layout .sign-in .brand {
-  gap: 18px;
-  font-size: clamp(2.75rem, 3.4vw, 4.2rem);
-  justify-content: center;
-}
-.login-layout .sign-in .brand-mark {
-  width: clamp(76px, 4.5vw, 112px);
-  height: clamp(76px, 4.5vw, 112px);
-  flex-shrink: 0;
-  border-radius: 24%;
-  font-size: clamp(2.5rem, 2.7vw, 3.7rem);
-}
+/* Use the same scalable original rotary telephone and wordmark everywhere. */
+.login-layout .sign-in .brand { justify-content: center; }
+.login-layout .sign-in .brand-image { width: min(100%, clamp(285px, 16.875vw, 420px)); height: auto; }
 @media (max-width: 720px) {
-  .login-layout .sign-in .brand { font-size: clamp(2rem, 7.7vw, 2.6rem); gap: 10px; justify-content: flex-start; }
-  .login-layout .sign-in .brand-mark { width: 62px; height: 62px; font-size: 2rem; border-radius: 16px; }
+  .login-layout .sign-in .brand { justify-content: center; }
+  .login-layout .sign-in .brand-image { width: min(100%, 232px); }
 }
-
 @media (min-width: 721px) and (max-width: 1050px) {
-  .login-layout .sign-in .brand { font-size: clamp(2rem, 3.6vw, 2.6rem); gap: 12px; }
-  .login-layout .sign-in .brand-mark { width: 64px; height: 64px; font-size: 2rem; }
+  .login-layout .sign-in .brand-image { width: min(100%, 240px); }
 }
 
 /* The dashboard is an overview; the sidebar opens one settings view at a time. */

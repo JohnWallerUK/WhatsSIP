@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WhatsSIP Admin</title>
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="icon" href="/whatssip-icon.svg" type="image/svg+xml">
   {{if not (or .PasswordChanged .NextAddress)}}<script src="/dashboard.js" defer></script>{{end}}
 </head>
 <body{{if not (or .PasswordChanged .NextAddress)}} class="dashboard-page"{{end}}>
   <header class="top"><div class="wrapper bar">
-    <a class="brand" href="/" aria-label="WhatsSIP home"><span class="brand-mark" aria-hidden="true">☎</span>WhatsSIP</a>
+    <a class="brand" href="/" aria-label="WhatsSIP home"><img class="brand-image" src="/whatssip-logo.svg" alt="WhatsSIP" width="420" height="112"></a>
     <nav aria-label="Session actions">{{if and .CanRestart (not .PasswordChanged)}}<form id="restart-form" action="/restart" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Restart WhatsSIP</button></form>{{end}}{{if not .PasswordChanged}}<form action="/logout" method="post"><input type="hidden" name="token" value="{{.FormToken}}"><button class="logout">Log out</button></form>{{end}}</nav>
   </div></header>
   {{if not (or .PasswordChanged .NextAddress)}}

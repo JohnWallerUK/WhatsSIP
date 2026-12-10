@@ -1,0 +1,35 @@
+# WhatsSIP quality and security test plan
+
+Status: requirements, not evidence of passing tests. Audit existing coverage first; reuse existing tests and add missing coverage. Do not weaken assertions to obtain a pass.
+
+## Mandatory preview and stable release gates
+
+- [ ] Security: dependency freshness and vulnerability audit; SBOM; secret and credential leakage checks (including logs); authentication bypass, MFA, session expiry/logout, CSRF, malformed input and web security tests; antivirus and signed package provenance.
+- [ ] Privacy: observe outbound network connections in controlled tests, document expected destinations, flag unexpected telemetry; never expose credentials or real user data.
+- [ ] Installation: fresh install, upgrade from supported older versions, interrupted upgrade recovery, insufficient disk space, full uninstall and uninstall retaining settings; verify services, files and firewall cleanup.
+- [ ] Backup: encrypted backup and restore, MFA enabled/disabled, cross-platform migration, database integrity and permissions; verify settings and accounts survive upgrades.
+- [ ] Release isolation: stable updater never installs previews; authenticated /upgrade with confirmation, fixed trusted source, checksum and provenance verification; explicit owner approval before stable promotion; verify artifact identity and safe rollback compatibility.
+- [ ] Network: host IP changes, firewall installed or enabled after installation, multiple approved SIP peers, reject unauthorized peers, network loss/recovery, VPN dashboard access, reverse proxy compatibility, port changes (80/443/custom), HTTPS-only and direct-origin security.
+- [ ] Calls: incoming/outgoing signaling, two-way audio with fixtures, multiple account isolation, shared line on/off, DND schedules and important caller exceptions, block/allow lists, reconnect, defer upgrades while calls are active or ringing.
+- [ ] Reliability: Go race detector where supported, database integrity, crash recovery, bounded log/temp storage, browser smoke tests (Firefox/Chromium/mobile viewport), broken documentation and dashboard links.
+- [ ] Platform matrix: AMD64/ARM64 Debian, Raspberry Pi OS, Proxmox LXC, Windows, macOS and Umbrel as applicable to supported installers. Clearly distinguish actual platform tests from simulations.
+
+## Nightly and extended checks
+
+- [ ] Extended fuzz testing, deeper web security scanning in isolated test environments, dependency update checks.
+- [ ] 24-hour endurance testing, memory leak and CPU usage monitoring, disk growth and repeated reconnection.
+- [ ] Expanded browser and platform compatibility matrix.
+
+## Physical/manual validation
+
+- [ ] Real incoming/outgoing WhatsApp calls, two-way audio and FRITZ!Box/physical SIP handset compatibility.
+- [ ] Real platform checks where CI cannot reproduce hardware or host behavior.
+- [ ] Record version, date, environment and outcome; never report a simulation as real hardware validation.
+
+## Public quality report
+
+Generate a dated report tied to commit, release and workflow run. Include each test category, actual pass/fail/skipped/not-run status, artifact provenance and links to evidence. Never publish secrets, personal data or fabricated results. Essential failures block publication. Explicitly document unsupported or manual-only checks and require owner approval for stable promotion. Nightly checks should report regressions and block subsequent releases when applicable until resolved.
+
+## Implementation notes
+
+Audit existing workflows and tests before adding new ones. Use synthetic credentials and isolated fixtures; do not contact real WhatsApp accounts or production systems in CI. Keep preview work off main until approved. Implement and validate release gates rather than treating this checklist as executable coverage.

@@ -219,10 +219,10 @@ case "${1:-}" in
       command -v curl >/dev/null || { printf 'Install curl or provide a local Debian package.\n' >&2; exit 1; }
       download_dir=$(mktemp -d)
       package="$download_dir/WhatsSIP.deb"
-      releases=https://github.com/JohnWallerUK/WhatsSIP/releases
+      releases=https://github.com/WhatsSIP/WhatsSIP/releases
       latest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest")
       case "$latest" in
-        https://github.com/JohnWallerUK/WhatsSIP/releases/tag/*|https://github.com/WhatsSIP/WhatsSIP/releases/tag/*)
+        https://github.com/WhatsSIP/WhatsSIP/releases/tag/*)
           releases=${latest%/tag/*}
           tag=${latest#"$releases/tag/"}
           ;;

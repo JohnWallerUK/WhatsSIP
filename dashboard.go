@@ -137,7 +137,7 @@ func dashboardSection(path, dndID string) string {
 	switch path {
 	case "/callers", "/blocked-callers", "/call-policy":
 		return "callers"
-	case "/pair", "/pair/cancel", "/accounts", "/account-sip", "/account-recovery", "/unpair", "/account-callers":
+	case "/pair", "/pair/cancel", "/accounts", "/account-sip", "/account-recovery", "/unpair", "/account-callers", "/account-name":
 		return "pairing"
 	case "/dnd":
 		if dndID != "" && dndID != "all" {

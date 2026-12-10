@@ -40,14 +40,14 @@
     </section>
     {{if .Message}}
     {{if and .AvailableUpdate .CanScheduleUpdates}}
-    <div class="notice update-notice {{if .Failed}}error{{end}}"><p role="status">{{.Message}}</p>
+    <div class="notice update-notice {{if .Failed}}error{{end}}" data-notice-view="{{.InitialView}}"><p role="status">{{.Message}}</p>
       <form action="/updates/install" method="post">
         <input type="hidden" name="token" value="{{.FormToken}}">
         <input type="hidden" name="version" value="{{.AvailableUpdate}}">
         <button>Upgrade now</button>
       </form>
     </div>
-    {{else}}<p class="notice {{if .Failed}}error{{end}}" role="status">{{.Message}}</p>{{end}}
+    {{else}}<p class="notice {{if .Failed}}error{{end}}" role="status" data-notice-view="{{.InitialView}}">{{.Message}}</p>{{end}}
     {{end}}
     <div id="dashboard-overview" data-dashboard-view="overview" data-title="WhatsSIP dashboard" data-description="Everything you need to manage your WhatsApp calls.">
       <div class="status-grid" aria-live="polite">

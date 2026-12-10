@@ -184,6 +184,13 @@ function showDashboardView(hash, scroll = false) {
   if (!page) return;
   // The original form controls remain mounted, including any unsaved changes.
   for (const entry of pages.values()) entry.hidden = entry !== page;
+  // Form feedback belongs to the page that produced it, not every sidebar view.
+  // Nested account anchors resolve to their containing settings page.
+  for (const notice of document.querySelectorAll("[data-notice-view]")) {
+    const origin = dashboardTarget("#" + notice.dataset.noticeView)?.page ||
+      pages.get(notice.dataset.noticeView) || pages.get("overview");
+    notice.hidden = origin !== page;
+  }
   if (page instanceof HTMLDetailsElement) page.open = true;
   const target = found?.target;
   for (let element = target; element && element !== page; element = element.parentElement) {

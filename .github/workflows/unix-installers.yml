@@ -599,7 +599,10 @@ jobs:
           spec = importlib.util.spec_from_file_location("updater", "/usr/lib/whatssip/auto-update.py")
           updater = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(updater)
-          updater.apply(Path("/tmp/whatssip-package/WhatsSIP.deb"), Path("/tmp/whatssip-previous.deb"))
+          # Hold the same lock as main() so the timer cannot recover this transaction mid-test.
+          with (updater.ROOT / "update.lock").open("a") as lock:
+              updater.fcntl.flock(lock, updater.fcntl.LOCK_EX)
+              updater.apply(Path("/tmp/whatssip-package/WhatsSIP.deb"), Path("/tmp/whatssip-previous.deb"))
           PY
           test "$(dpkg-query -W -f='${Version}' whatssip)" = "$(dpkg-deb -f "$package" Version)"
           test "$(sudo sha256sum /var/lib/whatssip/secrets/session-key)" = "$before"

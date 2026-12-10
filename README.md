@@ -87,7 +87,7 @@ For non-Debian Linux distributions, see the [Docker Compose setup](#manual-docke
 
 ## Platform status
 
-| Platform | Personal prototype |
+| Platform | WhatsSIP support |
 | --- | --- |
 | Debian Linux (amd64 and arm64) | Native packages. CI covers installation, Dashboard startup, encrypted backup and restore, firewall setup, and uninstall. Raspberry Pi hardware testing is pending. |
 
@@ -99,7 +99,7 @@ WhatsSIP forwards call audio and caller ID to the SIP device you configure. Use 
 
 ## License
 
-Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICENSE). Its dependencies retain their own licenses. The Personal build includes the GPL-3.0 dependency `github.com/polymorfa/libsignal-protocol-go`.
+Copyright © 2026 Waller.UK. WhatsSIP is licensed under [GNU GPL version 3](LICENSE). Its dependencies retain their own licenses. WhatsSIP includes the GPL-3.0 dependency `github.com/polymorfa/libsignal-protocol-go`.
 
 ## Features
 

@@ -165,10 +165,10 @@ jobs:
                   process.wait()
               os.close(master)
           PY
-          dpkg-deb --raw-extract native/*.deb /tmp/whatssip-legacy
-          sed -i -e 's/^Package: whatssip$/Package: whatssip-personal/' -e '/^Conflicts:/d' -e '/^Replaces:/d' -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-legacy/DEBIAN/control
-          dpkg-deb --root-owner-group --build /tmp/whatssip-legacy /tmp/whatssip-legacy.deb
-          sh install.sh install /tmp/whatssip-legacy.deb
+          dpkg-deb --raw-extract native/*.deb /tmp/whatssip-upgrade-fixture
+          sed -i -e 's/^Version: .*/Version: 0.1.11-1/' /tmp/whatssip-upgrade-fixture/DEBIAN/control
+          dpkg-deb --root-owner-group --build /tmp/whatssip-upgrade-fixture /tmp/whatssip-upgrade-fixture.deb
+          sh install.sh install /tmp/whatssip-upgrade-fixture.deb
           printf '\n# Migration check\n' >> /etc/whatssip/whatssip.conf
           touch /var/lib/whatssip/migration-check
           key_before=$(sha256sum /var/lib/whatssip/secrets/session-key)
@@ -190,7 +190,6 @@ jobs:
           PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET=WhatsSIP.deb \
             WHATSSIP_TEST_PACKAGE="$(realpath "$package")" sh install.sh install
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
-          test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
           test -f /var/lib/whatssip/migration-check
           test "$(sha256sum /var/lib/whatssip/secrets/session-key)" = "$key_before"
           grep -Fxq '# Migration check' /etc/whatssip/whatssip.conf

@@ -23,6 +23,13 @@ Status: requirements, not evidence of passing tests. Audit existing coverage fir
 - [ ] Validate ELF architecture and runtime selection on AMD64 and ARM64. Investigate redundant architecture payloads and package size; preserve universal installer compatibility unless an approved alternative passes installation, update and rollback tests.
 - [ ] Record actual artifact inventory, architecture, size, scan results and pass/fail status in the public quality report. Block preview and stable publication on mandatory cleanliness failures.
 
+## Optional OS maintenance installer checks
+
+- [ ] Test opt-in and default refusal on Debian, Raspberry Pi OS, Ubuntu, Mint and Zorin; verify distribution security origins, APT timers and effective cleanup settings.
+- [ ] Preserve existing policies including disabled policies, detect appliance hosts (Umbrel and Proxmox), skip kernel cleanup in LXC, and never change policies during noninteractive installation.
+- [ ] Test repeated installation, partial failure recovery, package manager conflicts, unattended-upgrades dry run, safe dependency cleanup, no automatic reboot and uninstall preserving OS maintenance.
+- [ ] Check whether OS upgrades can restart WhatsSIP or interrupt active calls; document limitations and validate any coordination before claiming call protection.
+
 ## Nightly and extended checks
 
 - [ ] Extended fuzz testing, deeper web security scanning in isolated test environments, dependency update checks.

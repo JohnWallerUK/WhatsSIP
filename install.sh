@@ -242,7 +242,7 @@ case "${1:-}" in
     fi
     package=$(realpath -- "$package")
     case "$(dpkg-deb -f "$package" Package)" in
-      whatssip|whatssip-personal) ;;
+      whatssip) ;;
       *)
         printf 'Expected a WhatsSIP Debian package.\n' >&2
         exit 1
@@ -318,7 +318,7 @@ case "${1:-}" in
         ;;
       *) usage ;;
     esac
-    for package in whatssip whatssip-personal; do
+    for package in whatssip; do
       status=$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)
       case "$status:$operation" in
         installed:*|unpacked:*|half-installed:*|half-configured:*|config-files:purge)

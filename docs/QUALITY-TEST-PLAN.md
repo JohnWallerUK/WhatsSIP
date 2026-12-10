@@ -14,6 +14,15 @@ Status: requirements, not evidence of passing tests. Audit existing coverage fir
 - [ ] Reliability: Go race detector where supported, database integrity, crash recovery, bounded log/temp storage, browser smoke tests (Firefox/Chromium/mobile viewport), broken documentation and dashboard links.
 - [ ] Platform matrix: AMD64/ARM64 Debian, Raspberry Pi OS, Proxmox LXC, Windows, macOS and Umbrel as applicable to supported installers. Clearly distinguish actual platform tests from simulations.
 
+## Debian package cleanliness (mandatory release gate)
+
+- [ ] Inspect the actual final published-candidate .deb for each supported architecture (including universal packages). Compare payload and control archives against an explicit reviewed allowlist; fail on unexpected files, unsafe permissions, symlinks or paths.
+- [ ] Reject bundled SIP monitoring and test utilities (sngrep, tcpdump, tshark, Wireshark, SIPp), packet captures, test fixtures, temporary scripts, debug dumps, development files, embedded test credentials and private keys. Inspect binary content and embedded assets as well as filenames; distinguish legitimate runtime diagnostics from test-only instrumentation.
+- [ ] Inspect maintainer scripts, dependencies and installer behavior; verify no test-only packages or tools are installed indirectly. On a clean test host compare installed packages, services and files before and after installation; check dpkg integrity, accounting for intentional configuration changes.
+- [ ] Audit compiled executables and bundled libraries for vulnerabilities, malware, unexpected embedded secrets and build provenance. Verify checksums and attestations against the exact release artifact; do not claim absolute security from scans.
+- [ ] Validate ELF architecture and runtime selection on AMD64 and ARM64. Investigate redundant architecture payloads and package size; preserve universal installer compatibility unless an approved alternative passes installation, update and rollback tests.
+- [ ] Record actual artifact inventory, architecture, size, scan results and pass/fail status in the public quality report. Block preview and stable publication on mandatory cleanliness failures.
+
 ## Nightly and extended checks
 
 - [ ] Extended fuzz testing, deeper web security scanning in isolated test environments, dependency update checks.

@@ -66,7 +66,7 @@
           <a class="overview-row overview-dnd" href="#dnd-all"><div class="overview-row-details"><strong>Do Not Disturb</strong><p class="detail">Manage quiet hours for your accounts.</p></div><span id="overview-dnd-state" class="overview-badge" data-state="{{.DNDOverview}}">{{.DNDOverview}}</span><span aria-hidden="true">›</span></a>
         </section>
       </div>
-      <section class="panel overview-panel overview-quick"><div class="section-head"><div><h2>What would you like to do?</h2><p class="detail">Go straight to the settings you need.</p></div><a class="setup-guide-link" href="https://github.com/JohnWallerUK/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">SIP device setup guide ↗</a></div><div class="overview-quick-grid">
+      <section class="panel overview-panel overview-quick"><div class="section-head"><div><h2>What would you like to do?</h2><p class="detail">Go straight to the settings you need.</p></div><a class="setup-guide-link" href="https://github.com/WhatsSIP/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">SIP device setup guide ↗</a></div><div class="overview-quick-grid">
         <a href="#add-caller"><span aria-hidden="true" class="quick-icon">＋</span><span><strong>Add a caller</strong><small>Allow someone to ring</small></span><b aria-hidden="true">›</b></a>
         <a href="#pairing"><span aria-hidden="true" class="quick-icon">◉</span><span><strong>Link WhatsApp</strong><small>Manage your accounts</small></span><b aria-hidden="true">›</b></a>
         {{if .SIPAddress}}<a href="#sip-setup"><span aria-hidden="true" class="quick-icon">☎</span><span><strong>Set up a SIP phone</strong><small>Connect a phone or PBX</small></span><b aria-hidden="true">›</b></a>{{end}}
@@ -310,7 +310,7 @@
       {{if not .ManagedSIPDevices}}<p class="detail">SIP device IPs are managed by your host or Docker configuration. The list above reflects the currently approved addresses.</p>{{end}}
       <h2 class="add">Set up a SIP device</h2>
 
-      <p class="detail"><a href="https://github.com/JohnWallerUK/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">Open the SIP device setup guide ↗ (Yealink, FRITZ!Box, Zoiper and more)</a></p>
+      <p class="detail"><a href="https://github.com/WhatsSIP/WhatsSIP/blob/main/docs/SETUP.md#6-configure-a-desk-phone-or-softphone" target="_blank" rel="noopener noreferrer">Open the SIP device setup guide ↗ (Yealink, FRITZ!Box, Zoiper and more)</a></p>
       {{if .ManagedSIPDevices}}
         {{if .SIPLocalOnly}}<p class="detail">SIP currently accepts registrations on this server only. To connect a phone or PBX over the network, enter the device’s IP address below and save. Use the loopback address for a softphone running on this server.</p>
         {{else}}<p class="detail">This installation accepts SIP registrations from {{.SIPPeer}}. To use a device at another address, enter its IP below. WhatsSIP updates the listening address and firewall rules.</p>{{end}}

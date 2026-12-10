@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"html/template"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +101,27 @@ func TestLoginVersionShownAboveCopyright(t *testing.T) {
 		text := buf.String()
 		if strings.Count(text, "WhatsSIP v0.1.58") != 1 || !strings.Contains(text, `<span>WhatsSIP v0.1.58</span><span>© Waller.UK</span>`) {
 			t.Fatal("login version was missing or duplicated")
+		}
+	}
+}
+
+func TestSeasonalSloganIsEmbeddedInArtwork(t *testing.T) {
+	for _, christmas := range []bool{true, false} {
+		tmpl, err := template.New("signin.html").Funcs(template.FuncMap{"christmasTheme": func() bool { return christmas }}).ParseFS(dashboardFiles, "admin_assets/signin.html")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, dashboardView{Version: "0.1.59"}); err != nil {
+			t.Fatal(err)
+		}
+		filename := "/login-cartoon.webp"
+		if christmas {
+			filename = "/login-christmas.webp"
+		}
+		html := buf.String()
+		if !strings.Contains(html, `src="`+filename+`"`) || strings.Contains(html, `class="shout"`) || !strings.Contains(html, "Whatsssssssipppp?") {
+			t.Fatalf("artwork %s should contain its own accessible slogan without a duplicate overlay", filename)
 		}
 	}
 }

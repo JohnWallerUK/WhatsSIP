@@ -222,9 +222,7 @@ fieldset { border-radius: 9px; }
 /* Full-bleed cartoon on desktop, responsive stacked form on small screens. */
 .login-layout { display: grid; grid-template-columns: 65% 35%; grid-template-rows: none; width: 100%; padding: 0; min-height: 100dvh; background: #fffdf8; }
 .login-art { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; }
-.login-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.login-art .shout { position: absolute; top: 6%; left: 5%; max-width: 90%; margin: 0; padding: 15px 23px; border: 4px solid #292c21; border-radius: 36px; color: #20342d; background: #fffdf4; box-shadow: 7px 8px 0 #292c21; font-size: clamp(1.4rem, 3.2vw, 2.8rem); font-weight: 900; letter-spacing: -.04em; transform: rotate(-6deg); white-space: normal; }
-.login-art .shout::after { content: ""; position: absolute; bottom: -18px; left: 48px; width: 24px; height: 24px; background: #fffdf4; border-bottom: 4px solid #292c21; border-right: 4px solid #292c21; transform: rotate(45deg); }
+.login-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 .login-side { padding: 48px clamp(24px, 3.3vw, 48px) 25px; display: flex; min-width: 0; flex-direction: column; min-height: 100dvh; }
 .login-layout .sign-in { display: flex; flex-direction: column; border: 0; box-shadow: none; background: transparent; max-width: 460px; padding: 0; margin: auto; min-height: min(80vh, 640px); justify-content: center; position: relative; }
 .login-layout .sign-in .brand { position: static; margin-bottom: auto; padding-bottom: 36px; }
@@ -284,8 +282,6 @@ html.christmas { background: #f5f7f2; --accent: #176044; --muted: #53685d; }
 .christmas button:not(.logout):not(.danger):not(:disabled), .christmas .button:not(.danger):not(.logout) { background: #176044; }
 .christmas button:not(.logout):not(.danger):not(:disabled):hover, .christmas .button:not(.danger):not(.logout):hover { background: #104531; }
 .christmas .login-side { background: #fffdfa; }
-.christmas .login-art .shout { border-color: #82252a; box-shadow: 7px 8px 0 #82252a; }
-.christmas .login-art .shout::after { border-color: #82252a; }
 
 
 /* Give the original WhatsSIP wordmark more presence on the login screen. */

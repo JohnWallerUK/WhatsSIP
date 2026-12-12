@@ -16,8 +16,10 @@ sudo apt install -y curl ca-certificates
 If you are logged in as root, omit `sudo`. Download and run the setup script.
 
 ```sh
-curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+curl -fsSLo install.sh https://install.whatssip.net && sh ./install.sh
 ```
+
+Manual packages and verification files are available at [download.whatssip.net](https://download.whatssip.net). The public project is at [github.whatssip.net](https://github.whatssip.net).
 
 Select **Install or upgrade**. The same option upgrades an existing installation.
 

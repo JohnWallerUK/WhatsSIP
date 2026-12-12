@@ -6,5 +6,5 @@
 - Preserve credentials, MFA, linked sessions, ports and firewall configuration on upgrades. Never expose secrets or private signing keys.
 - Verify signed packages, compatibility, rollback and offline dependency availability before installation. Do not install arbitrary uploaded packages as root.
 - Test installation, upgrade, removal, backup/restore, firewall and security on both architectures. Distinguish CI tests from physical hardware tests. Do not claim tests passed without evidence.
-- Read ROADMAP.md and DEVELOPMENT.md before work; update progress and blockers after each task. Use a development branch for implementation and do not publish untested releases.
+- Consult authorized internal development notes when available; record progress and blockers privately. Use a development branch for implementation and do not publish untested releases.
 - Keep confidential plans and private development out of this public repository.

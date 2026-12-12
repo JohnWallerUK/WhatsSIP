@@ -148,15 +148,15 @@ jobs:
               for entry in entries:
                   assert entry in output, output
               assert b"5) Automatic updates" not in output, output
-          menu = (b"1) Install or upgrade", b"2) Back up", b"3) Restore a backup", b"4) Uninstall", b"0) Exit")
+          menu = (b"1) Install, upgrade or repair", b"2) Back up", b"3) Restore a backup", b"4) Uninstall", b"0) Exit")
           try:
-              wait_prompt(b"WhatsSIP Setup", menu)
+              wait_prompt(b"WhatsSIP", menu)
               os.write(master, b"\n")
-              wait_prompt(b"WhatsSIP Setup", menu)
+              wait_prompt(b"WhatsSIP", menu)
               os.write(master, b"4\n")
               wait_prompt(b"Uninstall WhatsSIP", (b"1) Keep settings and data", b"0) Back"))
               os.write(master, b"0\n")
-              wait_prompt(b"WhatsSIP Setup", menu)
+              wait_prompt(b"WhatsSIP", menu)
               os.write(master, b"0\n")
               assert process.wait(timeout=10) == 0
           finally:
@@ -622,11 +622,13 @@ jobs:
           lassign $argv setup package
           spawn sh $setup install $package
           expect {
+              -exact "Repair by reinstalling?" { send -- "y\r"; exp_continue }
               -exact "Enable this protection for direct Dashboard connections?" { send -- "y\r" }
               timeout { exit 1 }
               eof { exit 1 }
           }
           expect {
+              -exact "Enable automatic OS security updates and APT cleanup?" { send -- "n\r"; exp_continue }
               eof { exit [lindex [wait] 3] }
               timeout { exit 1 }
           }
@@ -796,6 +798,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "$(cat package/WhatsSIP.deb.sha256)  package/WhatsSIP.deb" | sha256sum -c -
+          bash installers/appliance/test-firstboot.sh
           sudo apt-get update
           sudo apt-get install -y imagemagick librsvg2-bin xorriso cpio cloud-guest-utils parted
           bash installers/appliance/test-build.sh ${{ matrix.format }}

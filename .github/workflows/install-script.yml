@@ -22,8 +22,8 @@ jobs:
           set -euo pipefail
           sh -n install.sh
           printf '0\n' | script -qec 'sh install.sh' /dev/null > menu.txt
-          grep -F 'Welcome to WhatsSIP Setup' menu.txt
-          grep -F '1) Install or upgrade' menu.txt
+          grep -F 'Welcome to WhatsSIP' menu.txt
+          grep -F '1) Install, upgrade or repair' menu.txt
           grep -F '0) Exit' menu.txt
       - name: Scan the setup script
         run: |

@@ -59,7 +59,7 @@ def package_field(package, field):
     return run("dpkg-deb", "--field", str(package), field, capture=True).strip()
 
 
-def download_package(release, destination):
+def download_package(release, destination, verifier=None):
     tag = release["tag_name"]
     if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
         return False
@@ -73,22 +73,85 @@ def download_package(release, destination):
     download(f"{url}/{BUNDLE}", MAX_METADATA, bundle)
     if VERIFIER_ARCH is None:
         raise RuntimeError("The update verifier is unavailable on this architecture.")
-    verifier = f"/usr/lib/whatssip/{VERIFIER_ARCH}/gh"
+    verify_signature(destination, bundle, verifier)
+    if (package_field(destination, "Package") != "whatssip"
+            or package_field(destination, "Architecture") != "all"
+            or package_field(destination, "Version") != tag.removeprefix("v")):
+        raise RuntimeError("The verified Debian package does not match the release.")
+    return True
+
+
+def verify_signature(destination, bundle, verifier=None, offline=False):
+    verifier = verifier or f"/usr/lib/whatssip/{VERIFIER_ARCH}/gh"
+    options = ["--custom-trusted-root", "/usr/lib/whatssip/trusted-root.jsonl"] if offline else []
     for signer in RELEASE_SIGNERS:
         try:
             run(verifier, "attestation", "verify", str(destination), "--repo", signer,
                 "--bundle", str(bundle),
                 "--cert-identity", f"https://github.com/{signer}/{WORKFLOW_PATH}@{SOURCE_REF}",
-                "--source-ref", SOURCE_REF, "--deny-self-hosted-runners")
+                "--source-ref", SOURCE_REF, "--deny-self-hosted-runners", *options)
         except subprocess.CalledProcessError:
             if signer == RELEASE_SIGNERS[-1]:
                 raise
         else:
             break
-    if (package_field(destination, "Package") != "whatssip"
-            or package_field(destination, "Architecture") != "all"
-            or package_field(destination, "Version") != tag.removeprefix("v")):
-        raise RuntimeError("The verified Debian package does not match the release.")
+def check_dependencies(package):
+    plan = run("apt-get", "-s", "--no-download", "--no-remove", "install", str(package), capture=True)
+    changes = [line.split()[1] for line in plan.splitlines() if line.startswith(("Inst ", "Remv "))]
+    if changes != ["whatssip"]:
+        raise RuntimeError("Offline dependencies unavailable or unexpected package changes")
+
+
+def checked_copy(directory, name, target, limit):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != pwd.getpwnam("whatssip").pw_uid
+                or not 0 < info.st_size <= limit):
+            raise ValueError("Invalid local update input")
+        data = source.read(limit + 1)
+        if len(data) != info.st_size:
+            raise ValueError("Local update input changed")
+        target.write_bytes(data)
+
+
+def local_update():
+    upload = SCHEDULE.parent / "local-update"
+    if not upload.exists():
+        return False
+    with update_call_lock() as idle:
+        if not idle:
+            print("Local update deferred during an active call")
+            return True
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        stage = Path(tmp)
+        source = os.open(upload, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+        try:
+            for name in ("candidate.deb", "previous.deb"):
+                package = stage / name
+                bundle = stage / (name + ".sigstore.json")
+                checked_copy(source, name, package, MAX_PACKAGE)
+                checked_copy(source, bundle.name, bundle, MAX_METADATA)
+                verify_signature(package, bundle, offline=True)
+                if (package_field(package, "Package") != "whatssip"
+                        or package_field(package, "Architecture") != "all"
+                        or not TAG.fullmatch("v" + package_field(package, "Version"))):
+                    raise RuntimeError("Incompatible offline update")
+            current = run("dpkg-query", "-W", "-f=${Version}", "whatssip", capture=True).strip()
+            candidate, previous = stage / "candidate.deb", stage / "previous.deb"
+            if (package_field(previous, "Version") != current
+                    or run("dpkg", "--print-architecture", capture=True).strip() not in ("amd64", "arm64")):
+                raise RuntimeError("No matching rollback or unsupported host")
+            run("dpkg", "--compare-versions", package_field(candidate, "Version"), "gt", current)
+            check_dependencies(candidate)
+            dashboard_ready()
+            with update_call_lock() as idle:
+                if not idle:
+                    return True
+                apply(candidate, previous)
+        finally:
+            os.close(source)
+        shutil.rmtree(upload)
     return True
 
 
@@ -109,7 +172,7 @@ def dashboard_ready():
             mode = status["adminMode"]
             if mode in ("https", "https-mtls"):
                 conn = http.client.HTTPSConnection("127.0.0.1", port, timeout=2,
-                                                   context=ssl._create_unverified_context())
+                                                   context=ssl.create_default_context(cafile="/var/lib/whatssip/tls/server.crt"))
             else:
                 conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
             try:
@@ -287,6 +350,15 @@ def main():
                     print("WhatsSIP update recovery deferred while a call is active.")
                     return
                 rollback()
+
+        try:
+            if local_update():
+                return
+        except Exception:
+            upload = SCHEDULE.parent / "local-update"
+            if upload.is_dir() and not upload.is_symlink():
+                shutil.rmtree(upload)
+            raise
 
         manual_pending = ROOT / "manual-deferred.json"
         manual_requested = MANUAL_UPDATE.exists() or manual_pending.exists()

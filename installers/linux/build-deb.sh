@@ -27,7 +27,7 @@ go build -buildvcs=false -tags libsqlite3 -mod=readonly -trimpath -ldflags="-s -
 chmod 0755 "$stage/usr/lib/whatssip/whatssip"
 install -m 0644 "$SQLCIPHER_PREFIX/lib/libsqlite3.so.0" "$stage/usr/lib/whatssip/libsqlite3.so.0"
 ln -s libsqlite3.so.0 "$stage/usr/lib/whatssip/libsqlite3.so"
-install -m 0755 installers/linux/firewall.py installers/linux/auto-update.py "$stage/usr/lib/whatssip/"
+install -m 0755 installers/linux/open-dashboard installers/linux/firewall.py installers/linux/auto-update.py "$stage/usr/lib/whatssip/"
 install -m 0644 installers/linux/whatssip.service installers/linux/whatssip-update.service installers/linux/whatssip-update.timer "$stage/lib/systemd/system/"
 install -m 0644 installers/linux/whatssip.conf "$stage/etc/whatssip/"
 install -Dm0644 installers/linux/whatssip-dashboard.conf "$stage/etc/fail2ban/filter.d/whatssip-dashboard.conf"
@@ -53,6 +53,10 @@ curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 90 \
 printf '%s  %s\n' "$gh_sha256" "$gh_archive" | sha256sum -c -
 tar -xzf "$gh_archive" -C "$stage" "$gh_directory/bin/gh" "$gh_directory/LICENSE"
 install -Dm0755 "$stage/$gh_directory/bin/gh" "$stage/usr/lib/whatssip/$arch/gh"
+"$stage/usr/lib/whatssip/$arch/gh" attestation trusted-root > "$stage/usr/lib/whatssip/trusted-root.jsonl"
+test -s "$stage/usr/lib/whatssip/trusted-root.jsonl"
+chmod 0644 "$stage/usr/lib/whatssip/trusted-root.jsonl"
+install -m0644 admin_assets/whatssip-logo.svg "$stage/usr/lib/whatssip/logo.svg"
 install -m 0644 "$stage/$gh_directory/LICENSE" "$notices/github-cli-mit"
 rm -rf -- "$gh_archive" "$stage/$gh_directory"
 

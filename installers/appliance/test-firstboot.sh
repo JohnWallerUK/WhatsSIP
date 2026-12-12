@@ -14,6 +14,7 @@ MOCK
 chmod +x /mock/mock
 for cmd in ssh-keygen dpkg-query dpkg systemctl; do ln -s mock "/mock/$cmd"; done
 reject() {
+    if sh /test/whatssip-appliance-access.sh; then exit 1; fi
     if sh "$setup"; then exit 1; fi
     if sh /test/whatssip-appliance-login.sh; then exit 1; fi
     test ! -e /etc/ssh/sshd_config.d/00-whatssip.conf
@@ -34,6 +35,7 @@ ln -s /original "$marker"
 reject
 mv -Tf /original "$marker"
 for status in unpacked half-configured installed; do
+    sh /test/whatssip-appliance-access.sh
     STATUS=$status sh "$setup"
     grep -qx 'ssh-keygen -A' /calls
     grep -qx 'systemctl is-active --quiet whatssip.service' /calls
@@ -42,6 +44,8 @@ for status in unpacked half-configured installed; do
     else
         grep -qx 'dpkg --configure whatssip' /calls
     fi
+    test -f /var/lib/whatssip-appliance/configured
+    rm /var/lib/whatssip-appliance/configured
     rm /calls
 done
 if STATUS=not-installed sh "$setup"; then exit 1; fi

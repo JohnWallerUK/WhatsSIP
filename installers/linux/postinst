@@ -4,6 +4,22 @@ set -eu
 if [ "$1" = configure ]; then
   umask 077
   data=/var/lib/whatssip
+  marker=/etc/whatssip-appliance
+  if [ ! -L "$marker" ] && [ -f "$marker" ] &&
+     [ "$(stat -c '%u:%a' "$marker")" = 0:644 ] &&
+     [ "$(cat "$marker")" = whatssip-appliance-v1 ]; then
+    # Retire only the old image-owned setup-code hook.
+    hook=/etc/systemd/system/whatssip.service.d/setup.conf
+    if [ -f "$hook" ] && printf '%s\n' '[Service]' 'ExecStartPre=/usr/local/lib/whatssip-appliance-code' | cmp -s - "$hook"; then
+      rm -f "$hook" /usr/local/lib/whatssip-appliance-code
+    fi
+    artwork=/usr/share/whatssip-appliance
+    if ! cmp -s /usr/lib/whatssip/logo.svg "$artwork/logo.svg"; then
+      if [ -x /usr/local/sbin/whatssip-refresh-logo ]; then
+        /usr/local/sbin/whatssip-refresh-logo /usr/lib/whatssip/logo.svg
+      fi
+    fi
+  fi
   if ! getent passwd whatssip >/dev/null; then
     install -d -m 0700 "$data"
     adduser --system --group --home "$data" --no-create-home whatssip
@@ -79,8 +95,5 @@ if [ "$1" = configure ]; then
       journalctl --no-pager -u whatssip.service -n 30 >&2 || true
       exit 1
     fi
-  fi
-  if [ -s "/secrets/admin-setup-code" ]; then
-    printf '%s\n' 'Open the WhatsSIP Dashboard to create your admin password.'
   fi
 fi

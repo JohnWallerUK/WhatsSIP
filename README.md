@@ -20,6 +20,10 @@ Follow the [step-by-step WhatsSIP setup guide](docs/SETUP.md) to install, pair W
 
 ## Downloads
 
+[Dedicated appliance images, installation and networking instructions](installers/appliance/README.md)
+
+> **Pi IMG only** — SSH login `administrator`, temporary password `WhatsSIP-Setup!`. Run `ssh administrator@DEVICE-IP`, re-enter the current password and choose a new password immediately when prompted. Use `passwd` for later changes. Anyone with access could use these public credentials. First boot uses DHCP and automatically installs verified stable software without a login. **Set a router DHCP reservation or static IP afterwards** so your SIP devices can reliably locate the server. The ISO prompts for your own password.
+
 Install or upgrade on a Debian PC (`amd64`) or a Raspberry Pi running 64-bit Raspberry Pi OS (`arm64`).
 
 On a fresh or minimal Debian installation (including Proxmox LXC), install the download prerequisites first if they are missing:
@@ -69,7 +73,7 @@ Use **Software updates → Check for updates** in the Dashboard to compare the i
 
 Run the setup command in [Downloads](#downloads). The menu lets you install or upgrade, back up, restore, or uninstall WhatsSIP.
 
-Quick setup removes its downloaded `install.sh` when it exits. For the individual commands below, download the script again and pass the desired command directly to keep the copy.
+Quick setup verifies the release attestation before installing and cleans its own staging directory. It leaves your script and manually supplied packages in place. Only pass a local file you have independently verified.
 
 | Task | Command |
 | --- | --- |

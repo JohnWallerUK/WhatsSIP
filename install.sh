@@ -1,33 +1,38 @@
 #!/bin/sh
 set -eu
 
-setup_copy=
-setup_identity=
 download_dir=
-
 cleanup() {
+  # This private staging directory is created by this process. User-supplied
+  # packages and the invoking script are never owned by the cleanup routine.
   if [ -n "$download_dir" ]; then
-    rm -f -- "$download_dir/WhatsSIP.deb" || :
+    rm -f -- "$download_dir/WhatsSIP.deb" "$download_dir/bundle" "$download_dir/gh" "$download_dir/gh.tar.gz"
     rmdir -- "$download_dir" || :
-  fi
-  if [ -n "$setup_copy" ] && [ ! -L "$setup_copy" ] &&
-    [ "$(stat -c '%d:%i:%y:%z:%s' -- "$setup_copy" 2>/dev/null || :)" = "$setup_identity" ]; then
-    rm -f -- "$setup_copy" || :
   fi
 }
 
-# The no-argument quick setup uses a disposable install.sh download.
-# Keep repository copies and copies used for explicit maintenance commands.
-if [ "$#" -eq 0 ] && [ "${0##*/}" = install.sh ] && [ -f "$0" ] && [ ! -L "$0" ]; then
-  setup_directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
-  if [ ! -e "$setup_directory/.git" ] && [ ! -f "$setup_directory/go.mod" ]; then
-    setup_identity=$(stat -c '%d:%i:%y:%z:%s' -- "$setup_directory/install.sh" 2>/dev/null || :)
-    if [ -n "$setup_identity" ]; then
-      setup_copy=$setup_directory/install.sh
-      printf '\n%s\n' 'This downloaded setup script will be removed when it exits.'
-    fi
+verify_release() {
+  verifier=/usr/lib/whatssip/$architecture/gh
+  if [ ! -x "$verifier" ]; then
+    case "$architecture" in
+      amd64) digest=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d ;;
+      arm64) digest=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024 ;;
+    esac
+    verifier="$download_dir/gh"
+    archive=gh_2.106.1_linux_$architecture
+    curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 120 \
+      "https://github.com/cli/cli/releases/download/v2.106.1/$archive.tar.gz" -o "$download_dir/gh.tar.gz"
+    printf '%s  %s\n' "$digest" "$download_dir/gh.tar.gz" | sha256sum -c -
+    tar -xzOf "$download_dir/gh.tar.gz" "$archive/bin/gh" > "$verifier"
+    chmod 0700 "$verifier"
   fi
-fi
+  GH_PROMPT_DISABLED=1 "$verifier" attestation verify "$package" --bundle "$download_dir/bundle" \
+    --repo WhatsSIP/WhatsSIP --source-ref refs/heads/main --deny-self-hosted-runners \
+    --cert-identity https://github.com/WhatsSIP/WhatsSIP/.github/workflows/unix-installers.yml@refs/heads/main
+  test "$(dpkg-deb -f "$package" Version)" = "${tag#v}"
+  test "$(dpkg-deb -f "$package" Architecture)" = all
+  test "$(dpkg-deb -f "$package" Package)" = whatssip
+}
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -360,6 +365,8 @@ case "${1:-}" in
       checksum=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$asset.sha256?setup=$request")
       printf '%s\n' "$checksum" | grep -Eq '^[0-9a-f]{64}$' || { printf 'Invalid package checksum.\n' >&2; exit 1; }
       printf '%s  %s\n' "$checksum" "$package" | sha256sum -c -
+      curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-filesize 2097152 -o "$download_dir/bundle" "$release/$asset.sigstore.json"
+      verify_release
       chmod 0755 "$download_dir"
       chmod 0644 "$package"
     fi
@@ -487,8 +494,18 @@ case "${1:-}" in
         export WHATSSIP_DASHBOARD_PORT="$dashboard_port"
       fi
     fi
+    dashboard_mode=$(run_as_root python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["adminMode"])' 2>/dev/null || true)
+    case "$dashboard_mode" in
+      https)
+        WHATSSIP_LOCAL_CERT=$(run_as_root openssl x509 -in /var/lib/whatssip/tls/server.crt -outform PEM)
+        export WHATSSIP_LOCAL_CERT ;;
+      https-mtls) echo "Use the Dashboard with your client certificate for backup or restore." >&2; exit 1 ;;
+      *) unset WHATSSIP_LOCAL_CERT ;;
+    esac
     python3 -c "$(cat <<'PYTHON'
 import getpass
+import ssl
+from urllib.request import HTTPSHandler
 import http.cookiejar
 import os
 from html.parser import HTMLParser
@@ -545,9 +562,11 @@ try:
     port = int(os.environ.get("WHATSSIP_DASHBOARD_PORT", "8443"))
     if not 1 <= port <= 65535:
         raise ValueError("Invalid local Dashboard port.")
-    base = f"http://127.0.0.1:{port}"
+    cert = os.environ.get("WHATSSIP_LOCAL_CERT")
+    scheme = "https" if cert else "http"
+    base = f"{scheme}://127.0.0.1:{port}"
     cookies = http.cookiejar.CookieJar()
-    client = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies), LocalRedirect())
+    client = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies), LocalRedirect(), HTTPSHandler(context=ssl.create_default_context(cadata=cert)))
     if action == "backup" and (path.exists() or path.is_symlink()):
         raise ValueError("The backup destination already exists.")
     if action == "restore":

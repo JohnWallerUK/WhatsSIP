@@ -26,7 +26,7 @@ if [ -f /etc/rpi-issue ]; then
         usermod -L -s /usr/sbin/nologin pi
     fi
     systemctl enable getty@tty1.service
-    useradd -m -s /bin/bash -G sudo administrator
+    useradd -m -c Administrator -s /bin/bash -G sudo administrator
     # Read the public bootstrap hash from the Pi builder, never the ISO.
     IFS= read -r initial
     case "$initial" in '$6$'*) ;; *) exit 1 ;; esac

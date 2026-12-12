@@ -1,16 +1,20 @@
 [Unit]
-Description=Configure WhatsSIP appliance on first boot
-After=ufw.service local-fs.target systemd-random-seed.service
-Before=ssh.service
+Description=Install and check WhatsSIP on first boot
+Wants=network-online.target
+Requires=whatssip-appliance-access.service
+After=network-online.target whatssip-appliance-access.service
 ConditionPathExists=/etc/whatssip-appliance
 ConditionPathExists=!/var/lib/whatssip-appliance/configured
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/whatssip-appliance-setup
-ExecStartPost=/usr/bin/install -d -m 0700 /var/lib/whatssip-appliance
-ExecStartPost=/usr/bin/touch /var/lib/whatssip-appliance/configured
-TimeoutStartSec=300
+TimeoutStartSec=12min
+Restart=on-failure
+RestartSec=90s
+PrivateTmp=yes
+Environment=GH_PROMPT_DISABLED=1
 
 [Install]
 WantedBy=multi-user.target

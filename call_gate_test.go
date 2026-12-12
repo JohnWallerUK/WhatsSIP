@@ -46,3 +46,45 @@ func TestCallGateCoordinatesWithUpdater(t *testing.T) {
 	}
 	gate.release()
 }
+
+func TestGroupOfferRingsSharedAndDedicated(t *testing.T) {
+	for _, order := range []string{"dedicated", "shared"} {
+		t.Run(order, func(t *testing.T) {
+			g, err := newCallGate("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			shared, dedicated := &registrar{}, &registrar{}
+			first, second := dedicated, shared
+			if order == "shared" {
+				first, second = shared, dedicated
+			}
+			ctx, claim, finish, ok := g.ring(t.Context(), "group-call", first)
+			if !ok {
+				t.Fatal("first route failed")
+			}
+			_, win, end, ok := g.ring(t.Context(), "group-call", second)
+			if !ok {
+				t.Fatal("second line did not ring")
+			}
+			if _, _, _, ok := g.ring(t.Context(), "group-call", shared); ok {
+				t.Fatal("duplicate shared INVITE")
+			}
+			if _, _, _, ok := g.ring(t.Context(), "other", &registrar{}); ok {
+				t.Fatal("unrelated call admitted")
+			}
+			if !win() || claim() || ctx.Err() == nil {
+				t.Fatal("answer arbitration failed")
+			}
+			finish()
+			if g.acquire() {
+				t.Fatal("winner lost update protection")
+			}
+			end()
+			if !g.acquire() {
+				t.Fatal("slot stuck")
+			}
+			g.release()
+		})
+	}
+}

@@ -35,8 +35,8 @@ jobs:
     steps:
       - name: Install build dependencies
         run: apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev python3 tcl zlib1g-dev
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version-file: go.mod
           cache: false
@@ -57,7 +57,7 @@ jobs:
           CGO_ENABLED=1 CGO_CFLAGS="-I$SQLCIPHER_PREFIX/include" CGO_LDFLAGS="-L$SQLCIPHER_PREFIX/lib" LD_LIBRARY_PATH="$SQLCIPHER_PREFIX/lib" go test -tags libsqlite3 -mod=readonly ./...
           version=$(cat VERSION)-1
           bash installers/linux/build-deb.sh "$version" /tmp/sqlcipher dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: linux-native-${{ matrix.arch }}
           path: dist/*.deb
@@ -67,8 +67,8 @@ jobs:
     needs: linux-native
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: linux-native-*
           path: native
@@ -79,7 +79,7 @@ jobs:
           sh installers/linux/build-universal-deb.sh native/linux-native-amd64/*.deb native/linux-native-arm64/*.deb dist/WhatsSIP.deb
           (cd dist && sha256sum WhatsSIP.deb | cut -d ' ' -f1 > WhatsSIP.deb.sha256)
           cp install.sh dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: linux-package
           path: dist/
@@ -101,12 +101,12 @@ jobs:
     steps:
       - name: Install test dependencies
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-package
           path: dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-native-${{ matrix.arch }}
           path: native
@@ -187,8 +187,12 @@ jobs:
           esac
           CURL
           chmod +x /tmp/whatssip-test-bin/curl
-          PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET=WhatsSIP.deb \
-            WHATSSIP_TEST_PACKAGE="$(realpath "$package")" sh install.sh install
+          if PATH="/tmp/whatssip-test-bin:$PATH" WHATSSIP_TEST_ASSET=WhatsSIP.deb \
+            WHATSSIP_TEST_PACKAGE="$(realpath "$package")" sh install.sh install; then
+            echo "Unsigned network fixture was accepted" >&2
+            exit 1
+          fi
+          sh install.sh install "$(realpath "$package")"
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip)" = installed
           test "$(dpkg-query -W -f='${db:Status-Status}' whatssip-personal 2>/dev/null || true)" != installed
           test -f /var/lib/whatssip/migration-check
@@ -253,7 +257,7 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Verify scoped UFW rules and cleanup
         shell: bash
         run: |
@@ -310,7 +314,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-package
           path: /tmp/whatssip-package
@@ -512,7 +516,7 @@ jobs:
           cert = subprocess.check_output(["openssl", "x509", "-in", "/var/lib/whatssip/tls/dashboard-lan.pem"], text=True)
           context = ssl.create_default_context(cadata=cert)
           password = "CI-only Debian LAN setup password"
-          for protocol, web_port in (("tls", 80), ("udp", 443), ("udp", 8443)):
+          for protocol, web_port in (("udp", 18443), ("tls", 80), ("udp", 443), ("udp", 8443)):
               base = f"https://{config['adminLan']}:{config['webPort']}"
               client = build_opener(ProxyHandler({}), HTTPSHandler(context=context), HTTPCookieProcessor(CookieJar()))
               login = client.open(base + "/login").read()
@@ -540,6 +544,9 @@ jobs:
               for scheme in ("http", "https"):
                   login = f"{scheme}://{config['adminLan']}:{web_port}/login"
                   assert b"Sign in" in client.open(login, timeout=5).read()
+              assert json.loads(Path("/run/whatssip/dashboard").read_text()) == f"http://127.0.0.1:{web_port}/"
+              if web_port == 18443:
+                  subprocess.run(["sh","/tmp/whatssip-package/install.sh","backup","/tmp/custom.wsbackup"],input=password+"\n"+"CI backup passphrase fixture\n"*2,text=True,check=True,start_new_session=True)
               if web_port in (80, 443):
                   assert config.get("webSecondaryPort") == (443 if web_port == 80 else 80)
                   for scheme, default_port in (("http", 80), ("https", 443)):
@@ -578,6 +585,8 @@ jobs:
                       config = current
                       assert b"Sign in" in client.open(f"https://{config['adminLan']}:443/login", timeout=5).read()
                       if not enabled:
+                          assert json.loads(Path("/run/whatssip/dashboard").read_text()) == "https://127.0.0.1:443/"
+                          subprocess.run(["sh","/tmp/whatssip-package/install.sh","backup","/tmp/tls.wsbackup"],input=password+"\n"+"CI backup passphrase fixture\n"*2,text=True,check=True,start_new_session=True)
                           from urllib.error import URLError
                           try:
                               client.open(f"http://{config['adminLan']}:80/login", timeout=2).close()
@@ -676,7 +685,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-package
           path: dist
@@ -711,7 +720,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-package
           path: dist
@@ -799,10 +808,10 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-package
           path: package
@@ -819,7 +828,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y imagemagick librsvg2-bin xorriso cpio cloud-guest-utils parted
           bash installers/appliance/test-build.sh ${{ matrix.format }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: WhatsSIP-test-${{ matrix.format }}
           path: media/

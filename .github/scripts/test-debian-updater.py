@@ -218,5 +218,27 @@ class DebianUpdaterTest(unittest.TestCase):
                 self.assertEqual((path / "fixture").read_text(), "original")
 
 
+
+    def test_refuse_missing_offline_dependencies(self):
+        with patch.object(updater, "run", return_value="Inst foreign\nInst whatssip\n"):
+            with self.assertRaises(RuntimeError):
+                updater.check_dependencies(Path("/tmp/candidate.deb"))
+
+    def test_local_upload_never_installs_on_signature_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            queue = root / "local-update"
+            queue.mkdir()
+            for name in ("candidate.deb", "candidate.deb.sigstore.json"):
+                (queue / name).write_bytes(b"fixture")
+            with patch.object(updater, "ROOT", root), patch.object(updater, "SCHEDULE", root/"schedule.json"), \
+                patch.object(updater, "update_call_lock", return_value=nullcontext(True)), \
+                patch.object(updater.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())), \
+                patch.object(updater, "verify_signature", side_effect=RuntimeError("untrusted")), \
+                patch.object(updater, "apply") as apply:
+                with self.assertRaisesRegex(RuntimeError, "untrusted"):
+                    updater.local_update()
+                apply.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

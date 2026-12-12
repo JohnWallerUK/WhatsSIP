@@ -2,6 +2,8 @@
 
 This guide takes you from a new Debian installation to a registered SIP phone or softphone with a linked WhatsApp account. WhatsSIP is an experimental, unofficial integration. Pair an account you own or are authorised to link.
 
+[Pi IMG and AMD64 ISO download instructions](../installers/appliance/README.md)
+
 ## 1. Install WhatsSIP
 
 Use a 64-bit Debian PC, VM, Proxmox container, or Raspberry Pi running 64-bit Raspberry Pi OS. Your SIP device needs a network route to the WhatsSIP server, and the server needs internet access.
@@ -35,7 +37,7 @@ https://192.168.50.10:8443/
 
 HTTP is also available on the default port 8443. Under **Connection and ports**, selecting 80 or 443 also enables the other standard web port if available. The selected port continues working if the other is busy. Custom ports share HTTP and HTTPS. **Allow HTTP access** is on by default on Debian; to disable it, sign in over HTTPS first. Use HTTPS on a trusted network and verify the server certificate if prompted.
 
-On the first visit, create your admin password. You will use this password for Dashboard sign-in and for administrator-only settings changes.
+Keep the unconfigured Dashboard off the internet. The first visitor to finish setup controls the installation. Select **New installation** and create a unique admin password of 24 to 128 characters. No setup code is required. Sign in to configure MFA, reserve the server address, set up SIP and pair WhatsApp. To migrate instead, choose **Restore from backup**, submit the encrypted file and passphrase and sign in after restart with the restored password and MFA. You will use this password for Dashboard sign-in and for administrator-only settings changes.
 
 ## 3. Add a SIP device
 
@@ -167,3 +169,7 @@ On a Docker host with the managed WhatsSIP firewall helper installed, the **SIP 
 This feature requires the matching host-side helper (`installers/docker/firewall.py`) and its restricted Unix socket, exposed to the unprivileged container. Enable `WHATSSIP_SIP_FIREWALL_DEVICES=1` only after upgrading that helper. A Docker installation without the helper continues to use its host-managed approved IP and firewall configuration. Do not expose SIP or the helper socket publicly.
 
 A linked WhatsApp account can be given a friendly name under **WhatsApp accounts → Friendly name**. Names are private dashboard labels, saved in encrypted backups, and do not affect credentials or the WhatsApp profile.
+
+## Signed offline updates
+
+In **Software updates**, open **Install a signed local update**. Supply the newer public DEB and its matching .sigstore.json bundle along with the DEB and signature for your exact current version. The service verifies provenance and installed dependencies and defers changes during calls. Unsigned builds and missing rollback versions are rejected. Keep your encrypted backup. Check results with `journalctl -u whatssip-update.service`.

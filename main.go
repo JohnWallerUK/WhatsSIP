@@ -500,6 +500,21 @@ func runWithPaths(ctx context.Context, secrets, config, certificates, state stri
 			return fmt.Errorf("could not record service readiness: %w", err)
 		}
 		defer os.Remove(runtimeFile)
+		if linuxSetup && runtimeFile == "/run/whatssip/connection.json" {
+			// Expose only the local protocol and port to unprivileged desktop users.
+			launch := "/run/whatssip/dashboard"
+			scheme := "http"
+			if connection.mode == "https" || connection.mode == "https-mtls" {
+				scheme = "https"
+			}
+			if err := saveAdminFile(launch, fmt.Sprintf("%s://127.0.0.1:%d/", scheme, ports.Web)); err != nil {
+				return err
+			}
+			if err := os.Chmod(launch, 0644); err != nil {
+				return err
+			}
+			defer os.Remove(launch)
+		}
 	}
 	errc := make(chan error, 1)
 	switch {

@@ -1,0 +1,14 @@
+[Unit]
+Description=Prepare WhatsSIP appliance SSH and firewall
+After=ufw.service local-fs.target systemd-random-seed.service
+Before=ssh.service
+ConditionPathExists=/etc/whatssip-appliance
+ConditionPathExists=!/var/lib/whatssip-appliance/configured
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/whatssip-appliance-access
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

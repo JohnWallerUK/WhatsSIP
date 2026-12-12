@@ -5,8 +5,8 @@ cd /opt/whatssip-image
 sha256sum -c SHA256SUMS
 arch=$(dpkg --print-architecture)
 case "$arch" in
-    arm64) test -f /etc/rpi-issue ;;
-    amd64) test -d /var/lib/dpkg ;;
+    arm64) test -f /etc/rpi-issue; IFS= read -r initial ;;
+    amd64) test ! -e /etc/rpi-issue; initial= ;;
     *) exit 1 ;;
 esac
 for path in /etc/whatssip-appliance /etc/whatssip /var/lib/whatssip /var/lib/whatssip-appliance; do
@@ -30,7 +30,7 @@ install -Dm0644 splash.png /usr/share/whatssip-appliance/splash.png
 printf '%s\n' whatssip-appliance-v1 > /etc/whatssip-appliance
 chmod 0644 /etc/whatssip-appliance
 systemctl enable whatssip-appliance-firstboot.service
-# Leave SSH activation and local credentials to the OS installer.
+printf "%s\n" "$initial" | sh ./whatssip-appliance-login.sh
 rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub /var/lib/systemd/random-seed
 rm -f /etc/machine-id /var/lib/dbus/machine-id
 install -m 0444 /dev/null /etc/machine-id

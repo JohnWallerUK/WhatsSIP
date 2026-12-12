@@ -1,6 +1,6 @@
 [Unit]
 Description=Configure WhatsSIP appliance on first boot
-After=local-fs.target systemd-random-seed.service
+After=ufw.service local-fs.target systemd-random-seed.service
 Before=ssh.service
 ConditionPathExists=/etc/whatssip-appliance
 ConditionPathExists=!/var/lib/whatssip-appliance/configured

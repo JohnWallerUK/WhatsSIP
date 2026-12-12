@@ -30,7 +30,7 @@ e2fsck -pf "${loop}p2" || [[ $? == 1 ]]
 resize2fs "${loop}p2"
 mount "${loop}p2" "$work/root"
 mount "${loop}p1" "$work/root/boot/firmware"
-for dir in dev proc sys; do
+for dir in dev dev/pts proc sys; do
   mount --bind "/$dir" "$work/root/$dir"
   mount --make-private "$work/root/$dir"
 done

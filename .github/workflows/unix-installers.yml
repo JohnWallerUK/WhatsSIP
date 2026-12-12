@@ -333,7 +333,15 @@ jobs:
             sleep 1
           done
           ss -Hlun 'sport = :5060' | grep -q ':5060'
+          snapshot() {
+            sudo find /etc/ssh -type f -exec sha256sum {} + | sort
+            sudo getent shadow | grep -v '^whatssip:' | sort | sha256sum
+            getent passwd | grep -v '^whatssip:' | sort | sha256sum
+          }
+          snapshot > /tmp/before-deb
           sudo apt-get install -y "$package"
+          snapshot > /tmp/after-deb
+          cmp /tmp/before-deb /tmp/after-deb
           sip_port=$(sudo python3 -c 'import json; print(json.load(open("/run/whatssip/connection.json"))["sipPort"])')
           test "$sip_port" = 15061
           sudo grep -Fx WHATSSIP_SIP_MODE=udp /etc/whatssip/whatssip.conf
@@ -799,6 +807,11 @@ jobs:
           set -euo pipefail
           echo "$(cat package/WhatsSIP.deb.sha256)  package/WhatsSIP.deb" | sha256sum -c -
           bash installers/appliance/test-firstboot.sh
+          docker build -t login-test - <<'DOCKER'
+          FROM debian:13
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd sudo openssh-server openssh-client python3-pexpect openssl
+          DOCKER
+          docker run --rm --network none -v "$PWD/installers/appliance:/test:ro" login-test bash /test/test-login.sh ${{ matrix.format }}
           sudo apt-get update
           sudo apt-get install -y imagemagick librsvg2-bin xorriso cpio cloud-guest-utils parted
           bash installers/appliance/test-build.sh ${{ matrix.format }}

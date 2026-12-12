@@ -13,7 +13,8 @@ bash "$(dirname "$0")/payload.sh" "$3" "$tree/whatssip"
 cat > "$work/preseed.cfg" <<'SEED'
 d-i passwd/root-login boolean false
 d-i passwd/username string administrator
-d-i pkgsel/include string openssh-server curl ca-certificates python3 openssl
+d-i passwd/user-fullname string WhatsSIP Administrator
+d-i pkgsel/include string sudo ufw openssh-server curl ca-certificates python3 openssl
 d-i preseed/late_command string mkdir -p /target/opt && cp -r /cdrom/whatssip /target/opt/whatssip-image && in-target sh /opt/whatssip-image/provision.sh && rm -r /target/opt/whatssip-image
 SEED
 (

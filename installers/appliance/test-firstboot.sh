@@ -15,6 +15,8 @@ chmod +x /mock/mock
 for cmd in ssh-keygen dpkg-query dpkg systemctl; do ln -s mock "/mock/$cmd"; done
 reject() {
     if sh "$setup"; then exit 1; fi
+    if sh /test/whatssip-appliance-login.sh; then exit 1; fi
+    test ! -e /etc/ssh/sshd_config.d/00-whatssip.conf
     test ! -e /calls
 }
 reject

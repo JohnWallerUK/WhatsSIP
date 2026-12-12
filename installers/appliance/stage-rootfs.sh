@@ -18,13 +18,13 @@ fi
 cp -L /etc/resolv.conf "$root/etc/resolv.conf"
 export DEBIAN_FRONTEND=noninteractive
 chroot "$root" apt-get update
-chroot "$root" apt-get install -y --no-install-recommends adduser ca-certificates curl init-system-helpers openssl python3 openssh-server plymouth plymouth-themes
+chroot "$root" apt-get install -y --no-install-recommends adduser ca-certificates curl init-system-helpers openssl python3 sudo ufw openssh-server plymouth plymouth-themes
 chroot "$root" apt-get clean
 rm "$root/usr/sbin/policy-rc.d" "$root/etc/resolv.conf"
 if [[ -e $root/etc/resolv.conf.image || -L $root/etc/resolv.conf.image ]]; then
     mv "$root/etc/resolv.conf.image" "$root/etc/resolv.conf"
 fi
-chroot "$root" sh /opt/whatssip-image/provision.sh
+printf '%s\n' 'WhatsSIP-Setup!' | openssl passwd -6 -stdin | chroot "$root" sh /opt/whatssip-image/provision.sh
 rm -r "$root/opt/whatssip-image"
 theme="$root/usr/share/plymouth/themes/whatssip"
 install -d "$theme"

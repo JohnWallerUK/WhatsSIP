@@ -771,3 +771,38 @@ jobs:
           for asset in WhatsSIP.deb WhatsSIP.deb.sha256 WhatsSIP.deb.sigstore.json; do
             grep -Fxq "$asset" <<< "$assets"
           done
+
+  appliance-test:
+    if: github.ref == 'refs/heads/development/appliance-image' && github.event_name == 'workflow_dispatch' && !inputs.publish
+    needs: linux-package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: iso
+            runner: ubuntu-24.04
+          - format: img
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-package
+          path: package
+      - name: Build test media from this run's universal package
+        run: |
+          set -euo pipefail
+          echo "$(cat package/WhatsSIP.deb.sha256)  package/WhatsSIP.deb" | sha256sum -c -
+          sudo apt-get update
+          sudo apt-get install -y imagemagick librsvg2-bin xorriso cpio cloud-guest-utils parted
+          bash installers/appliance/test-build.sh ${{ matrix.format }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhatsSIP-test-${{ matrix.format }}
+          path: media/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0

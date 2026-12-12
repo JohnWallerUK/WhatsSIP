@@ -74,6 +74,7 @@ var appVersion = "0.1.12"
 type dashboardView struct {
 	SetupPending           bool
 	LinuxSetup             bool
+	RequireSetupCode       bool
 	RestoreSetupAuthorized bool
 	Version                string
 	InitialView            string
@@ -390,7 +391,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 	renderLogin := func(w http.ResponseWriter, r *http.Request, status int, message string, nextAddress ...string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		view := dashboardView{Version: appVersion, FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, RestoreSetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
+		view := dashboardView{Version: appVersion, FormToken: formToken, Message: message, Failed: status >= 400, MFAEnabled: len(passwords.snapshot().MFA.Secret) != 0, SetupPending: passwords.setupPending(), LinuxSetup: connection.localAdmin, RequireSetupCode: connection.localAdmin && passwords.setupCodePath != "", RestoreSetupAuthorized: connection.localAdmin && setupAllowed(r), CanBackup: connection.backup != nil && p.restart != nil, ManagedSIPDevices: connection.backup != nil && connection.backup.activeDevices != nil}
 		if len(nextAddress) != 0 {
 			view.NextAddress = nextAddress[0]
 		}
@@ -435,7 +436,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 				renderLogin(w, r, http.StatusConflict, "WhatsSIP is restarting to restore the backup.")
 				return
 			}
-			if !passwords.setupPending() || (!connection.localAdmin && !setupAllowed(r)) {
+			if !passwords.setupPending() || ((!connection.localAdmin || passwords.setupCodePath != "") && !setupAllowed(r)) {
 				renderLogin(w, r, http.StatusForbidden, "Open the local Dashboard to create the admin password.")
 				return
 			}
@@ -443,7 +444,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 				renderLogin(w, r, http.StatusTooManyRequests, "Too many setup attempts. Try again in a moment.")
 				return
 			}
-			if err := passwords.changePassword(r.PostForm.Get("setup-code"), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), "", nil, connection.localAdmin); err != nil {
+			if err := passwords.changePassword(r.PostForm.Get("setup-code"), r.PostForm.Get("replacement"), r.PostForm.Get("confirmation"), "", nil, connection.localAdmin && passwords.setupCodePath == ""); err != nil {
 				renderLogin(w, r, http.StatusBadRequest, err.Error())
 				return
 			}
@@ -821,7 +822,7 @@ func (p *pairing) dashboardHandlerWithLoginClock(passwords *adminPasswords, call
 					show(http.StatusForbidden, "Open Restore from backup on the WhatsSIP Dashboard from the server, a private LAN, or a VPN.")
 					return
 				}
-				if !mfaLoginLimit.AllowN(loginNow(), 1) || (!connection.localAdmin && !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code"))) {
+				if !mfaLoginLimit.AllowN(loginNow(), 1) || ((!connection.localAdmin || passwords.setupCodePath != "") && !passwords.snapshot().matchesAdmin(r.PostForm.Get("setup-code"))) {
 					show(http.StatusUnauthorized, "Check the Dashboard setup code and try again.")
 					return
 				}

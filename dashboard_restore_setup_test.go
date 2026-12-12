@@ -99,6 +99,13 @@ func TestDashboardFirstRunRestore(t *testing.T) {
 			t.Fatalf("restore got %d, want %d: %.500s", response.Code, want, response.Body.String())
 		}
 	}
+	normal, normalToken := handler, token
+	handler = pair.dashboardHandler(passwords, nil, nil, nil, linuxConnection)
+	appliancePage := httptest.NewRecorder()
+	handler.ServeHTTP(appliancePage, httptest.NewRequest(http.MethodGet, "/login?setup=restore", nil))
+	token = regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(appliancePage.Body.String())
+	submit("192.168.0.11:1234", "", "", "yes", http.StatusUnauthorized)
+	handler, token = normal, normalToken
 	submit("192.168.0.11:1234", code, "", "", http.StatusUnauthorized)
 	submit("127.0.0.1:1234", "invalid", "", "", http.StatusUnauthorized)
 	submit("127.0.0.1:1234", code, "", "", http.StatusBadRequest)

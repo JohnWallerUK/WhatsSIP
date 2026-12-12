@@ -32,6 +32,12 @@ func TestDashboardFirstRunPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	passwords.beginSetup(code, codePath)
+	appliance := (&pairing{}).dashboardHandler(passwords, nil, nil, nil, dashboardConnection{localAdmin: true})
+	pageWithCode := httptest.NewRecorder()
+	appliance.ServeHTTP(pageWithCode, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if !strings.Contains(pageWithCode.Body.String(), "Appliance setup code") || strings.Contains(pageWithCode.Body.String(), code) {
+		t.Fatal("appliance must request the local code without disclosing it")
+	}
 	handler := (&pairing{}).dashboardHandler(passwords, nil, nil, nil, dashboardConnection{address: netip.MustParseAddr("192.168.0.10")})
 	for _, asset := range []string{"login-cartoon.webp", "login-christmas.webp", "whatssip-logo.svg", "whatssip-icon.svg"} {
 		image := httptest.NewRecorder()
@@ -68,6 +74,11 @@ func TestDashboardFirstRunPassword(t *testing.T) {
 			t.Fatalf("status %d, want %d", recorder.Code, want)
 		}
 	}
+	normal, normalToken := handler, token
+	handler = appliance
+	token = regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(pageWithCode.Body.String())
+	submit("192.168.0.11:1234", url.Values{"replacement": {password}, "confirmation": {password}}, http.StatusBadRequest)
+	handler, token = normal, normalToken
 	valid := url.Values{"setup-code": {code}, "replacement": {password}, "confirmation": {password}}
 	submit("192.168.0.11:1234", valid, http.StatusForbidden)
 	submit("192.168.0.10:1234", url.Values{"setup-code": {"invalid"}, "replacement": {password}, "confirmation": {password}}, http.StatusBadRequest)

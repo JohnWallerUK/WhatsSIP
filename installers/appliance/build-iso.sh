@@ -19,9 +19,9 @@ SEED
 (
   cd "$work"
   for initrd in tree/install.amd/initrd.gz tree/install.amd/gtk/initrd.gz; do
-    gzip -dc "$initrd" > initrd
-    echo preseed.cfg | cpio -o -A -H newc -F initrd
-    gzip -n -c initrd > "$initrd"
+    gzip -dc "$initrd" > archive.cpio
+    echo preseed.cfg | cpio -o -A -H newc -F archive.cpio
+    gzip -n -c archive.cpio > "$initrd"
   done
   cd tree
   cp whatssip/splash.png isolinux/splash.png

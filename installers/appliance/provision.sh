@@ -20,6 +20,9 @@ test "$(grep -c '^Inst ' simulation)" = 1
 grep -q '^Inst whatssip ' simulation
 dpkg --unpack ./WhatsSIP.deb
 test -x "/usr/lib/whatssip/$arch/whatssip"
+install -Dm0755 whatssip-appliance-code.sh /usr/local/lib/whatssip-appliance-code
+install -d /etc/systemd/system/whatssip.service.d
+printf '%s\n' '[Service]' 'ExecStartPre=/usr/local/lib/whatssip-appliance-code' > /etc/systemd/system/whatssip.service.d/setup.conf
 install -Dm0755 whatssip-appliance-setup.sh /usr/local/sbin/whatssip-appliance-setup
 install -Dm0644 whatssip-appliance-firstboot.service /etc/systemd/system/whatssip-appliance-firstboot.service
 install -Dm0644 logo.svg /usr/share/whatssip-appliance/logo.svg

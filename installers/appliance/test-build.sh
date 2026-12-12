@@ -12,6 +12,8 @@ case "$1" in
         read -r digest filename < <(grep -E ' debian-[0-9.]+-amd64-netinst.iso$' sums)
         fetch "$source_url/$filename" -o base.iso
         bash installers/appliance/build-iso.sh base.iso "$digest" package/WhatsSIP.deb media/WhatsSIP-test-amd64.iso
+        sudo apt-get install -y --no-install-recommends qemu-system-x86
+        bash installers/appliance/test-iso.sh media/WhatsSIP-test-amd64.iso
         ;;
     img)
         index=https://downloads.raspberrypi.com/raspios_lite_arm64/images
@@ -28,7 +30,7 @@ case "$1" in
         xz -d base.img.xz
         sudo bash installers/appliance/build-img.sh base.img "$(sha256sum base.img | cut -d' ' -f1)" package/WhatsSIP.deb test.img
         xz -T2 -3 -c test.img > media/WhatsSIP-test-arm64.img.xz
-        (cd media && sha256sum *.xz > WhatsSIP-test-arm64.img.xz.sha256)
+        (cd media && sha256sum -- *.xz > WhatsSIP-test-arm64.img.xz.sha256)
         ;;
     *) exit 2 ;;
 esac

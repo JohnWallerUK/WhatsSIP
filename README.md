@@ -33,7 +33,7 @@ If you are already logged in as root, omit `sudo` from both commands.
 Then run the installer:
 
 ```sh
-curl -fsSLo install.sh https://whatssip.waller.uk/install.sh && sh ./install.sh
+curl -fsSLo install.sh https://www.whatssip.net/install.sh && sh ./install.sh
 ```
 
 [Download WhatsSIP.deb](https://github.com/WhatsSIP/WhatsSIP/releases/latest/download/WhatsSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).

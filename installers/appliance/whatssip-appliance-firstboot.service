@@ -1,0 +1,16 @@
+[Unit]
+Description=Configure WhatsSIP appliance on first boot
+After=local-fs.target systemd-random-seed.service
+Before=ssh.service
+ConditionPathExists=/etc/whatssip-appliance
+ConditionPathExists=!/var/lib/whatssip-appliance/configured
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/whatssip-appliance-setup
+ExecStartPost=/usr/bin/install -d -m 0700 /var/lib/whatssip-appliance
+ExecStartPost=/usr/bin/touch /var/lib/whatssip-appliance/configured
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

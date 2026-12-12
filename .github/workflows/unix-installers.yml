@@ -774,7 +774,7 @@ jobs:
 
   appliance-test:
     if: github.ref == 'refs/heads/development/appliance-image' && github.event_name == 'workflow_dispatch' && !inputs.publish
-    needs: linux-package
+    needs: [linux-package, security-audit]
     strategy:
       fail-fast: false
       matrix:

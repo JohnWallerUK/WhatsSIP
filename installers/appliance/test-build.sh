@@ -14,11 +14,14 @@ case "$1" in
         bash installers/appliance/build-iso.sh base.iso "$digest" package/WhatsSIP.deb media/WhatsSIP-test-amd64.iso
         ;;
     img)
-        url=$(fetch -w '%{url_effective}' https://downloads.raspberrypi.com/raspios_lite_arm64_latest -o base.img.xz)
-        name=$(basename "$url")
-        [[ $name == *.img.xz ]]
-        fetch "https://downloads.raspberrypi.com/raspios_lite_arm64/images/${name%.img.xz}/$name.sha256" -o sums ||
-            fetch "$url.sha256" -o sums
+        index=https://downloads.raspberrypi.com/raspios_lite_arm64/images
+        fetch "$index/" -o listing
+        folder=$(grep -oE 'raspios_lite_arm64-[0-9]{4}-[0-9]{2}-[0-9]{2}/' listing | sort -u | tail -1)
+        fetch "$index/$folder" -o listing
+        name=$(grep -oE '[0-9-]+-raspios-[a-z]+-arm64-lite.img.xz"' listing | head -1 | tr -d '"')
+        [[ -n $folder && -n $name ]]
+        fetch "$index/$folder$name.sha256" -o sums
+        fetch "$index/$folder$name" -o base.img.xz
         read -r digest _ < sums
         [[ $digest =~ ^[a-f0-9]{64}$ ]]
         echo "$digest  base.img.xz" | sha256sum -c -

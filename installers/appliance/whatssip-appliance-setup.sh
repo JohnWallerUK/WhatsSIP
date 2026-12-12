@@ -9,6 +9,8 @@ if [ "$(id -u)" != 0 ] || [ -L "$marker" ] || [ ! -f "$marker" ] ||
     echo 'Refusing setup: valid root-owned appliance marker required.' >&2
     exit 1
 fi
+# Generate missing host keys on the actual appliance, never overwrite existing keys.
+ssh-keygen -A
 # The image builder must unpack, not configure, the package.
 # Configuration on the target generates device-specific keys.
 status=$(dpkg-query -W -f='${db:Status-Status}' whatssip)

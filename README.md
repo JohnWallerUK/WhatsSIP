@@ -33,7 +33,7 @@ If you are already logged in as root, omit `sudo` from both commands.
 Then run the installer:
 
 ```sh
-curl -fsSLo install.sh https://www.whatssip.net/install.sh && sh ./install.sh
+curl -fsSLo install.sh https://install.whatssip.net && sh ./install.sh
 ```
 
 [Download WhatsSIP.deb](https://github.com/WhatsSIP/WhatsSIP/releases/latest/download/WhatsSIP.deb) for Debian on 64-bit Intel and AMD PCs (amd64) and 64-bit Raspberry Pi OS (arm64).
@@ -42,7 +42,13 @@ curl -fsSLo install.sh https://www.whatssip.net/install.sh && sh ./install.sh
 sudo apt install ./WhatsSIP.deb
 ```
 
-[Release notes and checksum](https://github.com/WhatsSIP/WhatsSIP/releases/latest)
+[Release notes, downloads and checksums](https://download.whatssip.net)
+
+## Web filtering for schools and organisations
+
+The official project addresses are [www.whatssip.net](https://www.whatssip.net) (website), [github.whatssip.net](https://github.whatssip.net) (public source repository), [install.whatssip.net](https://install.whatssip.net) (setup script) and [download.whatssip.net](https://download.whatssip.net) (release downloads).
+
+Administrators can restrict the installer and download subdomains separately. These are redirects, not access controls: direct GitHub repository, raw script and release asset URLs remain accessible unless separately restricted. Apply your organisation's software installation and network policies as appropriate.
 
 ## System requirements
 

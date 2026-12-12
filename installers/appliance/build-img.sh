@@ -24,10 +24,13 @@ loop=$(losetup --find --show --partscan "$work/appliance.img")
 udevadm settle
 test -b "${loop}p2"
 mount "${loop}p2" "$work/root"
+# Expand the filesystem before staging additional packages if required.
+# The supplied base must have sufficient free space and dependencies.
+
 bash "$project/stage-rootfs.sh" "$work/root" "$deb"
 sync
 umount "$work/root"
 losetup -d "$loop"
 loop=
 mv "$work/appliance.img" "$output"
-sha256sum "$output" > "$output.sha256"
+(cd "$(dirname "$output")" && sha256sum "$(basename "$output")") > "$output.sha256"
